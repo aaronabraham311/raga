@@ -1,0 +1,68 @@
+{
+  "song": "Summer \u2014 Calvin Harris",
+  "source_sha256": "489f4420c1dc445ec7ab5e699bf17a24fe9e1761e9c3e8ea370381f399108120",
+  "reviewer": "Aaron",
+  "time_units": "Absolute source seconds; approximate auditory observations",
+  "chord_identity": "Partial: Aaron reports D major fits 18\u201320s and A minor fits 20\u201321s; other intervals unknown.",
+  "observations": [
+    {
+      "type": "constant_chord",
+      "start": 16,
+      "end": 17,
+      "interval_convention": "End exclusive; change at 17 is allowed",
+      "user_report": "Same chord being played over and over again; baseline shows C and then A minor"
+    },
+    {
+      "type": "chord_change",
+      "time": 17,
+      "user_report": "So at 17 seconds, there's clearly a chord change there."
+    },
+    {
+      "type": "constant_chord",
+      "start": 18,
+      "end": 20,
+      "interval_convention": "End exclusive; change at 20 allowed",
+      "user_report": "From 18 to 20 seconds there's no chord change."
+    },
+    {
+      "type": "chord_change",
+      "time": 20,
+      "user_report": "20 seconds there's a chord change."
+    },
+    {
+      "type": "chord_change",
+      "time": 21,
+      "user_report": "21 seconds there is a chord change as well."
+    }
+  ],
+  "timing_tolerance_seconds": 0.25,
+  "tolerance_provenance": "Assistant evaluation choice declared before experiment; not a user-certified uncertainty interval",
+  "split": "Development example; not held out",
+  "new_observations_note": "18\u201320s continuity and changes at 20s/21s supplied after the fixed 0.10 candidate was produced. Same excerpt; not an independent held-out song.",
+  "chord_references": [
+    {
+      "start": 18,
+      "end": 20,
+      "chord": "D",
+      "reviewer": "Aaron",
+      "user_report": "Yeah, the D chord works for that segment.",
+      "method": "Played suggested D-major guitar accompaniment against the excerpt",
+      "status": "Provisional user-reviewed accompaniment fit; not independently transcribed or compared blindly with alternatives",
+      "voicing_suggested": "xx0232",
+      "tuning_and_capo": "Standard tuning and no capo suggested; not independently confirmed",
+      "limits": "Supports D as usable accompaniment here; exact recorded voicing, inversion, extensions, and underlying chord identity not independently verified."
+    },
+    {
+      "start": 20,
+      "end": 21,
+      "chord": "Am",
+      "reviewer": "Aaron",
+      "user_report": "Yes, that also matches.",
+      "method": "User compared suggested A-minor accompaniment x02210 with 20\u201321s following the D-major check",
+      "status": "Provisional user-reviewed accompaniment fit; suggested label visible during review",
+      "voicing_suggested": "x02210",
+      "tuning_and_capo": "Standard tuning and no capo suggested earlier; not separately confirmed",
+      "limits": "Supports accompaniment fit and the D-to-Am transition at 20s; exact recorded voicing and extensions unverified."
+    }
+  ]
+}

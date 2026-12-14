@@ -1,6 +1,6 @@
 # Build plan through January 9, 2027
 
-Proposed schedule from the latest project direction. Dates use Aaron's local calendar. Assume roughly one hour per day; extra winter-break capacity is unconfirmed. All implementation milestones are pending.
+Proposed schedule from the latest project direction. Dates use Aaron's local calendar. Assume roughly one hour per day; extra winter-break capacity is unconfirmed. First build session occurred Dec 13: timed-chord command runs; musical review and later milestones remain pending.
 
 ## Definition of done
 
@@ -50,4 +50,4 @@ About 5 minutes resuming/choosing an observable outcome, 10 learning the concept
 
 ## Immediate next session
 
-Select clip/output, inspect runtime options, and identify the smallest runnable baseline. Save output and manually checked chord boundaries. If audio is unavailable, prepare setup/annotation format while musical judgments remain pending.
+First user review and fixed smoothing experiment complete. Five partial temporal constraints on Summer: steady 16–17s and 18–20s; changes at 17/20/21s. Original baseline meets 3/5, unchanged 0.10 penalty candidate meets 5/5. Aaron reports D-major accompaniment fits 18–20s and Am fits 20–21s; saved as two provisional user-reviewed chord references. First-day cycle complete; next session extend to a second clip using unchanged settings before claiming generalization. See STATE and saved experiment/observations.

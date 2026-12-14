@@ -1,0 +1,412 @@
+{
+  "hypothesis": "A change penalty suppresses the reported spurious 16.5s switch while preserving the reported 17s change.",
+  "penalty": 0.1,
+  "boundary_tolerance_seconds": 0.25,
+  "objective": "Sum of raw cosine similarities minus penalty per chord-label change; not probabilistic.",
+  "source_sha256": "489f4420c1dc445ec7ab5e699bf17a24fe9e1761e9c3e8ea370381f399108120",
+  "baseline": "fft-triad-v0",
+  "analysis_config": {
+    "sample_rate": 44100,
+    "frame_samples": 16384,
+    "hop_samples": 8192,
+    "block_seconds": 0.5,
+    "silence_rms_threshold": 0.003,
+    "vocabulary": "12 major + 12 minor triads; N = low energy",
+    "tuning": "A4=440 Hz; no tuning estimation"
+  },
+  "context": "Full original 0\u201330s, identical FFT/chroma and templates; smoothing applied globally without hardcoded boundaries.",
+  "checks": {
+    "baseline": {
+      "changes_inside_16_to_17": [
+        16.5
+      ],
+      "steady_16_to_17": false,
+      "change_near_17": true,
+      "change_times_15_to_18": [
+        15.0,
+        15.5,
+        16.0,
+        16.5,
+        17.0,
+        18.0
+      ],
+      "total_changes_0_to_30": 45
+    },
+    "penalty_0_10": {
+      "changes_inside_16_to_17": [],
+      "steady_16_to_17": true,
+      "change_near_17": true,
+      "change_times_15_to_18": [
+        15.0,
+        16.0,
+        17.0,
+        18.0
+      ],
+      "total_changes_0_to_30": 26
+    }
+  },
+  "blocks": [
+    {
+      "start": 0.0,
+      "end": 0.5,
+      "baseline": "A#",
+      "smoothed": "A#"
+    },
+    {
+      "start": 0.5,
+      "end": 1.0,
+      "baseline": "D",
+      "smoothed": "A#"
+    },
+    {
+      "start": 1.0,
+      "end": 1.5,
+      "baseline": "Bm",
+      "smoothed": "A#"
+    },
+    {
+      "start": 1.5,
+      "end": 2.0,
+      "baseline": "Am",
+      "smoothed": "Am"
+    },
+    {
+      "start": 2.0,
+      "end": 2.5,
+      "baseline": "D#m",
+      "smoothed": "F#"
+    },
+    {
+      "start": 2.5,
+      "end": 3.0,
+      "baseline": "A#m",
+      "smoothed": "F#"
+    },
+    {
+      "start": 3.0,
+      "end": 3.5,
+      "baseline": "C#m",
+      "smoothed": "C#m"
+    },
+    {
+      "start": 3.5,
+      "end": 4.0,
+      "baseline": "D",
+      "smoothed": "C#m"
+    },
+    {
+      "start": 4.0,
+      "end": 4.5,
+      "baseline": "D#",
+      "smoothed": "C#m"
+    },
+    {
+      "start": 4.5,
+      "end": 5.0,
+      "baseline": "A#m",
+      "smoothed": "A#m"
+    },
+    {
+      "start": 5.0,
+      "end": 5.5,
+      "baseline": "A#",
+      "smoothed": "A#m"
+    },
+    {
+      "start": 5.5,
+      "end": 6.0,
+      "baseline": "B",
+      "smoothed": "B"
+    },
+    {
+      "start": 6.0,
+      "end": 6.5,
+      "baseline": "Cm",
+      "smoothed": "Cm"
+    },
+    {
+      "start": 6.5,
+      "end": 7.0,
+      "baseline": "C#",
+      "smoothed": "C#"
+    },
+    {
+      "start": 7.0,
+      "end": 7.5,
+      "baseline": "D",
+      "smoothed": "D"
+    },
+    {
+      "start": 7.5,
+      "end": 8.0,
+      "baseline": "Gm",
+      "smoothed": "D"
+    },
+    {
+      "start": 8.0,
+      "end": 8.5,
+      "baseline": "A#",
+      "smoothed": "A#"
+    },
+    {
+      "start": 8.5,
+      "end": 9.0,
+      "baseline": "A",
+      "smoothed": "A"
+    },
+    {
+      "start": 9.0,
+      "end": 9.5,
+      "baseline": "A",
+      "smoothed": "A"
+    },
+    {
+      "start": 9.5,
+      "end": 10.0,
+      "baseline": "A#",
+      "smoothed": "A#"
+    },
+    {
+      "start": 10.0,
+      "end": 10.5,
+      "baseline": "A#",
+      "smoothed": "A#"
+    },
+    {
+      "start": 10.5,
+      "end": 11.0,
+      "baseline": "A#",
+      "smoothed": "A#"
+    },
+    {
+      "start": 11.0,
+      "end": 11.5,
+      "baseline": "A#",
+      "smoothed": "A#"
+    },
+    {
+      "start": 11.5,
+      "end": 12.0,
+      "baseline": "A",
+      "smoothed": "A"
+    },
+    {
+      "start": 12.0,
+      "end": 12.5,
+      "baseline": "G#",
+      "smoothed": "A"
+    },
+    {
+      "start": 12.5,
+      "end": 13.0,
+      "baseline": "Em",
+      "smoothed": "Em"
+    },
+    {
+      "start": 13.0,
+      "end": 13.5,
+      "baseline": "Cm",
+      "smoothed": "Em"
+    },
+    {
+      "start": 13.5,
+      "end": 14.0,
+      "baseline": "Em",
+      "smoothed": "Em"
+    },
+    {
+      "start": 14.0,
+      "end": 14.5,
+      "baseline": "Em",
+      "smoothed": "Em"
+    },
+    {
+      "start": 14.5,
+      "end": 15.0,
+      "baseline": "C#m",
+      "smoothed": "C#m"
+    },
+    {
+      "start": 15.0,
+      "end": 15.5,
+      "baseline": "D",
+      "smoothed": "D"
+    },
+    {
+      "start": 15.5,
+      "end": 16.0,
+      "baseline": "F#m",
+      "smoothed": "D"
+    },
+    {
+      "start": 16.0,
+      "end": 16.5,
+      "baseline": "C",
+      "smoothed": "Am"
+    },
+    {
+      "start": 16.5,
+      "end": 17.0,
+      "baseline": "Am",
+      "smoothed": "Am"
+    },
+    {
+      "start": 17.0,
+      "end": 17.5,
+      "baseline": "Em",
+      "smoothed": "Em"
+    },
+    {
+      "start": 17.5,
+      "end": 18.0,
+      "baseline": "Em",
+      "smoothed": "Em"
+    },
+    {
+      "start": 18.0,
+      "end": 18.5,
+      "baseline": "D",
+      "smoothed": "D"
+    },
+    {
+      "start": 18.5,
+      "end": 19.0,
+      "baseline": "Gm",
+      "smoothed": "D"
+    },
+    {
+      "start": 19.0,
+      "end": 19.5,
+      "baseline": "Bm",
+      "smoothed": "D"
+    },
+    {
+      "start": 19.5,
+      "end": 20.0,
+      "baseline": "D",
+      "smoothed": "D"
+    },
+    {
+      "start": 20.0,
+      "end": 20.5,
+      "baseline": "Am",
+      "smoothed": "Am"
+    },
+    {
+      "start": 20.5,
+      "end": 21.0,
+      "baseline": "Am",
+      "smoothed": "Am"
+    },
+    {
+      "start": 21.0,
+      "end": 21.5,
+      "baseline": "B",
+      "smoothed": "B"
+    },
+    {
+      "start": 21.5,
+      "end": 22.0,
+      "baseline": "B",
+      "smoothed": "B"
+    },
+    {
+      "start": 22.0,
+      "end": 22.5,
+      "baseline": "C",
+      "smoothed": "C"
+    },
+    {
+      "start": 22.5,
+      "end": 23.0,
+      "baseline": "C",
+      "smoothed": "C"
+    },
+    {
+      "start": 23.0,
+      "end": 23.5,
+      "baseline": "C",
+      "smoothed": "C"
+    },
+    {
+      "start": 23.5,
+      "end": 24.0,
+      "baseline": "Em",
+      "smoothed": "C"
+    },
+    {
+      "start": 24.0,
+      "end": 24.5,
+      "baseline": "C",
+      "smoothed": "C"
+    },
+    {
+      "start": 24.5,
+      "end": 25.0,
+      "baseline": "C",
+      "smoothed": "C"
+    },
+    {
+      "start": 25.0,
+      "end": 25.5,
+      "baseline": "Em",
+      "smoothed": "Em"
+    },
+    {
+      "start": 25.5,
+      "end": 26.0,
+      "baseline": "D",
+      "smoothed": "D"
+    },
+    {
+      "start": 26.0,
+      "end": 26.5,
+      "baseline": "D",
+      "smoothed": "D"
+    },
+    {
+      "start": 26.5,
+      "end": 27.0,
+      "baseline": "D",
+      "smoothed": "D"
+    },
+    {
+      "start": 27.0,
+      "end": 27.5,
+      "baseline": "G",
+      "smoothed": "D"
+    },
+    {
+      "start": 27.5,
+      "end": 28.0,
+      "baseline": "Em",
+      "smoothed": "C"
+    },
+    {
+      "start": 28.0,
+      "end": 28.5,
+      "baseline": "C",
+      "smoothed": "C"
+    },
+    {
+      "start": 28.5,
+      "end": 29.0,
+      "baseline": "B",
+      "smoothed": "B"
+    },
+    {
+      "start": 29.0,
+      "end": 29.5,
+      "baseline": "B",
+      "smoothed": "B"
+    },
+    {
+      "start": 29.5,
+      "end": 30.0,
+      "baseline": "C",
+      "smoothed": "C"
+    }
+  ],
+  "runtime_seconds": 4.641,
+  "limits": "Two approximate user-reviewed temporal constraints on one development excerpt. Chord identities, other boundaries, playability and generalization unmeasured. No parameter sweep or held-out test."
+}

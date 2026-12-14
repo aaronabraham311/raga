@@ -37,10 +37,10 @@ Adapt the resources Aaron highlighted: probe relevant understanding, use predict
 
 | Decision | Proposed default / resolution |
 | --- | --- |
-| First song/source | Choose an available local 20–30 second clip next session |
+| First song/source | Aaron selected Summer by Calvin Harris Dec 13 and supplied a local MP3; assistant used 0–30s; five timing observations and D/Am accompaniment checks saved |
 | Output detail | Timed chords and playable accompaniment; validate with Aaron |
 | Tuning/capo/ability | Propose standard tuning and beginner-friendly voicings; record actual choice |
-| Baseline/runtime | Select runnable option after inspecting machine/model requirements |
+| Baseline/runtime | First diagnostic baseline: standard-library FFT/chroma/triad matching; local WAV, libmpg123 decode fallback. No trained model selected. |
 | Data | Record provenance, permissions, license, alignment, annotation effort |
 | Compute | Local work first; concrete paid experiment requires authorization |
 | Quality target | Inspect baseline errors before selecting numeric targets |

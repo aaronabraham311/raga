@@ -1,0 +1,22 @@
+{
+  "song": "Summer",
+  "artist": "Calvin Harris",
+  "selection": "Selected by Aaron on December 13, 2026",
+  "source": "User-supplied local MP3; not uploaded or redistributed",
+  "original_filename": "Calvin Harris - Summer (Official Video).mp3",
+  "original_sha256": "985410c6bce216d6c09f8c6dcd92ecb42b4cbf1ea9998c3685f3e49fea8a0bec",
+  "permissions": "Source acquisition and reuse rights not independently verified; local experiment only",
+  "decoded_wav_sha256": "489f4420c1dc445ec7ab5e699bf17a24fe9e1761e9c3e8ea370381f399108120",
+  "decoder_library": "/Applications/zoom.us.app/Contents/Frameworks/libmpg123_mac.bundle/Contents/MacOS/libmpg123_mac",
+  "decoder_library_sha256": "d61c0109868864874a9189e8f528a5d5a88de4fa8dec74a235a00d8a96e040c0",
+  "platform": "macOS-26.6.2-arm64-arm-64bit",
+  "crop_seconds": [
+    0,
+    30
+  ],
+  "crop_choice": "Assistant default; Aaron supplied no alternate start",
+  "reference_chords": null,
+  "manual_review": "Pending; no accuracy or timing score available",
+  "guitar_playability": "Not evaluated; no voicings generated",
+  "baseline_segments": 46
+}
