@@ -59,22 +59,25 @@ def make_review(result, audio, output, smoothing=None):
                 else '<th>Chord guess</th><th>Similarity</th><th>Gap to runner-up</th>')
     description = (f'Smoothed predictions (change penalty {candidate["penalty"]:.2f}) alongside the original guesses.'
                    if candidate else 'Original baseline predictions.')
+    review_note = (f'<p role="note"><strong>Review status:</strong> {html.escape(candidate["review_note"])}</p>'
+                   if candidate and candidate.get('review_note') else '')
     output.write_text(f'''<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>Raga — Summer first listening review</title>
+<title>Raga — listening review {start:g}–{end:g}s</title>
 <style>
 body {{font:17px system-ui;max-width:800px;margin:40px auto;padding:0 20px;background:#faf9f5;color:#242424}}
 audio {{width:100%}} table {{width:100%;border-collapse:collapse}} td,th {{padding:10px;text-align:left;border-bottom:1px solid #ddd}}
 button {{font:inherit;cursor:pointer}} .active {{background:#e0eedf}} .player {{position:sticky;top:0;background:#faf9f5;padding:12px 0}}
 .smoothed {{font-weight:700;font-size:1.2em}}
 </style>
-<h1>Summer: first listening review</h1>
+<h1>Raga: listening review {start:g}–{end:g}s</h1>
 <p>{description} {start:g}–{end:g} seconds. Chord names remain unverified.</p>
+{review_note}
 <div class="player"><audio id="audio" controls preload="metadata" src="{source}"></audio>
 <button id="restart">Play excerpt</button> <span id="current" aria-live="polite"></span></div>
 <p id="playback-error" role="alert"></p>
-<p>Click a timestamp to listen from there. First review 20–30 seconds: does the harmony repeat,
-and do the predicted changes follow it? Write down any clear disagreement for our next session.</p>
+<p>Click a timestamp to listen from there. Review one short passage at a time: does the harmony repeat,
+and do the predicted changes follow it? Record a steady interval or a clear change before checking chord names.</p>
 <p>Smoothing favors fewer chord changes; it does not establish correct chord names. N means low energy.
 Timestamps use 0.5-second blocks; they are not precise onsets. No guitar voicings are generated yet.</p>
 <table><thead><tr><th>Time</th>{headings}</tr></thead><tbody>{rows}</tbody></table>

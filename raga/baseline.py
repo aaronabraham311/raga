@@ -96,11 +96,12 @@ def load_audio(path, start, duration):
     return load_wav(path, start, duration)
 
 
-def estimate(samples, rate, offset=0.0, diagnostics=None):
+def estimate(samples, rate, offset=0.0, diagnostics=None, bass_diagnostics=None):
     frame_size, hop = frame_parameters(rate)
     duration = len(samples) / rate
     count = math.ceil(duration / BLOCK_SECONDS)
     chroma = [[0.0] * 12 for _ in range(count)]
+    bass = [[0.0] * 12 for _ in range(count)] if bass_diagnostics is not None else None
     energies = [0.0] * count
     window = [0.5 - 0.5 * math.cos(2 * math.pi * i / (frame_size - 1)) for i in range(frame_size)]
     # Center frames on hop times, with zero padding at the excerpt edges.
@@ -119,6 +120,9 @@ def estimate(samples, rate, offset=0.0, diagnostics=None):
             denominator = a - 2*b + c
             shift = 0.5 * (a - c) / denominator if denominator else 0.0
             frequency = (k + shift) * rate / frame_size
+            if bass is not None and 40 <= frequency <= 250:
+                midi = 69 + 12 * math.log2(frequency / 440)
+                bass[block][round(midi) % 12] += b
             if 65 <= frequency <= 2000:
                 midi = 69 + 12 * math.log2(frequency / 440)
                 chroma[block][round(midi) % 12] += b
@@ -128,6 +132,14 @@ def estimate(samples, rate, offset=0.0, diagnostics=None):
     segments = []
     for block, vector in enumerate(chroma):
         norm = math.sqrt(sum(x*x for x in vector))
+        if bass_diagnostics is not None:
+            bass_norm = math.sqrt(sum(x*x for x in bass[block]))
+            bass_diagnostics.append({
+                'start': offset + block * BLOCK_SECONDS,
+                'bass_chroma_l2': dict(zip(NOTES, [v / bass_norm if bass_norm else 0.0
+                                                  for v in bass[block]])),
+                'low_energy': energies[block] < 0.003 or norm == 0,
+            })
         if energies[block] < 0.003 or norm == 0:
             label, score, margin = 'N', 0.0, 0.0
         else:

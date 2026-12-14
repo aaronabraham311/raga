@@ -31,6 +31,11 @@ Proposed first scope: local file → timed chord labels → playable guitar voic
 
 ## Learning design
 
+Day-two update: Aaron explicitly authorized one bass-aware acoustic experiment.
+It ran at fixed 0.05 smoothing and matched existing scores on 6/9 partial temporal
+checks, so it was not adopted. See BASS_EXPERIMENT.md. Comparing a pretrained
+recognizer next is an assistant recommendation; no model has been selected.
+
 Adapt the resources Aaron highlighted: probe relevant understanding, use prediction/application questions, practice on real work, and persist evidence between sessions. Keep this lightweight to protect build time. Answer one-off questions directly. Reading an explanation is not evidence of independent mastery.
 
 ## Open decisions

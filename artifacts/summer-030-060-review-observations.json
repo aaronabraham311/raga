@@ -1,0 +1,52 @@
+{
+  "song": "Summer \u2014 Calvin Harris",
+  "source_sha256": "489f4420c1dc445ec7ab5e699bf17a24fe9e1761e9c3e8ea370381f399108120",
+  "reviewer": "Aaron",
+  "excerpt": {
+    "start": 30.0,
+    "end": 60.0
+  },
+  "time_units": "Absolute source seconds; approximate auditory observations",
+  "observations": [
+    {
+      "type": "multiple_chord_changes",
+      "start": 30,
+      "end": 33,
+      "user_report": "From 30 seconds to 33 seconds, there's definitely a few chord changes there. So I think we need to correct that",
+      "exact_change_times": null,
+      "exact_change_count": null,
+      "chord_identities": null,
+      "status": "User rejects constant harmony; subsequent review locates changes at approximately 31s and 32s"
+    },
+    {
+      "type": "chord_change",
+      "time": 31,
+      "user_report": "Just the first and second seconds, exactly at those seconds there is some chord changes that we're skipping",
+      "interpretation": "One and two seconds into the excerpt starting at source time 30s",
+      "timing_precision": "Approximate auditory report; not sample-accurate"
+    },
+    {
+      "type": "chord_change",
+      "time": 32,
+      "user_report": "Just the first and second seconds, exactly at those seconds there is some chord changes that we're skipping",
+      "interpretation": "One and two seconds into the excerpt starting at source time 30s",
+      "timing_precision": "Approximate auditory report; not sample-accurate"
+    },
+    {
+      "type": "rejected_boundary",
+      "time": 37,
+      "user_report": "There's a chord change from G to C that I don't actually hear.",
+      "scope": "Rejects displayed change at 37s; does not establish continuity throughout 36.5\u201339.5s or validate either chord name"
+    },
+    {
+      "type": "chord_change",
+      "time": 38.5,
+      "user_report": "Yes, around 38.5s",
+      "clarification": "Confirmed 8.5s into the excerpt starting at source time 30s",
+      "timing_precision": "Approximate auditory report; not sample-accurate"
+    }
+  ],
+  "timing_tolerance_seconds": 0.25,
+  "split": "Fresh same-song passage reviewed after fixed predictions; now development data for any subsequent changes",
+  "limits": "Reported changes at 31s, 32s and 38.5s; displayed boundary at 37s rejected. Chord names and other boundaries remain unverified."
+}

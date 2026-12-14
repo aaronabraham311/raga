@@ -53,4 +53,10 @@ See [day-one notes](docs/DAY_ONE.md) for results, limits, and the listening task
 
 ## Experimental smoothing
 
+Day two is complete: an opt-in bass-aware score experiment matched the existing
+candidate on 6/9 partial timing checks and was not adopted. Reproduce with
+`python3 -m examples.compare_bass`; see [experiment results](docs/BASS_EXPERIMENT.md).
+The default CLI remains the original baseline. Next proposed comparison is one
+locally runnable pretrained recognizer, after checking requirements and license.
+
 `python3 -m examples.compare_smoothing` reruns the fixed 0.10 change-penalty experiment on the same 30-second excerpt. Results are in `artifacts/summer-smoothing-0.10.json`; user observations are in `artifacts/summer-review-observations.json`. `python3 -m examples.check_observations` checks the saved predictions against the latest partial annotations: original baseline meets 3/5 temporal constraints, fixed smoothing 5/5; results are in `artifacts/summer-temporal-checks.json`. Aaron reports D-major accompaniment fits 18–20s and Am fits 20–21s; these provisional references are recorded separately from timing constraints. Broader chord accuracy remains unknown. The default baseline is unchanged. The listening page now displays merged smoothed intervals beside the original guesses, with both current labels shown during playback. Regenerate the smoothing JSON first if starting from a fresh checkout; omit --smoothing for the original-only view.

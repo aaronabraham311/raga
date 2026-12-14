@@ -28,7 +28,7 @@ Five partial user-reviewed temporal constraints now exist: steady 16–17s and 1
 
 ## Next action
 
-Next session: choose a second short clip to test the unchanged baseline/smoothing settings beyond this example, keeping the Summer references fixed. D at 18–20s and Am at 20–21s have been user-reviewed as fitting; today’s first build/evaluate cycle is complete. Keep fixed smoothing as an experimental candidate and collect another clip before claiming generalization. The baseline is unchanged; the listening page now compares smoothed and original predictions. Chord identity, timing, and guitar usability stay separate.
+Day two complete. Bass-aware experiment matched the existing 6/9 timing checks and was not adopted. Primary-source shortlist is now saved in docs/MODEL_CANDIDATES.md: recommend BTC first (PyTorch bidirectional Transformer), madmom CNN+CRF as backup, Chordino as optional diagnostic fallback. No model installed/run or final selection made. Next inspect BTC inference/checkpoint terms and local compatibility, then run the same two crops if feasible; compare nine timing checks plus D/Am references separately, using native model timestamps/decoding. No paid compute or audio uploads authorized; no more annotation required before a candidate exists.
 
 ## Learning record
 
@@ -91,3 +91,64 @@ Playback follow-up: Aaron supplied a screenshot showing raw HTML and embedded ba
 ## Git checkpoint preparation
 
 Aaron authorized saving and pushing day-one work to the configured origin (aaronabraham311/raga, main). Prepared code, tests, JSON outputs/annotations, provenance and handoff docs. Generated review HTML is now ignored because it embeds audio; raw audio, .venv and bytecode stay local. Eight tests pass and git diff --check passes. Local staging failed: cannot create .git/index.lock (Operation not permitted). GitHub connector get_repo for the exact configured origin returned 404/Not Found; existence versus connection access cannot be distinguished from that response. No commit or push completed; no remote changes made. All source/results remain saved locally. User can finish from a regular terminal with git add ., git commit, and git push origin main.
+
+## Day two started: fresh passage
+
+- User offered extra time and requested day two. Prepared the adjacent 30–60s Summer passage as an assistant-selected local default; no second song was supplied.
+- Day-one checkpoint is now committed at 36300b7 (observed clean worktree at session start); the previous Git blocker above is historical. Remote synchronization was not checked.
+- Hypothesis stated before generation: unchanged smoothing may suppress false switches but can erase real changes. No musical references for this passage yet.
+- Added examples/review_fixed_smoothing.py to reproduce saved baseline predictions and apply fixed 0.10 decoding to a new scored half-second excerpt. No estimator/decoder/settings changes. Rejects source mismatch, reproduction mismatch, and unsupported low-energy/partial blocks.
+- Saved artifacts/summer-030-060.json (40 baseline changes, 4.28s), artifacts/summer-030-060-smoothing-0.10.json (21 smoothed changes, 4.596s reproduction/decoding), and ignored local artifacts/summer-day-two-review.html (22 comparison intervals). Counts are not accuracy evidence.
+- Made listening-page headings/instructions excerpt-aware. Eight existing tests pass; direct output checks verify embedded audio duration, 30s offset and 22 rows. git diff --check passed before this documentation update. User playback and musical review pending.
+- Reproduction commands and review task are in docs/DAY_TWO.md. Next concrete action: collect a steady interval and a real change from Aaron's listening at 30–40s, then check chords on guitar without changing the penalty.
+
+## Day-two failure and one lower-penalty experiment
+
+- Aaron hears several changes across 30–33s and subsequently places them at the first and second seconds of that excerpt, recorded as approximate source times 31s and 32s. Saved verbatim reports/interpretation in artifacts/summer-030-060-review-observations.json; chord identities remain unknown.
+- Saved artifacts/summer-030-033-diagnostic.json with all 24 template scores per block. Original winners are Bm, Am, C, Am, Em, Em at 30/30.5/31/31.5/32/32.5s. Fixed 0.10 candidate holds Em throughout. Independent winners gain only 0.2189 in summed similarity over constant Em while incurring 0.4 in internal transition costs. This local comparison explains pressure toward smoothing; the decoder optimizes the entire 30–60s excerpt.
+- Prespecified one new hypothesis after feedback: 0.05 may restore 31/32s changes while retaining all five day-one temporal constraints. Reran estimate with diagnostics on both original crops, asserted exact saved-baseline reproduction, and decoded each with 0.05. No acoustic, vocabulary or block-size changes; no sweep.
+- Saved artifacts/summer-smoothing-0.05-comparison.json with full paths, changes and explicit checks. Day one passes 5/5. Day two passes 32s but fails 31s (nearest predicted change 31.5s, outside 0.25s tolerance). This is a negative result for the full hypothesis, with partial timing improvement. Original day-one 0.10 result remains 5/5; its day-two 31/32 checks both fail.
+- Saved artifacts/summer-030-060-smoothing-0.05.json; rebuilt ignored artifacts/summer-day-two-review.html with this experimental candidate and a visible remaining-error note. Added optional escaped review_note to the generator. This changes the displayed candidate, not the default estimator or existing results. The fixed-0.10 command in DAY_TWO still regenerates the original comparison.
+- Eight tests pass; direct output checks confirm 31.5/32 boundaries, missing 31 boundary, day-one passes and visible error note. User playback/acceptance of the new candidate pending. No corrected chord labels or broad accuracy claim established.
+
+## Additional day-two review: 37s and 38.5s
+
+- Aaron does not hear the displayed G-to-C change at 37s. Saved as rejection of that specific boundary, not as a claim of continuity across all 36.5–39.5s. G/C names have not been validated.
+- Aaron then reports a real change at 8.5s into the excerpt; explicitly confirmed source time approximately 38.5s. Saved as a positive boundary with the existing 0.25s tolerance. User did not confirm the labels on either side.
+- Updated artifacts/summer-030-060-review-observations.json and saved artifacts/summer-day-two-temporal-checks.json, checking existing predictions without rerunning or tuning. Four partial checks (31,32, rejected 37,38.5): baseline 2/4, 0.10 0/4, 0.05 1/4. Rejection check tests only the exact displayed 37s boundary; no broader negative interval inferred. The earlier qualitative multiple-change report is not double-counted.
+- All three paths retain a change at 37s and lack a change within 0.25s of 38.5s. Baseline/0.05 next change is 39.5s; 0.10 next change is 40s. This establishes a failure before smoothing, not its acoustic cause.
+- Updated the 0.05 candidate's review_note and regenerated the local HTML; predictions unchanged. Parsed JSON, asserted saved-path outcomes and verified visible review text. git diff --check run. No model or generator code changed, so no test-suite rerun. Next concrete action: inspect 36–40s block evidence to identify a justified acoustic experiment.
+
+## Diagnostic completed; next work division
+
+- Aaron asked what to do next. Told him he can pause listening; enough feedback exists for the next engineering step.
+- Reran unchanged 30–60s estimator with diagnostics and asserted exact baseline reproduction. Saved artifacts/summer-036-040-diagnostic.json with all template scores/chroma for 36–40s and descriptive adjacent-chroma distances. No model changes.
+- At 36.5s G leads at 0.7624; at 37s C leads at 0.8551. C remains top at 37.5/38/38.5/39s; 38.5s scores C 0.7439, Cm 0.6796, Em 0.6345. A genuine change reported by Aaron therefore does not change the top template label. Adjacent normalized-chroma distance is 0.5715 at the rejected 37s boundary versus 0.2879 at 38.5s. A simple feature-distance threshold is not established as a solution.
+- This supports investigating acoustic features/template matching rather than only smoothing. It does not establish whether vocals, bass, spectral harmonics, vocabulary, or annotation differences cause the errors. No change should be forced to 38.5s in model code.
+- New proposal for next build step: one local acoustic alternative retaining register/bass information, compared on both unchanged crops with all nine saved partial timing checks. No implementation or improvement claimed. Further user review can wait for a concrete candidate. JSON parsed during generation; exact baseline reproduction checked; git diff --check run. Existing suite not rerun for diagnostics/documentation only.
+
+## Bass experiment completed; day two closed
+
+- Aaron authorized implementation. Saved prespecified configuration/success criteria in artifacts/bass-experiment-spec.json before running: 40–250 Hz feature, L2-normalized 2:1:1 root/third/fifth bass template, 0.25 convex mixture weight, fixed 0.05 penalty, unchanged 0.25s tolerance. No sweep.
+- Added opt-in bass_diagnostics to estimate(), raga/bass.py for score fusion, examples/compare_bass.py for reproducible same-crop comparison and tests/test_bass.py. Original estimator output/default CLI unchanged. Runner asserts exact reproduction of both saved baseline outputs and full scored-block coverage.
+- Saved artifacts/bass-experiment-results.json and per-crop *-bass-0.25.json with scores, bass features, paths, all checks, provisional accompaniment agreement, runtime/platform and implementation hashes. Independent original baseline 5/9; original+0.05 6/9; bass+0.05 6/9. Candidate retains all five day-one checks and D/Am reference intervals, but misses 31s and 38.5s and retains rejected 37s. Prespecified hypothesis failed; candidate not adopted. This only tests one design, not the general usefulness of bass features.
+- Runtimes 4.417s / 4.428s per crop. Eleven tests pass, including three new bass checks; both real baseline outputs reproduced exactly. Direct assertions verify totals/day-one retention and comparison-page consistency. Separate ignored artifacts/summer-bass-review.html generated with a visible negative-result note; existing day-two page unchanged. Browser playback untested. git diff --check passes.
+- Aaron asked whether day two is complete and for next steps: yes, stop manual annotation for today. Recommended day three is one feasible local pretrained recognizer comparison after checking official docs/license/requirements; none researched or selected yet. Full writeup/reproduction: docs/BASS_EXPERIMENT.md. No commits/pushes made in this session.
+
+## Pretrained shortlist researched after wrap-up
+
+- Aaron asked which models come next. Inspected official BTC repository, paper abstract, madmom repository/API and Chordino authors' description. Saved rationale and URLs in docs/MODEL_CANDIDATES.md. BTC-first order is a recommendation, not a measured ranking or confirmed local compatibility.
+- BTC provides PyTorch audio inference and vocabulary selection; old dependency minima warrant compatibility inspection. MIT code license observed; separate checkpoint terms/availability not fully checked. madmom CNN+CRF is a learned-feature/sequence alternative; BSD source and generally CC BY-NC-SA model/data terms documented. Chordino is a classical NNLS/template/temporal baseline, not a pretrained neural classifier.
+- No installs, model downloads, audio uploads or inference in this research step. Next concrete action remains a bounded BTC local feasibility check before the comparison. Documentation-only update; git diff --check run.
+
+## Day-two Git checkpoint attempt
+
+- Aaron requested saving today's work in Git. Reviewed status/diff and confirmed raw WAV and both generated audio-embedded review pages are ignored. Eleven tests had already passed for the final code; git diff --check passes. No code changes since those tests.
+- Attempted to stage the explicit day-two source/tests/docs/JSON artifact list. Git failed creating .git/index.lock with Operation not permitted; this session permits reading, but not writing, repository metadata. No files staged by this attempt, no commit or push created. All work remains saved in the working tree.
+- Next action for Git checkpoint: run git add README.md docs examples raga tests artifacts/*.json followed by git commit -m "Add day-two review and bass-aware baseline experiment" in Aaron's regular terminal. Audio and generated HTML remain ignored. Model feasibility check is the next build task after checkpointing.
+
+### Git restriction diagnosed
+
+- Checked ownership, mode, ACL/flags, resolved paths, lock existence and effective access using ls -ldeO@, id, pathlib/stat and os.access. Process uid is 501, matching repository owner aaronabraham. .git is mode 0755, index 0644; no ACL entries or immutable flags reported, no symlinks and no existing index.lock.
+- Effective access: repository root writable, .git and .git/index not writable despite matching owner/write bits. Session permission profile explicitly grants read access to this repository's .git directory while the working directory has write access. This matches the observed Operation not permitted on lock creation: session sandbox restriction, not a stale lock or ordinary Unix ownership problem.
+- No chmod, lock deletion or Git metadata changes attempted during diagnosis. This session cannot change its own permission profile. Use a normal terminal or a session permitted to write Git metadata for the authorized checkpoint.
