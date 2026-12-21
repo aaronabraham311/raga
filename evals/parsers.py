@@ -9,6 +9,7 @@ from pydantic import TypeAdapter
 from evals.enums import ReferenceExclusion
 from evals.schemas import (
     AAMFullInventory,
+    BatchPlan,
     ChordReference,
     DatasetManifest,
     MelodyReference,
@@ -21,6 +22,10 @@ from runner.enums import TranscriptionTask
 from runner.schemas import TranscriptionJob
 
 _reference_adapter = TypeAdapter[Reference](Reference)
+
+
+def parse_batch_plan(raw_json: str | bytes) -> BatchPlan:
+    return BatchPlan.model_validate_json(raw_json, strict=True)
 
 
 def parse_manifest(raw_json: str | bytes) -> DatasetManifest:
