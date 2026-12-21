@@ -1,5 +1,3 @@
-"""Run the single prespecified bass experiment: python3 -m examples.compare_bass."""
-
 import hashlib
 import json
 import platform

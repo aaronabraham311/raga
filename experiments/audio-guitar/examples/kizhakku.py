@@ -1,5 +1,3 @@
-"""Build the local Kizhakku Pookkum practice tracks and score."""
-
 from .flower import render_chart
 from .sakhi import arrange
 

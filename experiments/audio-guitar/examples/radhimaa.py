@@ -1,5 +1,3 @@
-"""Fingerstyle backing for the 275-second music portion of Radhimaa."""
-
 from .flower import render_chart
 from .picked_guitar import Guitar, pitches
 

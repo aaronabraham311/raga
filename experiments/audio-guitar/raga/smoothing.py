@@ -1,5 +1,3 @@
-"""Experimental sequence decoding over template similarities, not probabilities."""
-
 import math
 
 

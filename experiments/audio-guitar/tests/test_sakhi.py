@@ -1,5 +1,3 @@
-"""Score checks use the saved chart, without access to Aaron's audio."""
-
 import importlib.util
 import json
 import unittest

@@ -1,5 +1,3 @@
-"""Render the Justice arrangement using the same practice player as Sakhi."""
-
 import json
 from hashlib import sha256
 

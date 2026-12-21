@@ -1,9 +1,3 @@
-"""Check saved, unchanged predictions against partial user timing annotations.
-
-Run: python3 -m examples.check_observations
-This does not evaluate chord identity or unannotated boundaries.
-"""
-
 import json
 from itertools import pairwise
 from pathlib import Path

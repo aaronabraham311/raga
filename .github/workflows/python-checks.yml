@@ -45,6 +45,9 @@ jobs:
       - name: Ruff lint
         run: uv run --locked ruff check .
 
+      - name: Module docstrings
+        run: uv run --locked python scripts/check_module_docstrings.py
+
       - name: Ruff formatting
         run: uv run --locked ruff format --check .
 

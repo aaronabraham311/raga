@@ -1,5 +1,3 @@
-"""Render fingerpicked guitar guides locally. MIDI pitches include the capo."""
-
 from functools import lru_cache
 
 import numpy as np
