@@ -86,6 +86,33 @@ The original unittest command also works from `experiments/audio-guitar/`:
 uv run --locked python -m unittest discover -s tests -v
 ```
 
+## Continuous integration
+
+[Python checks](.github/workflows/python-checks.yml) runs on every push and pull
+request on Ubuntu 24.04. It pins uv 0.14.0 and installs Python from
+`.python-version`, following the [uv Actions guide](https://docs.astral.sh/uv/guides/integration/github/).
+After installing locked dependencies, its named steps run the same checks used
+locally. From the repository root:
+
+```sh
+uv lock --check
+uv sync --locked
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked ty check
+uv run --locked pytest -q
+```
+
+The job has read-only repository permissions and a 10-minute timeout. Its uv
+cache depends on `uv.lock`; newer runs cancel superseded runs for the same
+branch and event (push and PR runs remain separate). GitHub Actions shows each
+step's result and duration under the **Python checks** job. Checks stop at the
+first failure. Fix the reported issue locally and push again.
+
+Routine CI uses versioned fixtures and synthetic audio. It requires no model
+keys, private recordings or cloud model jobs. ty currently reports no files to
+check because `experiments/` is excluded; see the type-checking scope above.
+
 ## Run the existing experiment
 
 From the repository root:
