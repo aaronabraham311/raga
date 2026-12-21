@@ -7,7 +7,8 @@ from runner.schemas import CompletedResult, FailedResult
 from runner.tracing import read_attempt
 
 
-def test_reconstruct_after_worker_exits(tmp_path):
+def test_reconstruct_after_worker_exits(tmp_path, monkeypatch):
+    monkeypatch.delenv("RAGA_ENVIRONMENT", raising=False)
     completed = subprocess.run(
         [sys.executable, "-m", "scripts.trace_smoke", "--root", str(tmp_path)],
         check=True,
