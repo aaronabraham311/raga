@@ -3,17 +3,16 @@ import json
 import pytest
 from pydantic import ValidationError
 
-from runner.contracts import (
+from runner.parsers import parse_prediction, parse_result
+from runner.schemas import (
     ChordPrediction,
     CompletedResult,
     FailedResult,
     MelodyPrediction,
     TranscriptionJob,
-    parse_prediction,
-    parse_result,
 )
 
-JOB = {"v": 1, "id": "j07", "task": "chords", "duration_s": 3, "mode": "tools"}
+JOB = {"v": 1, "id": "j07", "task": "chords", "duration_s": 3}
 CHORDS = [
     {"start": 0, "end": 1.5, "chord": "D"},
     {"start": 1.5, "end": 2.5, "chord": "Am"},
@@ -156,7 +155,7 @@ def test_reject_invalid_melody(events):
         {"duration_s": True},
         {"id": "../song.wav"},
         {"task": "tabs"},
-        {"mode": "invalid"},
+        {"mode": "tools"},
         {"source_offset": 30.0},
         {"reference": CHORDS},
     ],
