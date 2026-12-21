@@ -37,6 +37,22 @@ The default development environment includes `ty`, with its exact version record
 
 Currently all Python source lives under `experiments/`, so the command succeeds with no files to check. This verifies the tooling setup, not the type correctness of the experiments. Keep running the experiment test suite below to check runtime behavior.
 
+## Tests
+
+Run the full suite from the repository root:
+
+```sh
+uv run pytest -q
+```
+
+The default development environment includes pytest. It discovers the existing `unittest` cases and new tests throughout the repository using [pytest's standard discovery rules](https://docs.pytest.org/en/stable/explanation/goodpractices.html#conventions-for-python-test-discovery). The root configuration makes experiment modules importable; saved chart and score fixtures resolve relative to the test files, independent of the working directory. All 19 existing tests use versioned fixtures or synthetic audio and require no account, network, recording, or local player once dependencies are installed.
+
+The original unittest command also works from `experiments/audio-guitar/`:
+
+```sh
+uv run --locked python -m unittest discover -s tests -v
+```
+
 ## Run the existing experiment
 
 From the repository root:
@@ -44,10 +60,9 @@ From the repository root:
 ```sh
 cd experiments/audio-guitar
 uv run --locked python -m raga path/to/audio.wav --start 0 --duration 30 --output artifacts/chords.json
-uv run --locked python -m unittest discover -s tests -v
 ```
 
-All 19 tests use versioned fixtures or synthetic audio; no private recording or account is required. uv finds the root project from the experiment directory. The chord baseline uses standard Python. Song rendering has additional optional dependencies; see the [experiment README](experiments/audio-guitar/README.md) and [arrangement setup](experiments/audio-guitar/docs/SAKHI.md). From the experiment folder, `../../.venv/bin/python` also uses the root environment after syncing.
+uv finds the root project from the experiment directory. The chord baseline uses standard Python. Song rendering has additional optional dependencies; see the [experiment README](experiments/audio-guitar/README.md) and [arrangement setup](experiments/audio-guitar/docs/SAKHI.md). From the experiment folder, `../../.venv/bin/python` also uses the root environment after syncing.
 
 Open [the local repertoire](experiments/audio-guitar/index.html) in Chrome. Recordings and players that embed them stay local, so a fresh GitHub checkout requires rebuilding the players from matching local audio. Commands inside the experiment and its notes run from `experiments/audio-guitar/`.
 
