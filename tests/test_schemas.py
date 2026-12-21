@@ -148,6 +148,7 @@ def test_reject_invalid_melody(events):
         {"v": 2},
         {"v": True},
         {"v": 1.0},
+        {"v": "1"},
         {"duration_s": 0},
         {"duration_s": -1},
         {"duration_s": float("inf")},
@@ -170,6 +171,8 @@ def test_reject_invalid_job(changes):
     [
         {"v": 2},
         {"v": True},
+        {"v": 1.0},
+        {"v": "1"},
         {"task": "melody", "events": MELODY},
         {"capo": 3},
         {"source_offset": 30.0},

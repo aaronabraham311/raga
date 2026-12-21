@@ -5,7 +5,6 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
-    field_validator,
     model_validator,
 )
 
@@ -19,14 +18,7 @@ class SchemaModel(BaseModel):
 
 
 class VersionedModel(SchemaModel):
-    v: Literal[1]
-
-    @field_validator("v", mode="before")
-    @classmethod
-    def require_integer_version(cls, value: object) -> object:
-        if type(value) is not int:
-            raise ValueError("schema version must be an integer")
-        return value
+    v: int = Field(strict=True, ge=1, le=1)
 
 
 class TranscriptionJob(VersionedModel):
