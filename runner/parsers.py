@@ -1,11 +1,16 @@
+import json
+
 from pydantic import TypeAdapter
 
 from runner.enums import TraceEventKind
 from runner.schemas import (
+    AgentAction,
     AttemptMetadata,
     ChordPrediction,
     CompletedResult,
     Grade,
+    ModelTurn,
+    ModelUsage,
     Prediction,
     TraceEvent,
     TranscriptionJob,
@@ -14,6 +19,31 @@ from runner.schemas import (
 
 _prediction_adapter = TypeAdapter[Prediction](Prediction)
 _result_adapter = TypeAdapter[TranscriptionResult](TranscriptionResult)
+_action_adapter = TypeAdapter[AgentAction](AgentAction)
+
+
+def parse_openai_turn(raw_json: bytes) -> ModelTurn:
+    response = json.loads(raw_json)
+    usage = ModelUsage(
+        input_tokens=response["usage"]["input_tokens"],
+        output_tokens=response["usage"]["output_tokens"],
+    )
+    if response.get("status") != "completed":
+        return ModelTurn(action=None, usage=usage, error="model response incomplete")
+    calls = [item for item in response["output"] if item["type"] == "function_call"]
+    if len(calls) != 1:
+        return ModelTurn(action=None, usage=usage, error="expected one tool call")
+    try:
+        arguments = json.loads(calls[0]["arguments"])
+        # The function name comes from the response envelope, never the arguments.
+        if not isinstance(arguments, dict) or "name" in arguments:
+            raise ValueError("invalid tool arguments")
+        action = _action_adapter.validate_json(
+            json.dumps({"name": calls[0]["name"], **arguments}), strict=True
+        )
+    except KeyError, TypeError, ValueError:
+        return ModelTurn(action=None, usage=usage, error="invalid model tool call")
+    return ModelTurn(action=action, usage=usage)
 
 
 def validate_prediction(job: TranscriptionJob, prediction: Prediction) -> None:

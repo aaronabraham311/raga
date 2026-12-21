@@ -10,6 +10,8 @@ from pydantic import (
 )
 
 from runner.enums import (
+    AgentInputMode,
+    AgentTool,
     ErrorCode,
     ResultStatus,
     RunEnvironment,
@@ -124,12 +126,36 @@ class AttemptMetadata(VersionedModel):
     dataset: str | None = Field(default=None, max_length=200)
     started_at: AwareDatetime
     environment: RunEnvironment = RunEnvironment.DEVELOPMENT
+    input_mode: AgentInputMode | None = None
 
 
 class ModelUsage(SchemaModel):
     input_tokens: int | None = Field(default=None, ge=0)
     output_tokens: int | None = Field(default=None, ge=0)
     cost_usd: float | None = Field(default=None, ge=0)
+
+
+class AgentLimits(SchemaModel):
+    max_turns: int = Field(default=8, gt=0)
+    max_output_tokens: int = Field(default=8192, ge=16)
+
+
+class RunPython(SchemaModel):
+    name: Literal[AgentTool.RUN_PYTHON] = AgentTool.RUN_PYTHON
+    code: str = Field(min_length=1, max_length=32768)
+
+
+class Submit(SchemaModel):
+    name: Literal[AgentTool.SUBMIT] = AgentTool.SUBMIT
+
+
+type AgentAction = Annotated[RunPython | Submit, Field(discriminator="name")]
+
+
+class ModelTurn(SchemaModel):
+    action: AgentAction | None
+    usage: ModelUsage
+    error: str | None = None
 
 
 class TraceEvent(VersionedModel):
