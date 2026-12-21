@@ -66,3 +66,6 @@ checkpoints/
 
 # Printed/generated exports
 /experiments/audio-guitar/output/
+
+# Private transcription traces, predictions and grades
+/runs/
