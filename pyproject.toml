@@ -18,5 +18,4 @@ dev = [
 ]
 
 [tool.ty.src]
-# Exploratory code is outside the application type-checking scope.
 exclude = ["experiments/"]
