@@ -9,6 +9,7 @@ on:
       - pyproject.toml
       - uv.lock
       - runner/**
+      - scripts/sandbox_smoke.py
   workflow_dispatch:
 
 permissions:
@@ -51,4 +52,4 @@ jobs:
             echo "::error::Modal smoke test credentials are missing"
             exit 1
           fi
-          uv run --locked --no-sync python -m runner.sandbox_smoke
+          uv run --locked --no-sync python -m scripts.sandbox_smoke

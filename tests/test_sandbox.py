@@ -8,7 +8,7 @@ from modal.stream_type import StreamType
 
 from runner.modal_sandbox import ModalSandbox
 from runner.sandbox import CLIP_PATH, MAX_READ_BYTES, open_clip
-from runner.sandbox_smoke import PROBE, PROBE_PATH, synthetic_wav
+from scripts.sandbox_smoke import PROBE, PROBE_PATH, synthetic_wav
 
 
 class FakeSandbox:
