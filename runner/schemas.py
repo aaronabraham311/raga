@@ -8,6 +8,8 @@ from pydantic import (
     model_validator,
 )
 
+from runner.enums import ErrorCode, ResultStatus, TranscriptionTask
+
 type JobId = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,128}$")]
 
 
@@ -23,7 +25,7 @@ class VersionedModel(SchemaModel):
 
 class TranscriptionJob(VersionedModel):
     id: JobId
-    task: Literal["chords", "melody"]
+    task: TranscriptionTask
     duration_s: float = Field(gt=0)
 
 
@@ -60,7 +62,7 @@ def _validate_timeline(events: Sequence[TimedEvent], *, contiguous: bool) -> Non
 
 
 class ChordPrediction(VersionedModel):
-    task: Literal["chords"]
+    task: Literal[TranscriptionTask.CHORDS]
     events: Annotated[tuple[ChordEvent, ...], Field(min_length=1)]
 
     @model_validator(mode="after")
@@ -70,7 +72,7 @@ class ChordPrediction(VersionedModel):
 
 
 class MelodyPrediction(VersionedModel):
-    task: Literal["melody"]
+    task: Literal[TranscriptionTask.MELODY]
     # Uncovered intervals are rests, including the start and end of the clip.
     events: tuple[MelodyEvent, ...]
 
@@ -86,19 +88,19 @@ type Prediction = Annotated[
 
 
 class TranscriptionError(SchemaModel):
-    code: Literal["timeout", "invalid_prediction", "execution_error", "model_error"]
+    code: ErrorCode
     message: Annotated[str, Field(min_length=1)]
 
 
 class CompletedResult(VersionedModel):
     id: JobId
-    status: Literal["complete"]
+    status: Literal[ResultStatus.COMPLETE]
     prediction: Prediction
 
 
 class FailedResult(VersionedModel):
     id: JobId
-    status: Literal["failed"]
+    status: Literal[ResultStatus.FAILED]
     error: TranscriptionError
 
 

@@ -1,18 +1,21 @@
 import json
 
 import pytest
-from pydantic import ValidationError
+from pydantic import TypeAdapter, ValidationError
 
+from runner.enums import ErrorCode, ResultStatus, TranscriptionTask
 from runner.parsers import parse_prediction, parse_result
 from runner.schemas import (
     ChordPrediction,
     CompletedResult,
     FailedResult,
     MelodyPrediction,
+    Prediction,
     TranscriptionJob,
+    TranscriptionResult,
 )
 
-JOB = {"v": 1, "id": "j07", "task": "chords", "duration_s": 3}
+JOB = {"v": 1, "id": "j07", "task": TranscriptionTask.CHORDS, "duration_s": 3}
 CHORDS = [
     {"start": 0, "end": 1.5, "chord": "D"},
     {"start": 1.5, "end": 2.5, "chord": "Am"},
@@ -24,7 +27,10 @@ MELODY = [
 ]
 
 
-@pytest.mark.parametrize("task,events", [("chords", CHORDS), ("melody", MELODY)])
+@pytest.mark.parametrize(
+    "task,events",
+    [(TranscriptionTask.CHORDS, CHORDS), (TranscriptionTask.MELODY, MELODY)],
+)
 def test_job_and_prediction_round_trip(tmp_path, task, events):
     job_path = tmp_path / "request.json"
     prediction_path = tmp_path / "prediction.json"
@@ -35,12 +41,16 @@ def test_job_and_prediction_round_trip(tmp_path, task, events):
     )
 
     job = TranscriptionJob.model_validate_json(job_path.read_bytes())
+    assert job.task is task
     assert TranscriptionJob.model_validate_json(job.model_dump_json()) == job
     prediction = parse_prediction(job, prediction_path.read_bytes())
+    assert prediction.task is task
     assert parse_prediction(job, prediction.model_dump_json()) == prediction
     assert prediction.model_dump(mode="json")["events"] == events
 
-    result = CompletedResult(v=1, id=job.id, status="complete", prediction=prediction)
+    result = CompletedResult(
+        v=1, id=job.id, status=ResultStatus.COMPLETE, prediction=prediction
+    )
     result_path.write_text(result.model_dump_json(), encoding="utf-8")
     assert parse_result(job, result_path.read_bytes()) == result
 
@@ -55,7 +65,9 @@ def test_explicit_failure_round_trip(tmp_path):
     }
     result = parse_result(job, json.dumps(failure))
     assert isinstance(result, FailedResult)
-    assert result.error.code == "timeout"
+    assert result.status is ResultStatus.FAILED
+    assert result.error.code is ErrorCode.TIMEOUT
+    assert json.loads(result.model_dump_json()) == failure
     path = tmp_path / "result.json"
     path.write_text(result.model_dump_json(), encoding="utf-8")
     assert parse_result(job, path.read_bytes()) == result
@@ -69,14 +81,16 @@ def test_silent_clip_has_valid_successful_predictions():
     )
     assert isinstance(chords, ChordPrediction)
     assert chords.events[0].chord == "N"
-    melody_job = TranscriptionJob.model_validate(JOB | {"task": "melody"})
+    melody_job = TranscriptionJob.model_validate(
+        JOB | {"task": TranscriptionTask.MELODY}
+    )
     melody = parse_prediction(melody_job, '{"v":1,"task":"melody","events":[]}')
     assert isinstance(melody, MelodyPrediction)
     assert melody.events == ()
 
 
 def test_midi_boundaries_and_touching_notes():
-    job = TranscriptionJob.model_validate(JOB | {"task": "melody"})
+    job = TranscriptionJob.model_validate(JOB | {"task": TranscriptionTask.MELODY})
     prediction = parse_prediction(
         job,
         json.dumps(
@@ -137,7 +151,7 @@ def test_reject_invalid_chords(events):
     ],
 )
 def test_reject_invalid_melody(events):
-    job = TranscriptionJob.model_validate(JOB | {"task": "melody"})
+    job = TranscriptionJob.model_validate(JOB | {"task": TranscriptionTask.MELODY})
     with pytest.raises(ValueError):
         parse_prediction(job, json.dumps({"v": 1, "task": "melody", "events": events}))
 
@@ -206,3 +220,14 @@ def test_reject_mismatched_or_invalid_archived_results():
         parse_result(job, json.dumps(result | {"prediction": truncated}))
     with pytest.raises(ValidationError):
         parse_result(job, json.dumps(result | {"status": "failed"}))
+
+
+def test_json_schema_discriminators_use_enum_values():
+    prediction_schema = TypeAdapter(Prediction).json_schema()
+    result_schema = TypeAdapter(TranscriptionResult).json_schema()
+    assert set(prediction_schema["discriminator"]["mapping"]) == {
+        task.value for task in TranscriptionTask
+    }
+    assert set(result_schema["discriminator"]["mapping"]) == {
+        status.value for status in ResultStatus
+    }
