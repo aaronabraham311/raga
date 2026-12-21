@@ -58,7 +58,7 @@ class ModalSandbox:
         return process.wait()
 
     def read(self, path: str, *, max_bytes: int = MAX_READ_BYTES) -> bytes:
-        if not 0 < max_bytes <= MAX_READ_BYTES:
+        if type(max_bytes) is not int or not 0 < max_bytes <= MAX_READ_BYTES:
             raise ValueError(f"read limit must be between 1 and {MAX_READ_BYTES} bytes")
 
         # Bound the remote read and independently cap the bytes buffered locally.

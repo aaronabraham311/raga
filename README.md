@@ -115,7 +115,8 @@ GitHub Actions workflow runs the live smoke test on relevant pushes to `main`
 and can be dispatched manually on `main` by a maintainer. It runs only in the
 Raga repository, serializes smoke runs, and obtains credentials from the
 `modal-smoke` GitHub environment, which is restricted to `main`. The Modal
-service user must have access to the `dev` environment only.
+service user has access only to the restricted `raga-ci` Modal environment,
+which isolates CI from development and other environments.
 
 The smoke test builds the pinned Python/NumPy/SciPy image and launches two
 short-lived CPU sandboxes using a generated one-second tone. It checks audio
