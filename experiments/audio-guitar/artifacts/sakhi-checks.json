@@ -1,0 +1,85 @@
+{
+  "machine": "arm64",
+  "python": "3.12.0",
+  "chart_sha256": "e158fff060bdd465a5e48117f0a0a890adab57a481eb5d6052df5905eda1a0ba",
+  "source": {
+    "filename": "sakhi.wav",
+    "sha256": "2c143585f322a8ecb2593c58b3d43350123eb42624ab9b2dd0ec9f0c193587da"
+  },
+  "metric": "Dominant 38-100 Hz pitch class at eighth-note centers vs chord root only. The arrangement used bass information. No ground truth or accuracy score.",
+  "method": "0.36 s mono Hann window, 0.5 Hz bins, amplitude >= 0.03, A4=440 Hz, one count per retained center, including percussion and bass slides.",
+  "groups": {
+    "Opening voices": {
+      "pulses": 56,
+      "retained": 0,
+      "baseline": 0,
+      "arrangement": 0
+    },
+    "Instrumental": {
+      "pulses": 28,
+      "retained": 24,
+      "baseline": 17,
+      "arrangement": 20
+    },
+    "Solo voice": {
+      "pulses": 56,
+      "retained": 48,
+      "baseline": 27,
+      "arrangement": 37
+    },
+    "Verse": {
+      "pulses": 56,
+      "retained": 56,
+      "baseline": 29,
+      "arrangement": 49
+    },
+    "Refrain": {
+      "pulses": 112,
+      "retained": 99,
+      "baseline": 55,
+      "arrangement": 90
+    },
+    "Opening returns": {
+      "pulses": 56,
+      "retained": 48,
+      "baseline": 22,
+      "arrangement": 25
+    },
+    "Interlude": {
+      "pulses": 56,
+      "retained": 48,
+      "baseline": 23,
+      "arrangement": 36
+    },
+    "Bridge": {
+      "pulses": 56,
+      "retained": 56,
+      "baseline": 36,
+      "arrangement": 52
+    },
+    "Verse reprise": {
+      "pulses": 56,
+      "retained": 52,
+      "baseline": 18,
+      "arrangement": 35
+    },
+    "Refrain reprise": {
+      "pulses": 112,
+      "retained": 99,
+      "baseline": 47,
+      "arrangement": 75
+    },
+    "Final voices": {
+      "pulses": 56,
+      "retained": 37,
+      "baseline": 22,
+      "arrangement": 21
+    }
+  },
+  "total": {
+    "pulses": 700,
+    "retained": 567,
+    "baseline": 296,
+    "arrangement": 440
+  }
+}

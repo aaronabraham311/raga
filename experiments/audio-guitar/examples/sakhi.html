@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>__TITLE__ · Raga</title>
+<style>
+*{box-sizing:border-box}body{--ink:#162e2a;--paper:#f9f7f0;--line:#d6dbcf;--accent:#ab472d;background:var(--paper);color:var(--ink);margin:0;font:16px/1.45 system-ui,sans-serif}main{width:min(1030px,94%);margin:0 auto 56px}
+header,.row,.grid,.strip,.transport,.diagram,.meters{display:flex;align-items:center;gap:12px}
+header,.strip{justify-content:space-between}header{padding:30px 0 18px;flex-wrap:wrap}
+h1,h2,p{margin:0}h1{font:clamp(32px,5vw,54px)/1.2 Georgia,serif;letter-spacing:-.035em}
+h2{font-size:18px;font-weight:600;margin:21px 0 9px}h2 span{color:var(--accent);font:14px ui-monospace,monospace;margin-right:14px}
+small{display:block;font-size:12px;letter-spacing:.11em;text-transform:uppercase;font-weight:650}
+header small,aside b{color:var(--accent)}p{font-size:14px}button,select,input{font:inherit;color:inherit;cursor:pointer}
+button,select{background:none;border:1px solid var(--line);border-radius:7px;padding:8px 12px}button:hover,select:hover{border-color:var(--accent)}
+:focus-visible{outline:3px solid #db7438;outline-offset:2px}
+#deck{background:#123b34;color:#fffdf6;border-radius:15px;position:sticky;top:5px;z-index:1;padding:16px 22px;box-shadow:0 4px 16px #19372e15}
+#deck button,#deck select{border-color:#699186;font-size:14px}#deck button:hover,#deck select:hover{border-color:white}
+#deck select{background:#123b34;max-width:100%}#deck button[aria-pressed=true],#play{background:#f3d7a8;color:#123b34}
+#play{font-weight:700;min-width:81px}#deck small{color:#b6d3c1}#current{font:52px/1.25 Georgia,serif;min-width:2.9em}#result{font-size:14px}
+#progress,#level{width:100%;accent-color:#f9cd98;min-width:min(60px,100%);margin:0}#level{max-width:110px}time{font:14px ui-monospace,monospace}
+#beats{display:flex;gap:5px;margin:8px 0}#beats i{font:14px/32px ui-monospace,monospace;text-align:center;border-radius:5px;background:#ffffff16;width:31px}
+#beats i.group:not(:first-child){margin-left:8px}
+#beats i.group{box-shadow:inset 0 -3px #c5dfc0}
+#beats i.on{background:#f3d7a8;color:#123b34;box-shadow:none}
+.transport{margin:13px 0}.strip{flex-wrap:wrap}.diagram{min-width:260px}.diagram svg{height:105px;width:102px}
+aside{margin:18px 0;padding-bottom:14px;border-bottom:1px solid var(--line)}aside p+p{margin-top:5px}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:7px}
+.bar{background:#fffdf8;text-align:left;padding:8px 11px;display:flex;align-items:center;gap:8px;min-height:55px;scroll-margin-top:24rem}
+.bar em{font:12px ui-monospace,monospace;color:#637a72}
+.bar span{font-size:18px;font-weight:620;white-space:nowrap}
+.bar span+span:before{content:'›';font-weight:400;margin-right:7px;color:#9a9d8f}
+sup{color:var(--accent);font:600 12px system-ui;margin-left:1px}
+.bar.active{border-color:var(--accent);background:#f8e6cf}.bar .now{color:#9a341b;text-decoration:underline;text-underline-offset:4px}
+#shapes{display:grid;grid-template-columns:repeat(auto-fit,minmax(99px,1fr));gap:8px;padding-top:14px;text-align:center}
+#shapes figure{margin:0}#shapes svg{width:92px;display:block;margin:auto}figcaption{font-size:15px;font-weight:650}code{letter-spacing:.04em}
+#firstMap{padding:9px 0;line-height:2.1;font:15px/2.1 ui-monospace,monospace}#firstMap button{padding:3px 9px;margin:3px}#firstMap button.active{background:#f8e6cf;color:#9a341b}
+#message{color:#ffd395}#follow{accent-color:#165545} label{white-space:nowrap;font-size:14px}
+@media(max-width:800px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}.meters{order:3}#deck{padding:13px}.diagram{min-width:180px}.diagram svg{width:80px;height:87px}#current{font-size:36px}#beats i{width:25px}#next{max-width:120px}.bar{padding:6px;gap:5px}.bar span{font-size:16px}}
+@media(max-width:610px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}#deck{top:0;padding:10px}.strip,.transport,.row,.diagram{gap:6px}.transport{margin:7px 0}#deck button,#deck select{padding:6px;font-size:13px}#beats{gap:2px}#beats i{font-size:12px;width:17px;line-height:24px}#beats i.group:not(:first-child){margin-left:3px}.diagram{min-width:0}.diagram svg{width:66px;height:76px}#current{min-width:0;font-size:28px}#result,#where,#next{font-size:12px}#deck small{font-size:10px}#next{max-width:100%;width:100%}#play{min-width:54px}#level{max-width:82px}.bar em{display:none}.bar{justify-content:center}.bar span{font-size:15px}header{padding:14px 0}#section{max-width:52vw!important}}
+@media print{@page{margin:9mm}body{color:black;background:white}main{width:100%;margin:0}#deck,.options,#firstMap,aside p:last-child{display:none!important}#map{display:block!important}.grid{grid-template-columns:repeat(8,minmax(0,1fr));gap:2px}.bar,.bar.active{background:none!important;border:1px solid #aaa;border-radius:0;min-height:22px;padding:1px;gap:2px;justify-content:center}.bar span,.bar .now{font:600 9px system-ui;color:black;text-decoration:none}.bar em{display:none}.bar span+span:before{margin-right:2px}sup{font-size:8px}header,aside{padding:0;margin:0}h1{font-size:24px}h2,h2 span{font-size:13px;margin:4px 0 2px}h2 span{margin-right:6px}small,p,figcaption,code{font-size:11px}figcaption{line-height:1.25}#shapes{gap:3px}#shapes{grid-template-columns:repeat(__COLUMNS__,1fr)}#shapes svg{width:min(60px,100%)}}
+@media print{
+  .grid:has(>.bar:nth-child(4):last-child){grid-template-columns:repeat(4,minmax(0,1fr))}
+  .grid:has(>.bar:nth-child(4):last-child) .bar span{font-size:11px}
+}
+@media screen{
+  .bar:has(span:nth-of-type(4)){flex-wrap:wrap;row-gap:2px}
+}
+#score{position:relative;isolation:isolate;z-index:0;background:#fffdf9;border-radius:10px;margin-top:16px}
+#sheet{cursor:pointer}
+#cursor{pointer-events:none;position:absolute;background:#efad4577;border:1px solid #b66608aa;border-radius:4px;width:22px;transform:translateX(-50%);mix-blend-mode:multiply}
+#deck .row{flex-wrap:wrap}
+#speed{max-width:80px}
+
+[hidden]{display:none!important}
+@media print{#score{display:none} #map[hidden]{display:block!important} #firstMap{display:none!important}}
+#leadHelp{margin:16px 0}#parts{padding-bottom:8px}#parts:not([hidden])~.strip #beats i{width:1.1em}#parts select{background:#f3d7a8;color:#123b34}
+@media print{#leadHelp{display:none}}
+</style>
+<main>
+<header><div><small>Raga &nbsp; / &nbsp; __ARTIST__</small><h1>__TITLE__</h1></div>
+<div><b>Capo __CAPO__ &nbsp; · &nbsp; Standard tuning</b><p>__KEY__ &nbsp; / &nbsp; <span id="meter">__METER__ &nbsp; / &nbsp; ♩ = __TEMPO__</span></p></div></header>
+<div id="deck">
+<div id="parts" hidden><select id="part" aria-label="Guitar part"><option>Vocal melody</option><option>Accompaniment</option></select>
+<button id="hook">Play hook</button></div>
+<div class="strip">
+  <div class="diagram"><div id="box"></div><div><small id="caption">Play</small><div id="current"></div><div id="result"></div></div></div>
+  <div><b id="where"></b><div id="beats"></div></div>
+  <div id="next"></div>
+</div>
+<div class="transport"><button id="play">Play</button><time id="time"></time><input id="progress" type="range" value="0" step="0.01" aria-label="Position"><time id="end"></time></div>
+<div class="strip">
+  <div class="row"><select id="section" aria-label="Jump to section"></select><select id="loop" aria-label="Loop"><option>No loop</option><option>Loop bar</option><option>Loop section</option></select>
+<select id="speed" aria-label="Speed"><option value=".5">0.5×</option><option value=".75">0.75×</option><option value=".9">0.9×</option><option value="1" selected>1×</option></select></div>
+  <div class="row"><select id="mix" aria-label="Playback mix"><option>Song + guitar</option><option>Guitar only</option><option>Song only</option></select><label class="row">Guitar <input id="level" type="range" min="0" max="1" value="0.55" step=".01"></label></div>
+  <button id="compare" aria-pressed="false">First guess · 30s</button>
+</div><p role="status" id="message"></p>
+</div>
+<p id="leadHelp" hidden>Follow the singer on one string at a time. Frets count from capo 3. Each beat splits into three, with the dotted quarter at 68 BPM. The chord chart shows the backing. The guitar rests for the dance break.</p>
+<aside><p>__GUIDE__</p>
+<p>Tap a fret number to play from that beat. The top line is high E. Let notes ring within each shape. The first guess plays a separate 30-second clip.</p></aside>
+<div class="strip options"><div class="row"><select id="view" aria-label="View"><option>Guitar tab</option><option>Chord chart</option></select><select hidden id="labels" aria-label="Chart notation"><option>Capo __CAPO__ shapes</option><option>Sounding chords</option></select><label><input id="follow" type="checkbox" checked> Follow</label></div><button id="print">Print chart</button></div>
+<div id="firstMap" hidden></div><div id="score"><div id="sheet"></div><div id="cursor" hidden></div></div><div id="map" hidden></div>
+<h2>Capo __CAPO__ shapes and sounding chords</h2><p>The first name is the shape. The second is the sounding chord. Low E is on the left. An open circle means play the string open. Mute strings marked ×.</p>
+<div id="shapes"></div>
+</main>
+<!-- __FONT_LICENSE__ -->
+<script>__ALPHATAB__</script>
+<script>
+const {chart,bars,first,duration,tex,leadTex}=__DATA__;
+const encoded=__TRACKS__;
+const $=id=>document.getElementById(id), pulse=chart.eighth_seconds ?? 30/chart.quarter_bpm;
+const size=chart.grouping.reduce((a,b)=>a+b);
+const sectionStart=chart.sections.map((_,i)=>bars.find(b=>b.section===i).start);
+const changes=bars.flatMap(b=>b.changes);
+const stamp=t=>Math.floor(t/60)+':'+String(Math.floor(t%60)).padStart(2,'0');
+const last=(list,t,key='start')=>list.findLastIndex(b=>b[key]<=t);
+const nameOf=c=>$('labels').selectedIndex?(c.chord==='N'?'–':c.chord):c.shape;
+const active=(id,v)=>$(id).setAttribute('aria-pressed',String(v));
+const audio=new Audio(), sources=[];
+let ctx, gain, rough=false, pos=0, previous=-1, lastBeat=null, api, resumeAt=0;
+let from=0, until=duration;
+const isTab=()=>!rough&&!$('view').selectedIndex;
+let lead=!!leadTex;
+const ticks=()=>lead?720:480;
+const backingMeter=$('meter').textContent;
+function partHelp(){
+ $('meter').textContent=lead&&isTab()?'12/8 · ♩. = '+chart.quarter_bpm:backingMeter;
+ if(leadTex){
+   $('beats').innerHTML=Array.from({length:lead?12:8},(_,i)=>{
+     const n=lead?3:2;
+     return '<i class="'+(i%n?'':'group')+'">'+(i%n?(lead?'·':'&amp;'):i/n+1)+'</i>';
+   }).join('');
+ }
+ $('leadHelp').hidden=!lead||!isTab();
+ document.querySelector('aside').hidden=lead&&isTab();
+ $('part').disabled=$('hook').disabled=rough;
+}
+function startTab(){
+ const settings=new alphaTab.Settings();
+ settings.core.useWorkers=false;
+ settings.player.scrollMode=alphaTab.ScrollMode.Off;
+ settings.core.enableLazyLoading=false;
+ settings.core.smuflFontSources=new Map([[alphaTab.FontFileFormat.Woff2,'data:font/woff2;base64,__BRAVURA__']]);
+ settings.display.staveProfile=alphaTab.StaveProfile.Tab;
+ settings.display.barsPerRow=innerWidth<630?1:innerWidth<870||lead?2:3;
+ settings.display.padding=[12,12,12,16];
+ settings.notation.rhythmMode=alphaTab.TabRhythmMode.ShowWithBars;
+ api=new alphaTab.AlphaTabApi($('sheet'),settings);
+ api.error.on(e=>{$('message').textContent='Tab error. The chord chart is still available. '+e.message});
+ let firstRender=true;
+ api.renderFinished.on(()=>{
+   lastBeat=null;render();
+   if(firstRender&&pos===0)requestAnimationFrame(()=>window.scrollTo(0,0));
+   firstRender=false;
+ });
+ api.beatMouseDown.on(beat=>go(bars[beat.voice.bar.index].start+pulse*beat.playbackStart/ticks(),true));
+ api.tex(lead?leadTex:tex);
+}
+function follow(el){
+ if(audio.paused||!$('follow').checked)return;
+ const r=el.getBoundingClientRect(), top=$('deck').getBoundingClientRect().bottom+36;
+ if(r.bottom>innerHeight-16||r.top<top-4)window.scrollBy(0,r.top-top);
+}
+function markTab(n,k){
+ if(!isTab()||n<0||!api?.boundsLookup||!api.score){$('cursor').hidden=true;lastBeat=null;return}
+ const beats=api.score.tracks[0].staves[0].bars[n].voices[0].beats;
+ const beat=beats.findLast(b=>b.playbackStart<=k*ticks()+.05);
+ if(!beat||lastBeat===beat)return;
+ const box=api.boundsLookup.findBeat(beat);
+ if(!box)return;
+ lastBeat=beat;
+ if(lead){
+   const note=beat.notes[0];
+   $('caption').textContent='Vocal melody';
+   $('current').textContent=note?['','E','A','D','G','B','e'][note.string]+' · '+note.fret:'Rest';
+   $('result').textContent=note?'String '+(7-note.string)+' · fret '+note.fret:'Listen';
+   $('box').innerHTML='';
+ }
+ const r=box.visualBounds, cursor=$('cursor');
+ Object.assign(cursor.style,{left:box.onNotesX+'px',top:(r.y-3)+'px',height:(r.h+6)+'px'});
+ cursor.hidden=false;
+ follow(cursor);
+}
+const length=()=>rough?first.at(-1).end:duration;
+function diagram(frets){
+ let s='<svg viewBox="0 0 100 106" aria-hidden="true" fill="currentColor">';
+ if(frets){
+  const rows=Math.max(4,...[...frets].map(c=>Number(c)||0));
+  const height=80/rows;
+  let grid='';
+  for(let row=0;row<=rows;row++) grid+='M10 '+(20+row*height)+'H90';
+  for(let i=0;i<6;i++) grid+='M'+(10+16*i)+' 20V100';
+  s+='<path stroke="currentColor" fill="none" d="'+grid+'"/><path stroke="currentColor" stroke-width="3" d="M10 20H90"/>';
+  [...frets].forEach((c,i)=>{
+    const x=10+16*i;
+    s+=c==='x'?'<text x="'+x+'" y="14" text-anchor="middle" font-size="17">×</text>':c==='0'?'<circle cx="'+x+'" cy="9" r="4" fill="none" stroke="currentColor"/>':'<circle cx="'+x+'" cy="'+(20+(c-.5)*height)+'" r="'+Math.min(6,height*.38)+'"/>';
+  });
+ }
+ return s+'</svg>';
+}
+const beatName=count=>size===8?Math.ceil(count/2)+(count%2?'':'&amp;'):count;
+function makeMap(){
+ $('map').replaceChildren();
+ chart.sections.forEach(([name],i)=>{
+   const heading=document.createElement('h2'), grid=document.createElement('div');
+   heading.innerHTML='<span>'+stamp(sectionStart[i])+'</span> '+name;
+   grid.className='grid';
+   bars.forEach((b,n)=>{
+     if(b.section!==i)return;
+     const tile=document.createElement('button');
+     tile.className='bar';tile.id='b'+n;tile.title=stamp(b.start)+' · Bar '+(n+1);
+     tile.innerHTML='<em>'+(n+1)+'</em>'+b.changes.map(c=>'<span>'+nameOf(c)+(c.count===1?'':'<sup>'+beatName(c.count)+'</sup>')+'</span>').join('');
+     tile.onclick=()=>go(b.start,true);
+     grid.append(tile);
+   });
+   $('map').append(heading,grid);
+ });
+ previous=-1;
+}
+function render(){
+ const t=pos, n=last(bars,t), idx=last(changes,t,'time'), f=last(first,t);
+ const bar=bars[n], c=changes[idx], label=c?.shape, section=bar?.section??0;
+ $('progress').value=t;
+ $('time').textContent=stamp(t);
+ $('section').selectedIndex=section;
+ $('where').textContent=rough?'First guess':bar?chart.sections[section][0]+' · '+(n+1):'Ready';
+ const beat=bar?Math.floor((t-bar.start+.00001)/pulse*(lead?1.5:1)):-1;
+ [...$('beats').children].forEach((el,j)=>el.classList.toggle('on',j===beat&&!rough&&t<bars.at(-1).start+size*pulse));
+ const cursorBeat=bar?(t-bar.start)/pulse:0;
+ markTab(n,cursorBeat);
+ const key=rough?'r'+f:n+'/'+idx;
+ if(previous===key)return;
+ previous=key;
+ if(lead&&isTab()){
+   if(!bar){
+     $('caption').textContent='Vocal melody';
+     $('current').textContent='Intro';
+     $('box').innerHTML='';
+     $('result').textContent='Enter at '+stamp(bars[1].start);
+   }
+ }else{
+ $('caption').textContent=rough?'Concert pitch':'Capo __CAPO__ shape';
+ $('current').textContent=rough?(first[f]?.chord??'–'):!bar?changes[0].shape:label==='-'?'Rest':label;
+ $('box').innerHTML=rough?'':diagram(!bar?changes[0].frets:c?.frets);
+ $('result').textContent=rough?'No capo':!bar?'Starts at '+stamp(chart.first_bar):c?.frets?c.frets+' · '+c.chord:'Rest';
+ }
+ const next=rough?first[f+1]:changes.slice(idx+1).find(x=>x.shape!==label);
+ $('next').textContent=next?(lead&&isTab()?'Next chord  ·  ':'Next  ·  ')+(rough?next.chord:next.shape==='-'?'Rest':next.shape)+'  ·  '+stamp(next.time??next.start):'End';
+ document.querySelectorAll('.active,.now').forEach(el=>el.classList.remove('active','now'));
+ const tile=$(rough?'r'+f:'b'+n);
+ if(!tile)return;
+ tile.classList.add('active');
+ if(!rough)tile.querySelectorAll('span')[bar.changes.indexOf(c)].classList.add('now');
+ if(!isTab())follow(tile);
+}
+function levels(){
+ if(!gain)return;
+ const mode=$('mix').selectedIndex;
+ [mode===1?0:.72,mode===2?0:Number($('level').value)].forEach((v,i)=>gain[i].gain.setTargetAtTime(v,ctx.currentTime,.012));
+}
+function load(){
+ const index=rough?1:lead?2:0;
+ if(!sources[index]){
+   const bytes=Uint8Array.from(atob(encoded[index]),c=>c.charCodeAt(0));
+   sources[index]=URL.createObjectURL(new Blob([bytes],{type:'audio/wav'}));
+ }
+ audio.src=sources[index];audio.preservesPitch=true;
+ audio.playbackRate=Number($('speed').value);
+}
+function init(){
+ if(ctx)return;
+ ctx=new AudioContext();
+ const splitter=ctx.createChannelSplitter(2);
+ ctx.createMediaElementSource(audio).connect(splitter);
+ gain=[ctx.createGain(),ctx.createGain()];
+ gain.forEach((g,i)=>{g.gain.value=0;splitter.connect(g,i);g.connect(ctx.destination)});
+ levels();
+}
+function setRange(){
+ const n=Math.max(0,last(bars,pos)), group=bars[n].section;
+ from=0;until=length();
+ if(rough)return;
+ if($('loop').selectedIndex===1){
+    from=bars[n].start;until=bars[n+1]?.start??from+size*pulse;
+ }else if($('loop').selectedIndex===2){
+    from=sectionStart[group];until=sectionStart[group+1]??duration;
+ }
+}
+async function go(t,run=!audio.paused){
+ pos=Math.min(t,length());
+ if(run&&pos>=length()-.002)pos=0;
+ setRange();pos=Math.max(pos,from);
+ previous=-1;lastBeat=null;
+ if(!run)audio.pause();
+ audio.currentTime=pos;
+ render();
+ if(!run)return;
+ try{
+  init();ctx.resume();
+  await audio.play();
+  previous=-1;lastBeat=null;
+  $('message').textContent='';
+ }catch(e){if(e.name!=='AbortError')$('message').textContent='Open the file in Chrome or Safari. '+e.message}
+}
+audio.onplay=()=>{$('play').textContent='Pause'};
+audio.onpause=()=>{$('play').textContent='Play'};
+audio.onended=()=>{if($('loop').selectedIndex)go(from,true);else{pos=length();render();$('play').textContent='Replay'}};
+$('play').onclick=()=>audio.paused?go(pos,true):audio.pause();
+$('loop').onchange=()=>{setRange();if(pos<from)go(from)};
+$('speed').onchange=()=>{audio.playbackRate=Number($('speed').value)};
+$('progress').oninput=e=>go(+e.target.value);
+$('section').onchange=e=>go(sectionStart[e.target.selectedIndex],true);
+$('mix').onchange=$('level').oninput=levels;
+function showView(){
+ partHelp();
+ $('firstMap').hidden=!rough;
+ $('map').hidden=rough||isTab();
+ $('score').hidden=!isTab();
+ $('labels').hidden=rough||isTab();
+ $('view').disabled=$('section').disabled=$('loop').disabled=rough;
+ previous=-1;lastBeat=null;
+ if(isTab()&&api)api.render();
+ render();
+}
+$('view').onchange=showView;
+$('compare').onclick=()=>{
+ const run=!audio.paused;
+ if(!rough)resumeAt=pos;
+ rough=!rough;active('compare',rough);
+ $('compare').textContent=rough?'Back to arrangement':'First guess · 30s';
+ $('progress').max=length();$('end').textContent=stamp(length());
+ load();showView();
+ go(resumeAt>=30?(rough?0:resumeAt):pos,run);
+};
+$('print').onclick=()=>window.print();
+$('labels').onchange=()=>{makeMap();render()};
+$('progress').max=duration;$('end').textContent=stamp(duration);
+$('beats').innerHTML=chart.grouping.flatMap((n,j)=>Array.from({length:n},(_,k)=>'<i class="'+(k?'':'group')+'">'+(size===8?(k?'&amp;':j+1):chart.grouping.slice(0,j).reduce((a,b)=>a+b,0)+k+1)+'</i>')).join('');
+chart.sections.forEach(([name],i)=>$('section').add(new Option(stamp(sectionStart[i])+'  '+name,i)));
+first.forEach((s,i)=>{
+ const b=document.createElement('button');b.id='r'+i;b.textContent=s.start.toFixed(1)+'s '+s.chord;
+ b.onclick=()=>go(s.start,true);$('firstMap').append(b);
+});
+for(const [name,[sound,frets]] of Object.entries(chart.shapes)){
+ $('shapes').insertAdjacentHTML('beforeend','<figure><figcaption>'+name+'<br>'+sound+'</figcaption>'+diagram(frets)+'<code>'+frets+'</code></figure>');
+}
+if(leadTex){
+ $('parts').hidden=false;
+ const hook=sectionStart[chart.hook_section];
+ $('hook').textContent='Play hook · '+stamp(hook);
+ $('hook').onclick=()=>go(hook,true);
+ $('part').onchange=()=>{
+   const playing=!audio.paused;
+   lead=$('part').selectedIndex===0;
+   audio.pause();
+   load();
+   $('view').selectedIndex=0;partHelp();
+   $('score').hidden=false;
+   $('map').hidden=$('labels').hidden=true;
+   lastBeat=null;
+   api.tex(lead?leadTex:tex);
+   go(pos,playing);
+ };
+ partHelp();
+}
+makeMap();load();render();startTab();
+function tick(){
+ if(!audio.paused){
+  pos=audio.currentTime;
+  if(!rough&&$('loop').selectedIndex&&pos>=until){
+    audio.currentTime=from;pos=from;
+  }
+  render();
+ }
+ requestAnimationFrame(tick);
+}
+tick();
+</script>
+</html>

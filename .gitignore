@@ -1,7 +1,65 @@
+# Local environments and Python build/cache files (at any depth)
 .venv/
+venv/
 __pycache__/
-*.pyc
-artifacts/audio/
-artifacts/*.wav
-artifacts/*review.html
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+htmlcov/
+build/
+dist/
+*.egg-info/
 
+# JavaScript dependencies and caches
+node_modules/
+.npm/
+
+# Local secrets; sanitized templates may be committed
+.env
+.env.*
+!.env.example
+!.env.sample
+*.pem
+*.key
+
+# Machine/editor state and scratch work
+.DS_Store
+._*
+.idea/
+.vscode/
+*.swp
+*.swo
+*.log
+tmp/
+.cache/
+
+# Recordings, rendered audio/video, and model weights
+*.wav
+*.mp3
+*.m4a
+*.flac
+*.aiff
+*.aif
+*.ogg
+*.opus
+*.mp4
+*.webm
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+models/
+checkpoints/
+
+# Generated experiment artifacts: retain small results and notation only.
+# Everything else (audio/, embedded-audio HTML, screenshots, arrays) stays local.
+/experiments/audio-guitar/artifacts/*
+!/experiments/audio-guitar/artifacts/*.json
+!/experiments/audio-guitar/artifacts/*.atex
+!/experiments/audio-guitar/artifacts/*.gp
+
+# Printed/generated exports
+/experiments/audio-guitar/output/
