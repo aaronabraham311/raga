@@ -1,6 +1,6 @@
 from typing import Annotated, Literal, Self
 
-from pydantic import Field, model_validator
+from pydantic import ConfigDict, Field, model_validator
 
 from evals.enums import DatasetSplit, ReferenceExclusion
 from runner.enums import TranscriptionTask
@@ -83,3 +83,35 @@ class MelodyReference(VersionedModel):
 type Reference = Annotated[
     ChordReference | MelodyReference, Field(discriminator="task")
 ]
+
+
+class AAMFullAnnotation(SchemaModel):
+    # The local download inventory also records ZIP member metadata.
+    model_config = ConfigDict(extra="ignore")
+    path: NonEmptyString
+    sha256: SHA256
+
+
+class AAMFullTrack(SchemaModel):
+    model_config = ConfigDict(extra="ignore")
+    track_id: str = Field(pattern=r"^[0-9]{4}$")
+    mix_path: NonEmptyString
+    sha256: SHA256
+    archive: NonEmptyString
+    archive_md5: str = Field(pattern=r"^[0-9a-f]{32}$")
+    zip_crc32: str = Field(pattern=r"^[0-9a-f]{8}$")
+    sample_rate: int = Field(gt=0)
+    channels: int = Field(gt=0)
+    bits_per_sample: int = Field(gt=0)
+    frames: int = Field(gt=0)
+    annotations: dict[str, AAMFullAnnotation]
+
+
+class AAMFullInventory(SchemaModel):
+    model_config = ConfigDict(extra="ignore")
+    release: NonEmptyString
+    source: NonEmptyString
+    selected: Annotated[tuple[str, ...], Field(min_length=1)]
+    verified: Annotated[tuple[AAMFullTrack, ...], Field(min_length=1)]
+    failed: dict[str, str]
+    pending: tuple[str, ...]
