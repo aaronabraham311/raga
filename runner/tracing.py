@@ -117,6 +117,7 @@ class AttemptTrace:
         self._seq = 0
         self._finished = False
         self._journal_failed = False
+        self._sandbox_open = False
         self._calls: dict[str, TraceEventKind | None] = {}
 
     def __enter__(self) -> AttemptTrace:
@@ -128,6 +129,10 @@ class AttemptTrace:
         exc: BaseException | None,
         traceback: TracebackType | None,
     ) -> None:
+        if self._sandbox_open:
+            if exc is None:
+                raise ValueError("terminate the sandbox before finishing the attempt")
+            return
         if (
             not self._finished
             and not self._journal_failed
@@ -163,6 +168,10 @@ class AttemptTrace:
             raise OSError("journal is unavailable after an append failure")
         if self._finished or kind == TraceEventKind.FINISHED:
             raise ValueError("attempt must be open; use finish for a terminal result")
+        if kind == TraceEventKind.SANDBOX_CREATED and self._sandbox_open:
+            raise ValueError("attempt already has an open sandbox")
+        if kind == TraceEventKind.SANDBOX_TERMINATED and not self._sandbox_open:
+            raise ValueError("attempt has no open sandbox")
         self._append(
             kind,
             call_id=call_id,
@@ -170,6 +179,10 @@ class AttemptTrace:
             usage=usage,
             exit_code=exit_code,
         )
+        if kind == TraceEventKind.SANDBOX_CREATED:
+            self._sandbox_open = True
+        elif kind == TraceEventKind.SANDBOX_TERMINATED:
+            self._sandbox_open = False
 
     def _append(
         self,
@@ -210,6 +223,8 @@ class AttemptTrace:
             raise OSError("journal is unavailable after an append failure")
         if self._finished:
             raise ValueError("attempt is already finished")
+        if self._sandbox_open:
+            raise ValueError("terminate the sandbox before finishing the attempt")
         result = parse_result(self.metadata.job, result.model_dump_json())
         if isinstance(result, CompletedResult) and any(self._calls.values()):
             raise ValueError("a completed attempt cannot have unfinished calls")
