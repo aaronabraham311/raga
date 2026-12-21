@@ -1,4 +1,4 @@
-> Historical record captured before the repository reorganization. Paths and commands below use the old repository root; their working directory is now `experiments/audio-guitar/`. The existing environment remains at `../../.venv`. See the root `docs/STATE.md` for current status.
+> Historical record captured before the repository reorganization. Paths and commands below use the old repository root; their working directory is now `experiments/audio-guitar/`. The existing environment remains at `../../.venv`. See the relevant task and PR for current status.
 
 # Current handoff
 

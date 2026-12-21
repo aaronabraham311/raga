@@ -12,7 +12,7 @@ Recorded December 8, 2026, America/New_York. Maintain as decisions change.
 - Aaron knows classical ML, statistics, and probability; wants practical understanding of newer ML methods including Transformers, LoRA, supervised fine-tuning, RL, and inference-time compute.
 - Avoid spending the whole period learning. Have something tangible by **January 9, 2027**.
 - Investigate whether paired songs and guitar arrangements could support learning or a reward function. This is a research question, not a decision to use RL.
-- Persist a README, brief plan, and reusable skills in this folder for future chats.
+- Maintain a README, project context, and reusable skills for future chats. Aaron requested removing the separate plan and state documents on December 21; use the task tracker and PRs for planning and progress.
 
 ## Working product direction
 
@@ -80,4 +80,4 @@ Aaron said the singer’s vocals were missing from the tabs. Treat vocal melody 
 
 ## Repository organization, December 21
 
-Aaron requested consolidating the current experiments in an experiment folder, leaving future application development for later, and pushing to the configured GitHub repository. The chosen folder name `experiments/audio-guitar/` and artifact allowlist are implementation choices for that request. The existing prototype, song library, and experiment-specific notes now live there. Root project context, plan, state, and workflows remain the entry point. Local recordings and generated embedded-audio players remain excluded from Git.
+Aaron requested consolidating the current experiments in an experiment folder, leaving future application development for later, and pushing to the configured GitHub repository. The chosen folder name `experiments/audio-guitar/` and artifact allowlist are implementation choices for that request. The existing prototype, song library, and experiment-specific notes now live there. Root README, project context, and workflows remain the entry point; task planning and progress live in the task tracker and PRs. Local recordings and generated embedded-audio players remain excluded from Git.

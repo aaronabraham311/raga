@@ -5,7 +5,7 @@ description: Design or run Project Raga benchmarks, baseline comparisons, and im
 
 # Evaluate a musical claim
 
-Read `docs/CONTEXT.md` and `docs/STATE.md` from project root. State hypothesis and expected observable improvement before comparison. Do not assume training or a particular reward is needed.
+Read `docs/CONTEXT.md` from project root and the relevant task and PR. State hypothesis and expected observable improvement before comparison. Do not assume training or a particular reward is needed.
 
 Start with a few short clips and manually reviewed chord/timing labels. Record identity, provenance, crop boundaries, uncertainty, annotation convention. Choose chord vocabulary and handling of inversions/no-chord regions explicitly. Online arrangements are candidate references, not automatically ground truth.
 
@@ -21,4 +21,4 @@ Record model/version, code revision when available, configuration, runtime/hardw
 
 For verifiers/rewards, inspect disagreements against musical judgments. Scoring with the generating model is not independent validation. Inspect paired-data alignment/representation before choosing supervision, ranking, reward construction.
 
-Save reproducible artifacts when experiments run; reference them in `docs/STATE.md`. Report results, failures, next justified experiment. Improvement claims require recorded comparisons; negative results can advance the project.
+Save reproducible artifacts when experiments run; reference them in the task, PR, or session response. Report results, failures, next justified experiment. Improvement claims require recorded comparisons; negative results can advance the project.
