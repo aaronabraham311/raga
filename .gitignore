@@ -36,6 +36,9 @@ node_modules/
 tmp/
 .cache/
 
+# Local planning document
+/docs/roadmap.html
+
 # Recordings, rendered audio/video, and model weights
 *.wav
 *.mp3

@@ -4,13 +4,16 @@ from pathlib import Path
 import unittest
 
 
+ARTIFACTS = Path(__file__).resolve().parents[1] / 'artifacts'
+
+
 @unittest.skipUnless(importlib.util.find_spec('scipy'), 'requires optional audio dependencies')
 class LeadTests(unittest.TestCase):
     def test_lead_and_backing_share_bar_boundaries(self):
         from examples.radhimaa_lead import LINES, NOTES, beats
         from examples.sakhi import expand
         from examples.picked_guitar import OPEN
-        chart = json.loads(Path('artifacts/radhimaa-chart.json').read_text())
+        chart = json.loads((ARTIFACTS / 'radhimaa-chart.json').read_text())
         bars = expand(chart)
         self.assertEqual(len(LINES), len(bars))
         for i, line in enumerate(LINES):

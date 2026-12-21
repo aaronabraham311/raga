@@ -4,6 +4,9 @@ import json
 from pathlib import Path
 import unittest
 
+
+ARTIFACTS = Path(__file__).resolve().parents[1] / 'artifacts'
+
 if importlib.util.find_spec('numpy') and importlib.util.find_spec('scipy'):
     from examples.picked_guitar import pitches
     from examples.sakhi import expand, arrange
@@ -14,7 +17,7 @@ if importlib.util.find_spec('numpy') and importlib.util.find_spec('scipy'):
                      'Sakhi score checks need the optional NumPy and SciPy packages')
 class SakhiTests(unittest.TestCase):
     def setUp(self):
-        self.chart = json.loads(Path('artifacts/sakhi-chart.json').read_text())
+        self.chart = json.loads((ARTIFACTS / 'sakhi-chart.json').read_text())
         self.bars = expand(self.chart)
 
     def test_all_sounding_chords(self):
@@ -43,7 +46,7 @@ class SakhiTests(unittest.TestCase):
             self.assertIsNotNone(c['frets'])
             self.assertTrue(set(notes) <= set(pitches(c['frets'], 1)))
         tex = alpha_tex(self.chart, self.bars, guitar.strokes)
-        self.assertEqual(tex, Path('artifacts/sakhi.atex').read_text())
+        self.assertEqual(tex, (ARTIFACTS / 'sakhi.atex').read_text())
         self.assertEqual(tex.count('|'), 99)
         self.assertIn('(0.6 2.5 2.4 0.3 0.2 0.1).4{d txt "Em"}', tex)
         self.assertIn('r.4{d} r.4 r.4', tex)
