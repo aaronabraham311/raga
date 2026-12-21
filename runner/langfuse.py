@@ -67,6 +67,17 @@ def _call_span(
             {"text": end.text, "exit_code": end.exit_code}
         )
         attrs["langfuse.observation.metadata.end_sequence"] = str(end.seq)
+        if end.model_response is not None:
+            if end.model_response.model is not None:
+                attrs["langfuse.observation.model.name"] = end.model_response.model
+            if end.model_response.provider is not None:
+                attrs["langfuse.observation.metadata.provider"] = (
+                    end.model_response.provider
+                )
+            if end.model_response.generation_id is not None:
+                attrs["langfuse.observation.metadata.generation_id"] = (
+                    end.model_response.generation_id
+                )
         if end.usage is not None:
             token_counts = {
                 key: value
@@ -139,6 +150,13 @@ def build_payload(
     ]
     values.extend(event.text or "" for event in events)
     values.extend(event.call_id or "" for event in events)
+    values.extend(
+        value
+        for event in events
+        if event.model_response is not None
+        for value in event.model_response.model_dump().values()
+        if value is not None
+    )
     if any(redact(value, truncate=False) != value for value in values):
         raise ValueError(
             "attempt contains sensitive data; review the local archive before publishing"

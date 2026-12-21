@@ -135,6 +135,12 @@ class ModelUsage(SchemaModel):
     cost_usd: float | None = Field(default=None, ge=0)
 
 
+class ModelResponseMetadata(SchemaModel):
+    model: str | None = Field(default=None, max_length=200)
+    provider: str | None = Field(default=None, max_length=200)
+    generation_id: str | None = Field(default=None, max_length=200)
+
+
 class AgentLimits(SchemaModel):
     max_turns: int = Field(default=8, gt=0)
     max_output_tokens: int = Field(default=8192, ge=16)
@@ -156,6 +162,7 @@ class ModelTurn(SchemaModel):
     action: AgentAction | None
     usage: ModelUsage
     error: str | None = None
+    model_response: ModelResponseMetadata | None = None
 
 
 class TraceEvent(VersionedModel):
@@ -166,6 +173,7 @@ class TraceEvent(VersionedModel):
     text: str | None = Field(default=None, max_length=32768)
     usage: ModelUsage | None = None
     exit_code: int | None = None
+    model_response: ModelResponseMetadata | None = None
 
 
 class Grade(VersionedModel):
