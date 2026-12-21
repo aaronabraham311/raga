@@ -6,14 +6,14 @@ from http.client import HTTPSConnection
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 
-from runner.enums import ResultStatus, TraceEventKind
+from runner.enums import ResultStatus, RunEnvironment, TraceEventKind
 from runner.schemas import (
     AttemptMetadata,
     FailedResult,
     TraceEvent,
     TranscriptionResult,
 )
-from runner.tracing import read_attempt, redact, write_private_file
+from runner.tracing import current_environment, read_attempt, redact, write_private_file
 
 _CLOUD_HOSTS = {
     "cloud.langfuse.com",
@@ -142,6 +142,7 @@ def build_payload(
         )
     common = {
         "langfuse.trace.name": "raga.transcription",
+        "langfuse.environment": metadata.environment.value,
         "langfuse.session.id": metadata.trial_id,
         "langfuse.trace.metadata.trial_id": metadata.trial_id,
         "langfuse.trace.metadata.attempt_id": metadata.attempt_id,
@@ -252,10 +253,18 @@ def _request(
         connection.close()
 
 
-def _project(host: str, headers: dict[str, str]) -> dict:
+def _require_environment(metadata: AttemptMetadata) -> None:
+    if metadata.environment != current_environment():
+        raise ValueError("attempt environment does not match RAGA_ENVIRONMENT")
+
+
+def _project(host: str, headers: dict[str, str], environment: RunEnvironment) -> dict:
     projects = _request(host, headers, "GET", "/api/public/projects")["data"]
-    if len(projects) != 1:
-        raise ValueError("publish using a project-scoped Langfuse key")
+    expected = "raga-dev" if environment == RunEnvironment.DEVELOPMENT else "raga-prod"
+    if len(projects) != 1 or projects[0]["name"] != expected:
+        raise ValueError(
+            f"{environment.value} traces require a project-scoped key for {expected}"
+        )
     return projects[0]
 
 
@@ -289,9 +298,10 @@ def _expected_ids(payload: dict) -> set[str]:
 
 def verify_attempt(path: Path) -> bool:
     metadata, events, result = read_attempt(path)
+    _require_environment(metadata)
     payload = build_payload(metadata, events, result)
     host, headers = _configuration()
-    _project(host, headers)
+    _project(host, headers, metadata.environment)
     ids = _observation_ids(host, headers, metadata, events[-1].at)
     return len(ids) == len(set(ids)) and set(ids) == _expected_ids(payload)
 
@@ -316,9 +326,10 @@ def _mark_published(receipt: Path, pending: Path, attempt_id: str) -> None:
 
 def publish_attempt(path: Path) -> str:
     metadata, events, result = read_attempt(path)
+    _require_environment(metadata)
     payload = build_payload(metadata, events, result)
     host, headers = _configuration()
-    project = _project(host, headers)
+    project = _project(host, headers, metadata.environment)
     destination = hashlib.sha256(f"{host}:{project['id']}".encode()).hexdigest()[:16]
     receipt = path / f"langfuse-{destination}.published"
     pending = path / f"langfuse-{destination}.pending"

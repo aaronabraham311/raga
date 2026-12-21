@@ -3,7 +3,7 @@ import time
 from pathlib import Path
 from uuid import uuid4
 
-from runner.enums import ResultStatus, TraceEventKind, TranscriptionTask
+from runner.enums import ResultStatus, RunEnvironment, TraceEventKind, TranscriptionTask
 from runner.langfuse import publish_attempt, verify_attempt
 from runner.parsers import parse_prediction
 from runner.schemas import (
@@ -13,10 +13,14 @@ from runner.schemas import (
     ModelUsage,
     TranscriptionJob,
 )
-from runner.tracing import AttemptTrace
+from runner.tracing import AttemptTrace, current_environment
 
 
 def create_fixture_attempts(root: Path) -> tuple[Path, ...]:
+    if current_environment() != RunEnvironment.DEVELOPMENT:
+        raise ValueError(
+            "synthetic trace smoke tests require the development environment"
+        )
     job = TranscriptionJob(
         v=1, id="synthetic-clip", task=TranscriptionTask.CHORDS, duration_s=1.0
     )
