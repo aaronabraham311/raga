@@ -127,11 +127,14 @@ class OpenRouterModel:
             "input": model_input,
             "tools": TOOLS,
             "tool_choice": "required",
-            "parallel_tool_calls": False,
             "max_output_tokens": max_output_tokens,
             "store": False,
             "provider": routing,
         }
+        # OpenRouter's OpenAI endpoints reject parallel_tool_calls with strict
+        # parameter routing. The response parser still requires one tool call.
+        if self.provider is None or self.provider.split("/", 1)[0] != "openai":
+            request["parallel_tool_calls"] = False
         if self.reasoning_effort is not None:
             request["reasoning"] = {"effort": self.reasoning_effort}
         connection = HTTPSConnection("openrouter.ai", timeout=60)
