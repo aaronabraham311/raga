@@ -9,6 +9,7 @@ from runner.schemas import (
     ChordPrediction,
     CompletedResult,
     Grade,
+    ModelResponseMetadata,
     ModelTurn,
     ModelUsage,
     Prediction,
@@ -22,17 +23,35 @@ _result_adapter = TypeAdapter[TranscriptionResult](TranscriptionResult)
 _action_adapter = TypeAdapter[AgentAction](AgentAction)
 
 
-def parse_openai_turn(raw_json: bytes) -> ModelTurn:
+def parse_openrouter_turn(raw_json: bytes) -> ModelTurn:
     response = json.loads(raw_json)
+    reported_usage = response.get("usage") or {}
     usage = ModelUsage(
-        input_tokens=response["usage"]["input_tokens"],
-        output_tokens=response["usage"]["output_tokens"],
+        input_tokens=reported_usage.get("input_tokens"),
+        output_tokens=reported_usage.get("output_tokens"),
+        cost_usd=reported_usage.get("cost"),
     )
-    if response.get("status") != "completed":
-        return ModelTurn(action=None, usage=usage, error="model response incomplete")
+    routing = response.get("openrouter_metadata") or {}
+    endpoints = routing.get("endpoints") or {}
+    provider = next(
+        (
+            endpoint.get("provider")
+            for endpoint in endpoints.get("available", [])
+            if endpoint.get("selected") is True
+        ),
+        None,
+    )
+    model_response = ModelResponseMetadata(
+        model=response.get("model"),
+        provider=provider,
+        generation_id=response.get("id"),
+    )
+    turn = ModelTurn(action=None, usage=usage, model_response=model_response)
+    if response.get("status") != "completed" or response.get("error") is not None:
+        return turn.model_copy(update={"error": "model response incomplete"})
     calls = [item for item in response["output"] if item["type"] == "function_call"]
     if len(calls) != 1:
-        return ModelTurn(action=None, usage=usage, error="expected one tool call")
+        return turn.model_copy(update={"error": "expected one tool call"})
     try:
         arguments = json.loads(calls[0]["arguments"])
         # The function name comes from the response envelope, never the arguments.
@@ -42,8 +61,8 @@ def parse_openai_turn(raw_json: bytes) -> ModelTurn:
             json.dumps({"name": calls[0]["name"], **arguments}), strict=True
         )
     except KeyError, TypeError, ValueError:
-        return ModelTurn(action=None, usage=usage, error="invalid model tool call")
-    return ModelTurn(action=action, usage=usage)
+        return turn.model_copy(update={"error": "invalid model tool call"})
+    return turn.model_copy(update={"action": action})
 
 
 def validate_prediction(job: TranscriptionJob, prediction: Prediction) -> None:

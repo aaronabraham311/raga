@@ -186,6 +186,7 @@ def _run_agent(
             else response.error or failure,
             usage=response.usage,
             exit_code=1 if failure is not None else None,
+            model_response=response.model_response,
         )
         if failure is not None:
             return _failure(job, ErrorCode.MODEL_ERROR, failure)

@@ -16,8 +16,13 @@ from runner.controller import (
 )
 from runner.enums import AgentInputMode, ErrorCode, TraceEventKind, TranscriptionTask
 from runner.langfuse import build_payload
-from runner.models import AUDIO_MODEL, DEFAULT_MODEL, OpenAIModel
-from runner.parsers import parse_openai_turn
+from runner.models import (
+    AUDIO_MODEL,
+    DEFAULT_MODEL,
+    GEMINI_AUDIO_MODEL,
+    OpenRouterModel,
+)
+from runner.parsers import parse_openrouter_turn
 from runner.sandbox import CLIP_PATH, MAX_READ_BYTES
 from runner.schemas import (
     AgentAction,
@@ -109,7 +114,7 @@ WRITE_INVALID = RunPython(
     code="""
 import json, os, wave
 from pathlib import Path
-assert 'OPENAI_API_KEY' not in os.environ
+assert 'OPENROUTER_API_KEY' not in os.environ
 assert not Path('reference.json').exists()
 with wave.open('clip.wav') as audio:
     assert audio.getnframes() == 8000
@@ -130,7 +135,7 @@ path.write_text(json.dumps(prediction))
 
 
 def test_scripted_attempt_can_repair_and_submit(tmp_path, monkeypatch):
-    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-controller-secret")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-controller-secret")
     (tmp_path / "reference.json").write_text("private-reference-label")
     sandbox = LocalTestSandbox(tmp_path / "sandbox")
     model = ScriptedModel([WRITE_INVALID, Submit(), REPAIR, Submit()])
@@ -169,17 +174,19 @@ def test_scripted_attempt_can_repair_and_submit(tmp_path, monkeypatch):
 
 
 @pytest.mark.parametrize(
-    "name,input_mode",
+    "name,provider,input_mode",
     [
-        (DEFAULT_MODEL, AgentInputMode.TOOLS_ONLY),
-        (AUDIO_MODEL, AgentInputMode.TOOLS_ONLY),
-        (AUDIO_MODEL, AgentInputMode.AUDIO_AND_TOOLS),
+        (DEFAULT_MODEL, "openai", AgentInputMode.TOOLS_ONLY),
+        (AUDIO_MODEL, "openai", AgentInputMode.TOOLS_ONLY),
+        (AUDIO_MODEL, "openai", AgentInputMode.AUDIO_AND_TOOLS),
+        (GEMINI_AUDIO_MODEL, "google-ai-studio", AgentInputMode.TOOLS_ONLY),
+        (GEMINI_AUDIO_MODEL, "google-ai-studio", AgentInputMode.AUDIO_AND_TOOLS),
     ],
 )
-def test_openai_adapter_uses_same_controller_and_prediction_contract(
-    tmp_path, monkeypatch, name, input_mode
+def test_openrouter_adapter_uses_same_controller_and_prediction_contract(
+    tmp_path, monkeypatch, name, provider, input_mode
 ):
-    monkeypatch.setenv("OPENAI_API_KEY", "synthetic-api-key")
+    monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-api-key")
     sandbox = LocalTestSandbox(tmp_path / "sandbox")
     clip = synthetic_wav()
     encoded_audio = base64.b64encode(clip).decode("ascii")
@@ -190,7 +197,21 @@ def test_openai_adapter_uses_same_controller_and_prediction_contract(
         json.dumps(
             {
                 "status": "completed",
-                "usage": {"input_tokens": 100, "output_tokens": 16},
+                "id": f"gen-{index}",
+                "model": name,
+                "usage": {
+                    "input_tokens": 100,
+                    "output_tokens": 16,
+                    "cost": 0.0125,
+                },
+                "openrouter_metadata": {
+                    "endpoints": {
+                        "available": [
+                            {"provider": "Other provider", "selected": False},
+                            {"provider": provider, "selected": True},
+                        ]
+                    }
+                },
                 "output": [
                     {"type": "reasoning"},
                     {
@@ -201,13 +222,13 @@ def test_openai_adapter_uses_same_controller_and_prediction_contract(
                 ],
             }
         ).encode()
-        for action in actions
+        for index, action in enumerate(actions)
     ]
     with patch("runner.models.HTTPSConnection", return_value=connection) as connect:
         result, path = run_attempt(
             JOB,
             clip,
-            OpenAIModel(name),
+            OpenRouterModel(name),
             lambda: sandbox,
             trace_root=tmp_path / "runs",
             trial_id="trial",
@@ -220,8 +241,9 @@ def test_openai_adapter_uses_same_controller_and_prediction_contract(
     assert metadata.input_mode == input_mode
     assert sandbox.commands == 2 and sandbox.terminated
     assert connect.call_count == 4
-    connect.assert_called_with("api.openai.com", timeout=60)
+    connect.assert_called_with("openrouter.ai", timeout=60)
     requests = connection.request.call_args_list
+    assert all(request.args == ("POST", "/api/v1/responses") for request in requests)
     bodies = [json.loads(request.kwargs["body"]) for request in requests]
     assert [body["max_output_tokens"] for body in bodies] == [64, 48, 32, 16]
     assert all(
@@ -229,10 +251,24 @@ def test_openai_adapter_uses_same_controller_and_prediction_contract(
         for body in bodies
     )
     assert all(
+        body["model"] == name
+        and body["provider"]
+        == {
+            "only": [provider],
+            "allow_fallbacks": False,
+            "require_parameters": True,
+            "data_collection": "deny",
+        }
+        and body["tool_choice"] == "required"
+        and body["reasoning"] == {"effort": "low"}
+        for body in bodies
+    )
+    assert all(
         [tool["name"] for tool in body["tools"]] == ["run_python", "submit"]
         for body in bodies
     )
     assert requests[0].kwargs["headers"]["Authorization"] == "Bearer synthetic-api-key"
+    assert requests[0].kwargs["headers"]["X-OpenRouter-Metadata"] == "enabled"
     assert "synthetic-api-key" not in str(bodies)
     if input_mode == AgentInputMode.AUDIO_AND_TOOLS:
         for body in bodies:
@@ -255,6 +291,26 @@ def test_openai_adapter_uses_same_controller_and_prediction_contract(
     }
     assert attributes["langfuse.trace.metadata.input_mode"] == input_mode.value
     assert attributes["langfuse.trace.metadata.audio_duration_s"] == "1.0"
+    model_events = [
+        event for event in events if event.kind == TraceEventKind.MODEL_RESPONSE
+    ]
+    assert len(model_events) == 4
+    for index, event in enumerate(model_events):
+        assert event.usage is not None and event.usage.cost_usd == 0.0125
+        assert event.model_response is not None
+        assert event.model_response.generation_id == f"gen-{index}"
+    for span in (span for span in spans if span["name"] == "model"):
+        generation = {
+            item["key"]: item["value"]["stringValue"] for item in span["attributes"]
+        }
+        assert generation["langfuse.observation.model.name"] == name
+        assert generation["langfuse.observation.metadata.provider"] == provider
+        assert generation["langfuse.observation.metadata.generation_id"].startswith(
+            "gen-"
+        )
+        assert json.loads(generation["langfuse.observation.cost_details"]) == {
+            "total": 0.0125
+        }
     assert encoded_audio not in json.dumps(payload)
     assert events[-1].kind == TraceEventKind.FINISHED
 
@@ -264,7 +320,7 @@ def test_native_audio_rejects_unsupported_model_before_creating_sandbox(tmp_path
     result, path = run_attempt(
         JOB,
         synthetic_wav(),
-        OpenAIModel(),
+        OpenRouterModel(),
         create_sandbox,
         trace_root=tmp_path / "runs",
         trial_id="trial",
@@ -281,16 +337,47 @@ def test_native_audio_rejects_unsupported_model_before_creating_sandbox(tmp_path
 
 
 @pytest.mark.parametrize("audio", [b"", b"\x00" * 100])
-def test_openai_rejects_invalid_inline_audio_before_network(monkeypatch, audio):
+def test_openrouter_rejects_invalid_inline_audio_before_network(monkeypatch, audio):
     monkeypatch.setattr("runner.models.MAX_INLINE_AUDIO_BYTES", 64)
     with (
         patch("runner.models.HTTPSConnection") as connect,
         pytest.raises(ValueError, match="inline audio size limit"),
     ):
-        OpenAIModel(AUDIO_MODEL).respond(
+        OpenRouterModel(AUDIO_MODEL).respond(
             "listen", "[]", max_output_tokens=32, audio=audio
         )
     connect.assert_not_called()
+
+
+def test_openrouter_allows_additional_model_configuration(monkeypatch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-api-key")
+    connection = MagicMock()
+    connection.getresponse.return_value.status = 200
+    connection.getresponse.return_value.read.return_value = json.dumps(
+        {
+            "id": "gen-custom",
+            "model": "vendor/audio-model",
+            "status": "completed",
+            "usage": {"input_tokens": 10, "output_tokens": 16, "cost": 0},
+            "output": [{"type": "function_call", "name": "submit", "arguments": "{}"}],
+        }
+    ).encode()
+    with patch("runner.models.HTTPSConnection", return_value=connection):
+        response = OpenRouterModel(
+            "vendor/audio-model",
+            provider="custom",
+            supports_audio=True,
+            reasoning_effort=None,
+        ).respond("listen", "[]", max_output_tokens=32, audio=synthetic_wav())
+    body = json.loads(connection.request.call_args.kwargs["body"])
+    assert body["provider"]["only"] == ["custom"]
+    assert body["model"] == "vendor/audio-model"
+    assert "reasoning" not in body
+    assert body["input"][0]["content"][0]["type"] == "input_audio"
+    assert response.action == Submit()
+    assert response.usage.cost_usd == 0
+    assert response.model_response is not None
+    assert response.model_response.provider is None
 
 
 def test_audio_adapter_failure_does_not_archive_request_body(tmp_path):
@@ -330,7 +417,7 @@ def test_audio_adapter_failure_does_not_archive_request_body(tmp_path):
     ],
 )
 def test_invalid_model_responses_do_not_dispatch_actions(status, calls):
-    response = parse_openai_turn(
+    response = parse_openrouter_turn(
         json.dumps(
             {
                 "status": status,
@@ -341,6 +428,24 @@ def test_invalid_model_responses_do_not_dispatch_actions(status, calls):
     )
     assert response.action is None and response.error is not None
     assert response.usage.output_tokens == 16
+
+
+def test_openrouter_error_envelope_does_not_dispatch_or_expose_provider_text():
+    response = parse_openrouter_turn(
+        json.dumps(
+            {
+                "status": "completed",
+                "error": {"message": "private provider error with request body"},
+                "usage": {"input_tokens": 10, "output_tokens": 16, "cost": 0.1},
+                "output": [
+                    {"type": "function_call", "name": "submit", "arguments": "{}"}
+                ],
+            }
+        ).encode()
+    )
+    assert response.action is None
+    assert response.error == "model response incomplete"
+    assert response.usage.cost_usd == 0.1
 
 
 def test_melody_job_uses_existing_melody_schema(tmp_path):
