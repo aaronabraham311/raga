@@ -54,18 +54,29 @@ def fft(values):
 
 def load_wav(path, start, duration):
     with wave.open(str(path), "rb") as audio:
-        if audio.getsampwidth() != 2 or audio.getcomptype() != "NONE":
-            raise ValueError("Expected uncompressed 16-bit PCM WAV.")
+        sample_width = audio.getsampwidth()
+        if sample_width not in (2, 3) or audio.getcomptype() != "NONE":
+            raise ValueError("Expected uncompressed 16-bit or 24-bit PCM WAV.")
         rate, channels = audio.getframerate(), audio.getnchannels()
         first = round(start * rate)
         if first >= audio.getnframes():
             raise ValueError("Start time is beyond the end of the audio.")
         audio.setpos(first)
-        samples = array("h", audio.readframes(round(duration * rate)))
-        if sys.byteorder != "little":
-            samples.byteswap()
+        raw = audio.readframes(round(duration * rate))
+        if len(raw) % (sample_width * channels):
+            raise ValueError("Audio excerpt contains a truncated PCM frame.")
+        if sample_width == 2:
+            samples = array("h", raw)
+            if sys.byteorder != "little":
+                samples.byteswap()
+        else:
+            samples = [
+                int.from_bytes(raw[i : i + 3], "little", signed=True)
+                for i in range(0, len(raw), 3)
+            ]
+        scale = 2 ** (8 * sample_width - 1)
         mono = [
-            sum(samples[i : i + channels]) / (32768 * channels)
+            sum(samples[i : i + channels]) / (scale * channels)
             for i in range(0, len(samples), channels)
         ]
         if not mono:
