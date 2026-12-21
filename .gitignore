@@ -69,3 +69,6 @@ checkpoints/
 
 # Private transcription traces, predictions and grades
 /runs/
+
+# Private dataset manifests, recordings and reference labels
+/datasets/
