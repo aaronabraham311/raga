@@ -1,5 +1,3 @@
-"""Signal-level checks; these do not measure performance on recorded music."""
-
 import math
 import unittest
 

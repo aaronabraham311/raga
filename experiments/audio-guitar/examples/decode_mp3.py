@@ -1,9 +1,3 @@
-"""Local fallback: decode MP3 to PCM WAV using an explicitly supplied libmpg123.
-
-No library is bundled. This session used the copy already installed with Zoom.
-API reference: https://www.mpg123.org/api/group__mpg123__input.shtml
-"""
-
 import argparse
 import ctypes as c
 import wave
@@ -65,7 +59,14 @@ def decode(source, output, library):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=(
+            "Local fallback: decode MP3 to PCM WAV using an explicitly supplied libmpg123.\n"
+            "\n"
+            "No library is bundled. This session used the copy already installed with Zoom.\n"
+            "API reference: https://www.mpg123.org/api/group__mpg123__input.shtml\n"
+        )
+    )
     parser.add_argument("source", type=Path)
     parser.add_argument("output", type=Path)
     parser.add_argument("--library", type=Path, required=True)
