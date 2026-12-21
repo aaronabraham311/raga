@@ -25,6 +25,18 @@ For an existing checkout, move any environment you want to preserve outside the 
 
 Use `uv add --dev <package>` to add development dependencies. After an intentional dependency update, run `uv lock`, `uv sync --locked`, and the tests below. See [uv's project guide](https://docs.astral.sh/uv/guides/projects/).
 
+## Type checking
+
+Run from the repository root:
+
+```sh
+uv run ty check
+```
+
+The default development environment includes `ty`, with its exact version recorded in `uv.lock`. The [ty configuration](https://docs.astral.sh/ty/reference/configuration/#exclude) excludes `experiments/`: exploratory code, examples, and experiment tests do not need to pass type checking. New Python code elsewhere in the repository is discovered automatically, including future application code and its tests.
+
+Currently all Python source lives under `experiments/`, so the command succeeds with no files to check. This verifies the tooling setup, not the type correctness of the experiments. Keep running the experiment test suite below to check runtime behavior.
+
 ## Run the existing experiment
 
 From the repository root:
