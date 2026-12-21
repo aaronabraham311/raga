@@ -6,9 +6,10 @@ No tuning or reference labels are used. Low-energy blocks are unsupported here.
 import argparse
 import hashlib
 import json
-from pathlib import Path
 import subprocess
 import time
+from itertools import pairwise
+from pathlib import Path
 
 from raga.baseline import BLOCK_SECONDS, estimate, load_wav
 from raga.smoothing import decode
@@ -35,8 +36,8 @@ def review_fixed_smoothing(baseline_path, audio, output):
     before = [max(b['template_scores'], key=b['template_scores'].get) for b in diagnostics]
     after = decode([b['template_scores'] for b in diagnostics], 0.10)
     blocks = [{'start': b['start'], 'end': round(min(b['start'] + BLOCK_SECONDS, end), 4),
-               'baseline': a, 'smoothed': c} for b, a, c in zip(diagnostics, before, after)]
-    changes = {method: [b['start'] for a, b in zip(blocks, blocks[1:])
+               'baseline': a, 'smoothed': c} for b, a, c in zip(diagnostics, before, after, strict=True)]
+    changes = {method: [b['start'] for a, b in pairwise(blocks)
                         if a[method] != b[method]] for method in ('baseline', 'smoothed')}
     report = {
         'hypothesis': 'The unchanged day-one penalty may suppress false switches on a new passage while retaining real changes; listening review pending.',

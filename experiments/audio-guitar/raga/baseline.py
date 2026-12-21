@@ -5,18 +5,18 @@ MP3 conversion is available through macOS afconvert; audio stays local.
 """
 
 import argparse
-from array import array
 import cmath
 import hashlib
 import json
 import math
-from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
 import time
 import wave
+from array import array
+from pathlib import Path
 
 NOTES = ('C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B')
 SAMPLE_RATE = 11025
@@ -110,7 +110,7 @@ def estimate(samples, rate, offset=0.0, diagnostics=None, bass_diagnostics=None)
                  for i in range(center - frame_size // 2, center + frame_size // 2)]
         block = min(int(center / rate / BLOCK_SECONDS), count - 1)
         energies[block] = max(energies[block], math.sqrt(sum(x*x for x in frame) / frame_size))
-        spectrum = [abs(x) for x in fft([x*w for x, w in zip(frame, window)])[:frame_size // 2 + 1]]
+        spectrum = [abs(x) for x in fft([x*w for x, w in zip(frame, window, strict=True)])[:frame_size // 2 + 1]]
         # Local peaks reduce the influence of spectral leakage. Parabolic
         # interpolation refines their frequencies before octave folding.
         for k in range(2, len(spectrum) - 1):
@@ -137,7 +137,7 @@ def estimate(samples, rate, offset=0.0, diagnostics=None, bass_diagnostics=None)
             bass_diagnostics.append({
                 'start': offset + block * BLOCK_SECONDS,
                 'bass_chroma_l2': dict(zip(NOTES, [v / bass_norm if bass_norm else 0.0
-                                                  for v in bass[block]])),
+                                                  for v in bass[block]], strict=True)),
                 'low_energy': energies[block] < 0.003 or norm == 0,
             })
         if energies[block] < 0.003 or norm == 0:
@@ -150,7 +150,7 @@ def estimate(samples, rate, offset=0.0, diagnostics=None, bass_diagnostics=None)
             if diagnostics is not None:
                 diagnostics.append({
                     'start': offset + block * BLOCK_SECONDS,
-                    'chroma_l2': dict(zip(NOTES, [value / norm for value in vector])),
+                    'chroma_l2': dict(zip(NOTES, [value / norm for value in vector], strict=True)),
                     'template_scores': {name: value for value, name in ranked},
                 })
         start = offset + block * BLOCK_SECONDS

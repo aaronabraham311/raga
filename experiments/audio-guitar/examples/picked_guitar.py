@@ -11,7 +11,7 @@ OPEN = (40, 45, 50, 55, 59, 64)
 def pitches(frets, capo):
     if len(frets) != 6 or any(f not in 'x0123456789' for f in frets):
         raise ValueError(f'Invalid shape {frets}')
-    return [(i, n + int(f) + capo) for i, (n, f) in enumerate(zip(OPEN, frets)) if f != 'x']
+    return [(i, n + int(f) + capo) for i, (n, f) in enumerate(zip(OPEN, frets, strict=True)) if f != 'x']
 
 
 @lru_cache(None)

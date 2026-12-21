@@ -10,8 +10,8 @@ class SequenceChecks(unittest.TestCase):
                   {'C': .3, 'Am': .9}, {'C': .3, 'Am': .9}]
         penalty = .1
         def objective(path):
-            return sum(row[label] for row, label in zip(scores, path)) - penalty * sum(
-                a != b for a, b in zip(path, path[1:]))
+            return sum(row[label] for row, label in zip(scores, path, strict=True)) - penalty * sum(
+                a != b for a, b in itertools.pairwise(path))
         result = decode(scores, penalty)
         candidates = itertools.product(('C', 'Am'), repeat=len(scores))
         self.assertAlmostEqual(objective(result), max(map(objective, candidates)))
