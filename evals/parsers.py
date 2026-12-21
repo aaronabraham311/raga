@@ -1,5 +1,7 @@
+import csv
 import json
 import math
+import re
 from itertools import pairwise
 
 from pydantic import TypeAdapter
@@ -101,4 +103,138 @@ def parse_guitarset_reference(
         task=TranscriptionTask.CHORDS,
         events=tuple(events),
         unscored=tuple(unscored),
+    )
+
+
+def _aam_rows(
+    raw: bytes, relation: str, attributes: tuple[str, ...]
+) -> list[list[str]]:
+    lines = [
+        line.strip()
+        for line in raw.decode("utf-8-sig").splitlines()
+        if line.strip() and not line.lstrip().startswith("%")
+    ]
+    header = [f"@RELATION '{relation}'", *attributes]
+    if lines[: len(header)] != header:
+        raise ValueError("AAM relation or annotation columns do not match the track")
+    data = lines[len(header) :]
+    # The published beatinfo files omit the @DATA marker.
+    if data and data[0] == "@DATA":
+        data = data[1:]
+    rows = list(csv.reader(data, quotechar="'", strict=True))
+    if not rows or any(len(row) != len(attributes) for row in rows):
+        raise ValueError("invalid AAM annotation rows")
+    times = [float(row[0]) for row in rows]
+    if (
+        times[0] != 0
+        or not all(math.isfinite(time) for time in times)
+        or any(left >= right for left, right in pairwise(times))
+    ):
+        raise ValueError("AAM annotation times must increase from zero")
+    return rows
+
+
+def parse_aam_reference(
+    raw_beats: bytes,
+    raw_segments: bytes,
+    recording_id: str,
+    source_duration: float,
+    crop_start: float,
+    crop_duration: float,
+) -> ChordReference:
+    beats = _aam_rows(
+        raw_beats,
+        f"Beat information of {recording_id}",
+        (
+            "@ATTRIBUTE 'Start time in seconds' NUMERIC",
+            "@ATTRIBUTE 'Bar count' NUMERIC",
+            "@ATTRIBUTE 'Quarter count' NUMERIC",
+            "@ATTRIBUTE 'Chord name' STRING",
+        ),
+    )
+    segments = _aam_rows(
+        raw_segments,
+        f"Segment information of {recording_id}",
+        (
+            "@ATTRIBUTE 'Start time in seconds' NUMERIC",
+            "@ATTRIBUTE 'Mark' STRING",
+            "@ATTRIBUTE 'Tempo' NUMERIC",
+            "@ATTRIBUTE 'Key' STRING",
+            "@ATTRIBUTE 'Instruments' STRING",
+            "@ATTRIBUTE 'Generator' STRING",
+        ),
+    )
+    if len(segments) < 2 or segments[-1][1:3] != ["end", "0"]:
+        raise ValueError("AAM segment annotation is missing its terminal end marker")
+    annotated_end = float(segments[-1][0])
+    # Tiny AAM v1.1.0 mixes have approximately 2.721 s of audio past the
+    # segment end marker (verified on all 20 released mixes).
+    if not math.isclose(
+        source_duration - annotated_end, 2.721, rel_tol=0, abs_tol=0.05
+    ):
+        raise ValueError("AAM annotation duration does not match the mix")
+
+    # Check the quarter-note grid against the annotated segment tempo and endpoint.
+    # Times in the release are rounded decimal seconds.
+    beat_index = 0
+    times = [float(row[0]) for row in beats]
+    for segment, following in pairwise(segments):
+        start, end = float(segment[0]), float(following[0])
+        tempo = float(segment[2])
+        if not math.isfinite(tempo) or tempo <= 0:
+            raise ValueError("invalid AAM segment tempo")
+        beat_duration = 60 / tempo
+        count = round((end - start) / beat_duration)
+        if (
+            count <= 0
+            or abs(start + count * beat_duration - end) > 0.01
+            or beat_index + count > len(beats)
+        ):
+            raise ValueError("AAM beat and segment timing disagree")
+        for offset in range(count):
+            if (
+                abs(times[beat_index + offset] - (start + offset * beat_duration))
+                > 0.01
+            ):
+                raise ValueError("AAM beat and segment timing disagree")
+        beat_index += count
+    if beat_index != len(beats):
+        raise ValueError("AAM beat and segment timing disagree")
+
+    events: list[ReferenceChord] = []
+    for index, row in enumerate(beats):
+        label = row[3]
+        if label == "N.C.":
+            label = "N"
+        else:
+            match = re.fullmatch(r"([A-G][#b]?)(maj|min)", label)
+            if match is None:
+                raise ValueError(f"unsupported AAM chord label: {label}")
+            label = f"{match[1]}:{match[2]}"
+        start = max(0.0, times[index] - crop_start)
+        end = min(
+            crop_duration,
+            (times[index + 1] if index + 1 < len(times) else annotated_end)
+            - crop_start,
+        )
+        if end <= start:
+            continue
+        if events and events[-1].chord == label and events[-1].end == start:
+            start = events.pop().start
+        events.append(ReferenceChord(start=start, end=end, chord=label))
+    if not events:
+        raise ValueError("AAM crop has no scored chord labels")
+    unscored = (
+        (
+            UnscoredSpan(
+                start=events[-1].end,
+                end=crop_duration,
+                reason=ReferenceExclusion.UNKNOWN,
+            ),
+        )
+        if events[-1].end < crop_duration
+        else ()
+    )
+    return ChordReference(
+        v=1, task=TranscriptionTask.CHORDS, events=tuple(events), unscored=unscored
     )
