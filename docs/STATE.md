@@ -2,6 +2,14 @@
 
 Latest session: December 21, 2026 UTC.
 
+## RAG-01: locked Python environment
+
+- Implemented [RAG-01](https://app.notion.com/p/43d60b35fbd581e4ab69de4bfdc3932a) with Aaron's requested latest stable Python instead of the ticket's 3.12 suggestion. `.python-version` pins 3.15.3; root `pyproject.toml` supports Python 3.15, requires uv >=0.14.0, and keeps NumPy/SciPy in the default dev group. `uv.lock` locks NumPy 2.5.5 and SciPy 1.18.1 with hashes. The project is not packaged; `experiments/audio-guitar/` is unchanged.
+- README documents installation, locked sync/check/run commands, dependency changes and migration from an existing environment. Python release evidence and the user override are recorded in CONTEXT.md.
+- Validation on macOS arm64 with uv 0.14.0: created a fresh `.venv` in an isolated worktree containing only versioned fixtures, ran `uv sync --locked`, `uv lock --check`, all 19 existing unittest cases from the experiment directory (19 passed, zero skips, 2.266s), and CLI `--help`. Validation used `uvx --from uv uv` to invoke the current uv without replacing the machine's installed uv 0.10.4. The lockfile SHA-256 stayed `8e4b21258758c0d6846f6b5b172b05a82e906068e700c01d8002ccf10224b05a`. `git diff --check` passed and the experiment diff is empty. Other operating systems were not executed.
+- Existing uncommitted roadmap/documentation work and the original Python 3.12 `.venv` were preserved in the main checkout. This work is on `codex/rag-01-uv-environment` in `/private/tmp/raga-rag-01`. No cloud/model runs or recording uploads.
+- Next action: review and merge the RAG-01 PR, then implement RAG-02 (root-level test discovery) as a separate change.
+
 ## Repository organization and GitHub preparation
 
 Aaron requested that the existing experiments live in an experiment folder, with room to build the application later, and asked to push the project to GitHub with appropriate ignore rules.
@@ -21,4 +29,4 @@ January 9, 2027 remains the prototype target. General audio-to-arrangement autom
 
 ## Next action
 
-After the GitHub checkpoint, define the first application slice alongside `experiments/`, using the existing baseline as a reference. No application architecture or new implementation has been agreed in this cleanup session.
+Review and merge RAG-01, then implement RAG-02 for root-level test discovery. General application implementation and independent evaluation remain pending.
