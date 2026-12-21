@@ -30,6 +30,7 @@ from runner.schemas import (
     FailedResult,
     Grade,
     JobId,
+    ModelResponseMetadata,
     ModelUsage,
     TraceEvent,
     TranscriptionError,
@@ -181,6 +182,7 @@ class AttemptTrace:
         text: str | None = None,
         usage: ModelUsage | None = None,
         exit_code: int | None = None,
+        model_response: ModelResponseMetadata | None = None,
     ) -> None:
         if self._journal_failed:
             raise OSError("journal is unavailable after an append failure")
@@ -196,6 +198,14 @@ class AttemptTrace:
             text=redact(text) if text is not None else None,
             usage=usage,
             exit_code=exit_code,
+            model_response=ModelResponseMetadata.model_validate(
+                {
+                    key: redact(value)[:200] if value is not None else None
+                    for key, value in model_response.model_dump().items()
+                }
+            )
+            if model_response is not None
+            else None,
         )
         if kind == TraceEventKind.SANDBOX_CREATED:
             self._sandbox_open = True
@@ -210,6 +220,7 @@ class AttemptTrace:
         text: str | None = None,
         usage: ModelUsage | None = None,
         exit_code: int | None = None,
+        model_response: ModelResponseMetadata | None = None,
     ) -> None:
         if call_id is not None and redact(call_id) != call_id:
             raise ValueError("use an opaque, non-sensitive call ID")
@@ -222,6 +233,7 @@ class AttemptTrace:
             text=text,
             usage=usage,
             exit_code=exit_code,
+            model_response=model_response,
         )
         calls = self._calls.copy()
         validate_call_event(event, calls)

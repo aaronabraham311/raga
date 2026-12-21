@@ -5,11 +5,12 @@ from http.client import HTTPSConnection
 from typing import Protocol
 
 from runner.enums import AgentTool
-from runner.parsers import parse_openai_turn
+from runner.parsers import parse_openrouter_turn
 from runner.schemas import ModelTurn
 
-DEFAULT_MODEL = "gpt-6.1-terra"
-AUDIO_MODEL = "gpt-6.3-astra"
+DEFAULT_MODEL = "openai/gpt-6.1-terra"
+AUDIO_MODEL = "openai/gpt-6.3-astra"
+GEMINI_AUDIO_MODEL = "google/gemini-helium"
 MAX_INLINE_AUDIO_BYTES = 50 * 1024 * 1024
 TOOLS = (
     {
@@ -56,13 +57,27 @@ class ModelAdapter(Protocol):
     ) -> ModelTurn: ...
 
 
-class OpenAIModel:
-    def __init__(self, name: str = DEFAULT_MODEL) -> None:
+class OpenRouterModel:
+    def __init__(
+        self,
+        name: str = DEFAULT_MODEL,
+        *,
+        provider: str | None = None,
+        supports_audio: bool | None = None,
+        reasoning_effort: str | None = "low",
+    ) -> None:
         self.name = name
-
-    @property
-    def supports_audio(self) -> bool:
-        return self.name == AUDIO_MODEL
+        self.provider = provider or {
+            DEFAULT_MODEL: "openai",
+            AUDIO_MODEL: "openai",
+            GEMINI_AUDIO_MODEL: "google-ai-studio",
+        }.get(name)
+        self.supports_audio = (
+            name in (AUDIO_MODEL, GEMINI_AUDIO_MODEL)
+            if supports_audio is None
+            else supports_audio
+        )
+        self.reasoning_effort = reasoning_effort
 
     def respond(
         self,
@@ -98,29 +113,37 @@ class OpenAIModel:
                 }
             ]
         # The API key is read only in the trusted controller process.
-        api_key = os.environ["OPENAI_API_KEY"]
-        body = json.dumps(
-            {
-                "model": self.name,
-                "instructions": instructions,
-                "input": model_input,
-                "tools": TOOLS,
-                "tool_choice": "required",
-                "parallel_tool_calls": False,
-                "reasoning": {"effort": "low"},
-                "max_output_tokens": max_output_tokens,
-                "store": False,
-            }
-        )
-        connection = HTTPSConnection("api.openai.com", timeout=60)
+        api_key = os.environ["OPENROUTER_API_KEY"]
+        routing: dict = {
+            "allow_fallbacks": False,
+            "require_parameters": True,
+            "data_collection": "deny",
+        }
+        if self.provider is not None:
+            routing["only"] = [self.provider]
+        request: dict = {
+            "model": self.name,
+            "instructions": instructions,
+            "input": model_input,
+            "tools": TOOLS,
+            "tool_choice": "required",
+            "parallel_tool_calls": False,
+            "max_output_tokens": max_output_tokens,
+            "store": False,
+            "provider": routing,
+        }
+        if self.reasoning_effort is not None:
+            request["reasoning"] = {"effort": self.reasoning_effort}
+        connection = HTTPSConnection("openrouter.ai", timeout=60)
         try:
             connection.request(
                 "POST",
-                "/v1/responses",
-                body=body,
+                "/api/v1/responses",
+                body=json.dumps(request),
                 headers={
                     "Authorization": f"Bearer {api_key}",
                     "Content-Type": "application/json",
+                    "X-OpenRouter-Metadata": "enabled",
                 },
             )
             response = connection.getresponse()
@@ -129,6 +152,6 @@ class OpenAIModel:
             raw = response.read(1024 * 1024 + 1)
             if len(raw) > 1024 * 1024:
                 raise ValueError("model response exceeds read limit")
-            return parse_openai_turn(raw)
+            return parse_openrouter_turn(raw)
         finally:
             connection.close()
