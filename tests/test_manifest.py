@@ -367,3 +367,39 @@ def test_reject_float_wav_instead_of_reinterpreting_as_integer_pcm():
         audio.writeframes(struct.pack("<2f", 0.5, -0.5))
     with pytest.raises(ValueError, match="integer PCM WAV"):
         prepare_audio(output.getvalue(), SourceCrop(start_frame=0, end_frame=2))
+
+
+def test_offline_chord_scoring_archives_reference_identity(dataset, tmp_path):
+    from evals.score import score_attempt
+    from runner.enums import ResultStatus, TranscriptionTask
+    from runner.schemas import ChordEvent, ChordPrediction
+    from runner.tracing import AttemptTrace
+
+    root, manifest = dataset
+    case = load_manifest(root).cases[0]
+    job, _ = prepare_job(root, case)
+    with AttemptTrace(tmp_path, "chord-score", job, "fake") as trace:
+        trace.finish(
+            CompletedResult(
+                v=1,
+                id=job.id,
+                status=ResultStatus.COMPLETE,
+                prediction=ChordPrediction(
+                    v=1,
+                    task=TranscriptionTask.CHORDS,
+                    events=(ChordEvent(start=0, end=job.duration_s, chord="N"),),
+                ),
+            )
+        )
+    original = (trace.path / "result.json").read_bytes()
+    report = score_attempt(root, trace.path)
+    assert score_attempt(root, trace.path) == report
+    assert (trace.path / "result.json").read_bytes() == original
+    reference = report["references"][0]
+    assert (
+        reference["reference_sha256"] == manifest["cases"][0]["references"][0]["sha256"]
+    )
+    assert reference["grade"]["metrics"]["root_accuracy"] == 1
+    assert reference["grade"]["metrics"]["labeled_coverage"] == 0.5
+    assert len(list((trace.path / "evaluations").glob("*.json"))) == 1
+    assert len(list((trace.path / "grades/chords").glob("*.json"))) == 1
