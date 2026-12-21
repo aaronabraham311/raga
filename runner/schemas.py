@@ -9,7 +9,13 @@ from pydantic import (
     model_validator,
 )
 
-from runner.enums import ErrorCode, ResultStatus, TraceEventKind, TranscriptionTask
+from runner.enums import (
+    ErrorCode,
+    ResultStatus,
+    RunEnvironment,
+    TraceEventKind,
+    TranscriptionTask,
+)
 
 type JobId = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,128}$")]
 
@@ -117,6 +123,7 @@ class AttemptMetadata(VersionedModel):
     model: str = Field(min_length=1, max_length=200)
     dataset: str | None = Field(default=None, max_length=200)
     started_at: AwareDatetime
+    environment: RunEnvironment = RunEnvironment.DEVELOPMENT
 
 
 class ModelUsage(SchemaModel):

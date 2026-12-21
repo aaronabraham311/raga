@@ -5,10 +5,16 @@ from unittest.mock import patch
 
 import pytest
 
-from runner.enums import ResultStatus
+from runner.enums import ResultStatus, RunEnvironment, TranscriptionTask
 from runner.langfuse import build_payload, publish_attempt, verify_attempt
-from runner.tracing import read_attempt
+from runner.schemas import TranscriptionJob
+from runner.tracing import AttemptTrace, read_attempt
 from scripts.trace_smoke import create_fixture_attempts
+
+
+@pytest.fixture(autouse=True)
+def default_environment(monkeypatch):
+    monkeypatch.delenv("RAGA_ENVIRONMENT", raising=False)
 
 
 def _spans(payload):
@@ -43,6 +49,10 @@ def test_otlp_preserves_attempt_steps(tmp_path):
     for metadata, events, result in (repair, success):
         spans = _spans(build_payload(metadata, events, result))
         assert spans[0]["traceId"] == metadata.attempt_id
+        assert metadata.environment == RunEnvironment.DEVELOPMENT
+        assert all(
+            _attributes(span)["langfuse.environment"] == "development" for span in spans
+        )
         assert all(span["parentSpanId"] == spans[0]["spanId"] for span in spans[1:])
         assert any(
             _attributes(span).get("langfuse.observation.input")
@@ -252,3 +262,84 @@ def test_redaction_is_checked_before_hosted_export(tmp_path):
     unsafe = events[0].model_copy(update={"text": 'password="secret-value"'})
     with pytest.raises(ValueError, match="sensitive data"):
         build_payload(metadata, (unsafe, *events[1:]), result)
+
+
+def test_legacy_attempt_defaults_to_development(tmp_path):
+    path = create_fixture_attempts(tmp_path)[0]
+    metadata_path = path / "attempt.json"
+    saved = json.loads(metadata_path.read_text())
+    del saved["environment"]
+    metadata_path.write_text(json.dumps(saved))
+    metadata, _, _ = read_attempt(path)
+    assert metadata.environment == RunEnvironment.DEVELOPMENT
+
+
+@pytest.mark.parametrize(
+    "recorded,configured",
+    [("development", "production"), ("production", "development")],
+)
+def test_attempt_cannot_cross_environments(tmp_path, monkeypatch, recorded, configured):
+    monkeypatch.setenv("RAGA_ENVIRONMENT", recorded)
+    job = TranscriptionJob(v=1, id="j1", task=TranscriptionTask.CHORDS, duration_s=1.0)
+    with AttemptTrace(tmp_path, "trial", job, "fake-model") as trace:
+        pass
+    monkeypatch.setenv("RAGA_ENVIRONMENT", configured)
+    with patch(
+        "runner.langfuse._request",
+        side_effect=AssertionError("unexpected network call"),
+    ):
+        with pytest.raises(ValueError, match="attempt environment"):
+            publish_attempt(trace.path)
+        with pytest.raises(ValueError, match="attempt environment"):
+            verify_attempt(trace.path)
+
+
+@pytest.mark.parametrize(
+    "environment,other_project",
+    [("development", "raga-prod"), ("production", "raga-dev")],
+)
+def test_project_keys_cannot_cross_environments(
+    tmp_path, monkeypatch, environment, other_project
+):
+    _credentials(monkeypatch)
+    monkeypatch.setenv("RAGA_ENVIRONMENT", environment)
+    job = TranscriptionJob(v=1, id="j1", task=TranscriptionTask.CHORDS, duration_s=1.0)
+    with AttemptTrace(tmp_path, "trial", job, "fake-model") as trace:
+        pass
+    assert all(
+        _attributes(span)["langfuse.environment"] == environment
+        for span in _spans(build_payload(*read_attempt(trace.path)))
+    )
+    with patch(
+        "runner.langfuse._request", return_value=_project(other_project)
+    ) as request:
+        with pytest.raises(ValueError, match="project-scoped key"):
+            publish_attempt(trace.path)
+        assert request.call_count == 1
+        assert request.call_args.args[2:] == ("GET", "/api/public/projects")
+    assert not list(trace.path.glob("*.pending"))
+
+
+def test_production_attempt_can_publish_to_production_project(tmp_path, monkeypatch):
+    _credentials(monkeypatch)
+    monkeypatch.setenv("RAGA_ENVIRONMENT", "production")
+    job = TranscriptionJob(v=1, id="j1", task=TranscriptionTask.CHORDS, duration_s=1.0)
+    with AttemptTrace(tmp_path, "trial", job, "fake-model") as trace:
+        pass
+    with patch(
+        "runner.langfuse._request",
+        side_effect=[_project("raga-prod"), _observations(), {}],
+    ) as request:
+        assert publish_attempt(trace.path) == trace.metadata.attempt_id
+        assert request.call_args.args[2] == "POST"
+        assert all(
+            _attributes(span)["langfuse.environment"] == "production"
+            for span in _spans(request.call_args.args[4])
+        )
+
+
+def test_development_smoke_refuses_production(tmp_path, monkeypatch):
+    monkeypatch.setenv("RAGA_ENVIRONMENT", "production")
+    with pytest.raises(ValueError, match="development environment"):
+        create_fixture_attempts(tmp_path)
+    assert not list(tmp_path.iterdir())

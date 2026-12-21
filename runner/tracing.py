@@ -10,7 +10,7 @@ from uuid import uuid4
 
 from pydantic import TypeAdapter
 
-from runner.enums import ErrorCode, ResultStatus, TraceEventKind
+from runner.enums import ErrorCode, ResultStatus, RunEnvironment, TraceEventKind
 from runner.parsers import (
     parse_attempt,
     parse_grade,
@@ -51,6 +51,15 @@ _PATH = re.compile(r"(?i)(?:[A-Z]:\\|(?<![\w/])/(?:[\w.-]+/)+|~/)[^\r\n\"'<>]+")
 _AUDIO_FILENAME = re.compile(
     r"(?im)^[^\r\n]*\.(?:wav|mp3|m4a|flac|ogg|aac|aiff|opus)\b[^\r\n]*"
 )
+
+
+def current_environment() -> RunEnvironment:
+    try:
+        return RunEnvironment(
+            os.environ.get("RAGA_ENVIRONMENT", RunEnvironment.DEVELOPMENT.value)
+        )
+    except ValueError:
+        raise ValueError("RAGA_ENVIRONMENT must be development or production") from None
 
 
 def redact(text: str, *, truncate: bool = True) -> str:
@@ -107,6 +116,7 @@ class AttemptTrace:
             model=redact(model)[:200],
             dataset=redact(dataset)[:200] if dataset is not None else None,
             started_at=datetime.now(UTC),
+            environment=current_environment(),
         )
         self.path = root / self.metadata.trial_id / self.metadata.attempt_id
         root.mkdir(mode=0o700, parents=True, exist_ok=True)
