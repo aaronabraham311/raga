@@ -4,6 +4,9 @@ import json
 from pathlib import Path
 import unittest
 
+
+ARTIFACTS = Path(__file__).resolve().parents[1] / 'artifacts'
+
 if importlib.util.find_spec('numpy') and importlib.util.find_spec('scipy'):
     from examples.flower import arrange
     from examples.picked_guitar import pitches
@@ -15,7 +18,7 @@ if importlib.util.find_spec('numpy') and importlib.util.find_spec('scipy'):
                      'Optional arrangement dependencies unavailable')
 class FlowerTests(unittest.TestCase):
     def setUp(self):
-        self.chart = json.loads(Path('artifacts/flower-chart.json').read_text())
+        self.chart = json.loads((ARTIFACTS / 'flower-chart.json').read_text())
         self.bars = expand(self.chart)
 
     def test_pitch_classes(self):
@@ -37,4 +40,4 @@ class FlowerTests(unittest.TestCase):
             change = next(c for c in reversed(bar['changes']) if c['time'] <= t+.0001)
             self.assertTrue(set(notes) <= set(pitches(change['frets'], 2)))
         self.assertEqual(alpha_tex(self.chart, self.bars, part.strokes),
-                         Path('artifacts/flower.atex').read_text())
+                         (ARTIFACTS / 'flower.atex').read_text())
