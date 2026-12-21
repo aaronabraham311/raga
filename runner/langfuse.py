@@ -1,6 +1,10 @@
 import hashlib
 import json
-from datetime import datetime
+import os
+from datetime import datetime, timedelta
+from http.client import HTTPSConnection
+from pathlib import Path
+from urllib.parse import urlencode, urlsplit
 
 from runner.enums import ResultStatus, TraceEventKind
 from runner.schemas import (
@@ -9,7 +13,7 @@ from runner.schemas import (
     TraceEvent,
     TranscriptionResult,
 )
-from runner.tracing import redact
+from runner.tracing import read_attempt, redact, write_private_file
 
 _CLOUD_HOSTS = {
     "cloud.langfuse.com",
@@ -191,3 +195,177 @@ def build_payload(
             }
         ]
     }
+
+
+class LangfuseHTTPError(RuntimeError):
+    def __init__(self, status: int) -> None:
+        self.status = status
+        super().__init__(f"Langfuse returned HTTP {status}")
+
+
+def _configuration() -> tuple[str, dict[str, str]]:
+    public_key = os.environ.get("LANGFUSE_PUBLIC_KEY")
+    secret_key = os.environ.get("LANGFUSE_SECRET_KEY")
+    if not public_key or not secret_key:
+        raise ValueError(
+            "LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY are required to publish"
+        )
+    url = urlsplit(os.environ.get("LANGFUSE_BASE_URL", "https://cloud.langfuse.com"))
+    if (
+        url.scheme != "https"
+        or url.netloc not in _CLOUD_HOSTS
+        or url.path not in ("", "/")
+        or url.query
+        or url.fragment
+    ):
+        raise ValueError(
+            "LANGFUSE_BASE_URL must be a supported Langfuse Cloud HTTPS origin"
+        )
+    headers = {
+        "Authorization": f"Bearer {secret_key}",
+        "langfuse-project-id": public_key,
+        "Content-Type": "application/json",
+        "x-langfuse-ingestion-version": "4",
+    }
+    return url.netloc, headers
+
+
+def _request(
+    host: str,
+    headers: dict[str, str],
+    method: str,
+    target: str,
+    payload: dict | None = None,
+) -> dict:
+    connection = HTTPSConnection(host, timeout=15)
+    try:
+        body = json.dumps(payload, allow_nan=False) if payload is not None else None
+        connection.request(method, target, body, headers)
+        response = connection.getresponse()
+        if response.status != 200:
+            raise LangfuseHTTPError(response.status)
+        data = response.read(2 * 1024 * 1024 + 1)
+        if len(data) > 2 * 1024 * 1024:
+            raise RuntimeError("Langfuse returned an oversized response")
+        return json.loads(data) if data else {}
+    finally:
+        connection.close()
+
+
+def _project(host: str, headers: dict[str, str]) -> dict:
+    projects = _request(host, headers, "GET", "/api/public/projects")["data"]
+    if len(projects) != 1:
+        raise ValueError("publish using a project-scoped Langfuse key")
+    return projects[0]
+
+
+def _observation_ids(
+    host: str, headers: dict[str, str], metadata: AttemptMetadata, end: datetime
+) -> list[str]:
+    params = {
+        "traceId": metadata.attempt_id,
+        "fields": "core",
+        "limit": "1000",
+        "fromStartTime": (metadata.started_at - timedelta(minutes=1)).isoformat(),
+        "toStartTime": (end + timedelta(minutes=1)).isoformat(),
+    }
+    ids: list[str] = []
+    while True:
+        response = _request(
+            host, headers, "GET", "/api/public/v2/observations?" + urlencode(params)
+        )
+        ids.extend(row["id"] for row in response["data"])
+        cursor = response["meta"].get("cursor")
+        if not cursor:
+            return ids
+        params["cursor"] = cursor
+
+
+def _expected_ids(payload: dict) -> set[str]:
+    return {
+        span["spanId"] for span in payload["resourceSpans"][0]["scopeSpans"][0]["spans"]
+    }
+
+
+def verify_attempt(path: Path) -> bool:
+    metadata, events, result = read_attempt(path)
+    payload = build_payload(metadata, events, result)
+    host, headers = _configuration()
+    _project(host, headers)
+    ids = _observation_ids(host, headers, metadata, events[-1].at)
+    return len(ids) == len(set(ids)) and set(ids) == _expected_ids(payload)
+
+
+def _is_published(receipt: Path, attempt_id: str) -> bool:
+    try:
+        content = receipt.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return False
+    if content != attempt_id:
+        raise ValueError("publication receipt does not match the attempt")
+    return True
+
+
+def _mark_published(receipt: Path, pending: Path, attempt_id: str) -> None:
+    try:
+        write_private_file(receipt, attempt_id)
+    except FileExistsError:
+        _is_published(receipt, attempt_id)
+    pending.unlink(missing_ok=True)
+
+
+def publish_attempt(path: Path) -> str:
+    metadata, events, result = read_attempt(path)
+    payload = build_payload(metadata, events, result)
+    host, headers = _configuration()
+    project = _project(host, headers)
+    destination = hashlib.sha256(f"{host}:{project['id']}".encode()).hexdigest()[:16]
+    receipt = path / f"langfuse-{destination}.published"
+    pending = path / f"langfuse-{destination}.pending"
+    if _is_published(receipt, metadata.attempt_id):
+        return metadata.attempt_id
+
+    # Claim before checking the remote state. A stale pre-claim GET can otherwise cause a duplicate POST.
+    try:
+        write_private_file(pending, metadata.attempt_id)
+        claimed = True
+    except FileExistsError:
+        claimed = False
+    if _is_published(receipt, metadata.attempt_id):
+        if claimed:
+            pending.unlink(missing_ok=True)
+        return metadata.attempt_id
+
+    try:
+        existing = _observation_ids(host, headers, metadata, events[-1].at)
+    except Exception:
+        if claimed:
+            pending.unlink(missing_ok=True)
+        raise
+    expected = _expected_ids(payload)
+    if len(existing) == len(expected) and set(existing) == expected:
+        _mark_published(receipt, pending, metadata.attempt_id)
+        return metadata.attempt_id
+    if (
+        existing
+        or not claimed
+        or any(marker != pending for marker in path.glob("langfuse-*.pending"))
+    ):
+        raise RuntimeError(
+            "Langfuse publication is partial or uncertain; check the existing trace before resending"
+        )
+    if _is_published(receipt, metadata.attempt_id):
+        pending.unlink(missing_ok=True)
+        return metadata.attempt_id
+    try:
+        response = _request(
+            host, headers, "POST", "/api/public/otel/v1/traces", payload
+        )
+        if response.get("partialSuccess", {}).get("rejectedSpans", 0) not in (0, "0"):
+            raise RuntimeError("Langfuse rejected one or more trace spans")
+    except LangfuseHTTPError as error:
+        if 400 <= error.status < 500 and error.status not in (408, 409):
+            pending.unlink(missing_ok=True)
+        raise
+    _mark_published(receipt, pending, metadata.attempt_id)
+    return metadata.attempt_id
