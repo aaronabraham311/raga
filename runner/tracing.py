@@ -10,7 +10,13 @@ from uuid import uuid4
 
 from pydantic import TypeAdapter
 
-from runner.enums import ErrorCode, ResultStatus, RunEnvironment, TraceEventKind
+from runner.enums import (
+    AgentInputMode,
+    ErrorCode,
+    ResultStatus,
+    RunEnvironment,
+    TraceEventKind,
+)
 from runner.parsers import (
     parse_attempt,
     parse_grade,
@@ -105,6 +111,7 @@ class AttemptTrace:
         model: str,
         *,
         dataset: str | None = None,
+        input_mode: AgentInputMode | None = None,
     ) -> None:
         if any(redact(value) != value for value in (trial_id, job.id)):
             raise ValueError("use opaque, non-sensitive job and trial IDs")
@@ -117,6 +124,7 @@ class AttemptTrace:
             dataset=redact(dataset)[:200] if dataset is not None else None,
             started_at=datetime.now(UTC),
             environment=current_environment(),
+            input_mode=input_mode,
         )
         self.path = root / self.metadata.trial_id / self.metadata.attempt_id
         root.mkdir(mode=0o700, parents=True, exist_ok=True)

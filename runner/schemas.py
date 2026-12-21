@@ -10,6 +10,7 @@ from pydantic import (
 )
 
 from runner.enums import (
+    AgentInputMode,
     AgentTool,
     ErrorCode,
     ResultStatus,
@@ -125,6 +126,7 @@ class AttemptMetadata(VersionedModel):
     dataset: str | None = Field(default=None, max_length=200)
     started_at: AwareDatetime
     environment: RunEnvironment = RunEnvironment.DEVELOPMENT
+    input_mode: AgentInputMode | None = None
 
 
 class ModelUsage(SchemaModel):
