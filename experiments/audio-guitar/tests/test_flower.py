@@ -1,5 +1,3 @@
-"""Check the Justice score independently of the local recording."""
-
 import importlib.util
 import json
 import unittest

@@ -1,5 +1,3 @@
-"""Same-recording diagnostics only. No annotated chord or beat truth here."""
-
 import json
 import platform
 import re

@@ -1,9 +1,3 @@
-"""One prespecified local experiment on Aaron's partial Summer annotations.
-
-Run from experiments/audio-guitar/: python3 -m examples.compare_smoothing
-No exact chord reference or held-out evaluation is available.
-"""
-
 import hashlib
 import json
 import time

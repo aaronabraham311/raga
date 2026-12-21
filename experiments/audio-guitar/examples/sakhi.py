@@ -1,5 +1,3 @@
-"""Generate the Santhatha Sakhiye practice tracks and local play-along."""
-
 import argparse
 import base64
 import io
@@ -173,7 +171,11 @@ def practice_page(
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=(
+            "Generate the Santhatha Sakhiye practice tracks and local play-along."
+        )
+    )
     parser.add_argument("mp3", type=Path)
     args = parser.parse_args()
     chart = json.loads(CHART.read_text())

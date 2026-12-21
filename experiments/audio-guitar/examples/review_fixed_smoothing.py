@@ -1,9 +1,3 @@
-"""Apply the day-one 0.10 penalty to a new, already-saved baseline excerpt.
-
-Run: python3 -m examples.review_fixed_smoothing BASELINE_JSON AUDIO_WAV OUTPUT_JSON
-No tuning or reference labels are used. Low-energy blocks are unsupported here.
-"""
-
 import argparse
 import hashlib
 import json
@@ -88,7 +82,14 @@ def review_fixed_smoothing(baseline_path, audio, output):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=(
+            "Apply the day-one 0.10 penalty to a new, already-saved baseline excerpt.\n"
+            "\n"
+            "Run: python3 -m examples.review_fixed_smoothing BASELINE_JSON AUDIO_WAV OUTPUT_JSON\n"
+            "No tuning or reference labels are used. Low-energy blocks are unsupported here.\n"
+        )
+    )
     parser.add_argument("baseline", type=Path)
     parser.add_argument("audio", type=Path)
     parser.add_argument("output", type=Path)

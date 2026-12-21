@@ -1,5 +1,3 @@
-"""Capo-two accompaniment for the music video, starting after the opening scene."""
-
 from .flower import render_chart
 from .picked_guitar import Guitar, pitches
 

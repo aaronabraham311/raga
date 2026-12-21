@@ -1,15 +1,11 @@
-"""Sung-line reduction. Four groups of six sixteenth notes per bar.
-Uppercase starts at middle C. Both B's and E's are flat. A dash is a rest.
-Repeated letters are separate attacks. Durations default to one unit.
-"""
-
 import re
 from pathlib import Path
 from subprocess import run
 
 from .picked_guitar import OPEN, Guitar
 
-# String number and fret measured from capo 3
+# String number and fret measured from capo 3. Uppercase starts at middle C;
+# both B and E are flat.
 NOTES = dict(
     d=(5, 2),
     f=(4, 0),
@@ -24,6 +20,7 @@ NOTES = dict(
     A=(1, 2),
     B=(1, 3),
 )
+# Each bar has four groups of six sixteenth notes.
 DURATION = {1: "16", 2: "8", 3: "8{d}", 4: "4", 6: "4{d}"}
 REST = "-6 -6 -6 -6"
 # The high group vocals are simplified to one line. Leave the dance solo open.

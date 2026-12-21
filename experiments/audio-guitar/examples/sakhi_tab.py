@@ -1,5 +1,3 @@
-"""Quantize the performed string attacks into capo-relative alphaTex."""
-
 import base64
 from pathlib import Path
 from subprocess import run

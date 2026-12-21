@@ -1,9 +1,3 @@
-"""Dependency-free diagnostic baseline, not a trained chord recognizer.
-
-PCM WAV -> FFT peak chroma -> cosine similarity to 24 triads.
-MP3 conversion is available through macOS afconvert; audio stays local.
-"""
-
 import argparse
 import cmath
 import hashlib
@@ -236,7 +230,14 @@ def nonnegative(value):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=(
+            "Dependency-free diagnostic baseline, not a trained chord recognizer.\n"
+            "\n"
+            "PCM WAV -> FFT peak chroma -> cosine similarity to 24 triads.\n"
+            "MP3 conversion is available through macOS afconvert; audio stays local.\n"
+        )
+    )
     parser.add_argument("audio", type=Path)
     parser.add_argument("--start", type=nonnegative, default=0.0)
     parser.add_argument("--duration", type=positive, default=30.0)
