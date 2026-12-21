@@ -8,6 +8,7 @@ from pydantic import TypeAdapter
 
 from evals.enums import ReferenceExclusion
 from evals.schemas import (
+    AAMFullInventory,
     ChordReference,
     DatasetManifest,
     Reference,
@@ -22,6 +23,27 @@ _reference_adapter = TypeAdapter[Reference](Reference)
 
 def parse_manifest(raw_json: str | bytes) -> DatasetManifest:
     return DatasetManifest.model_validate_json(raw_json, strict=True)
+
+
+def parse_aam_full_inventory(raw_json: bytes) -> AAMFullInventory:
+    inventory = AAMFullInventory.model_validate_json(raw_json, strict=True)
+    if (
+        inventory.release != "v1.1.0"
+        or inventory.source != "https://doi.org/10.5281/zenodo.5794629"
+    ):
+        raise ValueError("inventory is for a different AAM release")
+    ids = {track.track_id for track in inventory.verified}
+    if (
+        inventory.failed
+        or inventory.pending
+        or len(ids) != len(inventory.verified)
+        or len(ids) != len(inventory.selected)
+        or ids != set(inventory.selected)
+    ):
+        raise ValueError(
+            "AAM inventory must contain one verified entry per selected track"
+        )
+    return inventory
 
 
 def parse_reference(job: TranscriptionJob, raw_json: str | bytes) -> Reference:
