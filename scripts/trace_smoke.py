@@ -1,8 +1,10 @@
 import argparse
+import time
 from pathlib import Path
 from uuid import uuid4
 
 from runner.enums import ResultStatus, TraceEventKind, TranscriptionTask
+from runner.langfuse import publish_attempt, verify_attempt
 from runner.parsers import parse_prediction
 from runner.schemas import (
     ChordEvent,
@@ -95,12 +97,37 @@ def create_fixture_attempts(root: Path) -> tuple[Path, ...]:
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Create synthetic Raga trace attempts."
+        description="Create synthetic Raga attempts and optionally publish them to Langfuse."
     )
     parser.add_argument("--root", type=Path, default=Path("runs"))
+    parser.add_argument("--publish", action="store_true")
+    parser.add_argument(
+        "--attempt",
+        type=Path,
+        help="Publish an existing attempt instead of creating fixture events",
+    )
     args = parser.parse_args()
-    for path in create_fixture_attempts(args.root):
-        print(path)
+    if args.attempt is not None and not args.publish:
+        parser.error("--attempt requires --publish")
+    paths = (
+        (args.attempt,)
+        if args.attempt is not None
+        else create_fixture_attempts(args.root)
+    )
+    for path in paths:
+        if not args.publish:
+            print(path)
+            continue
+        trace_id = publish_attempt(path)
+        for _ in range(15):
+            if verify_attempt(path):
+                print(f"Published and verified trace {trace_id}")
+                break
+            time.sleep(2)
+        else:
+            raise RuntimeError(
+                f"Langfuse has not returned all observations for trace {trace_id}"
+            )
 
 
 if __name__ == "__main__":
