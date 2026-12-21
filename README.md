@@ -31,12 +31,12 @@ Run from the repository root:
 
 ```sh
 uv run ruff check .
-uv run python scripts/check_module_docstrings.py
+uv run python scripts/check_python_conventions.py
 ```
 
 Ruff is in the locked development group. Rules live in `pyproject.toml`: `E4`, `E7`, `E9` and `F` catch common errors and undefined names; `I` checks imports, `B` enables bugbear checks, and `UP` checks syntax upgrades. Ruff infers the Python target from `requires-python`. Unlike ty, Ruff includes the experiment sources, examples and tests.
 
-The second command checks the same Python files for module-level docstrings. Keep module descriptions out of source headers.
+The second command checks the same Python files for the conventions in [AGENTS.md](AGENTS.md). It requires empty package initializers, prohibits module-level docstrings, and requires string enum class definitions to use `StrEnum` in `enums.py`. In `schemas.py`, it flags raw strings in `Literal` types, `parse` and `parse_*` functions, and calls to JSON parsing APIs. CI runs both commands.
 
 To try an additional rule, inspect it and preview its fixes without editing files (replace `SIM101` with the desired rule code):
 
