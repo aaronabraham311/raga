@@ -5,8 +5,8 @@ No exact chord reference or held-out evaluation is available.
 """
 import hashlib
 import json
-from pathlib import Path
 import time
+from pathlib import Path
 
 from raga.baseline import estimate, load_wav
 from raga.smoothing import decode
@@ -46,7 +46,7 @@ def main():
         'checks': {'baseline': check(independent), 'penalty_0_10': check(smoothed)},
         'blocks': [{'start': b['start'], 'end': b['start']+.5,
                     'baseline': before, 'smoothed': after}
-                   for b, before, after in zip(blocks, independent, smoothed)],
+                   for b, before, after in zip(blocks, independent, smoothed, strict=True)],
         'runtime_seconds': round(time.perf_counter()-began, 3),
         'limits': 'Two approximate user-reviewed temporal constraints on one development excerpt. Chord identities, other boundaries, playability and generalization unmeasured. No parameter sweep or held-out test.',
     }

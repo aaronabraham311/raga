@@ -1,15 +1,14 @@
 """Score checks use the saved chart, without access to Aaron's audio."""
 import importlib.util
 import json
-from pathlib import Path
 import unittest
-
+from pathlib import Path
 
 ARTIFACTS = Path(__file__).resolve().parents[1] / 'artifacts'
 
 if importlib.util.find_spec('numpy') and importlib.util.find_spec('scipy'):
     from examples.picked_guitar import pitches
-    from examples.sakhi import expand, arrange
+    from examples.sakhi import arrange, expand
     from examples.sakhi_tab import alpha_tex
 
 

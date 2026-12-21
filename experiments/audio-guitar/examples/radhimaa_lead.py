@@ -2,11 +2,11 @@
 Uppercase starts at middle C. Both B's and E's are flat. A dash is a rest.
 Repeated letters are separate attacks. Durations default to one unit.
 """
-from pathlib import Path
 import re
+from pathlib import Path
 from subprocess import run
 
-from .picked_guitar import Guitar, OPEN
+from .picked_guitar import OPEN, Guitar
 
 # String number and fret measured from capo 3
 NOTES = dict(d=(5, 2), f=(4, 0), g=(4, 2), a=(4, 4), b=(3, 0),

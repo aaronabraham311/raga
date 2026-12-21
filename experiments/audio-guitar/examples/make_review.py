@@ -4,8 +4,9 @@ import base64
 import html
 import io
 import json
-from pathlib import Path
 import wave
+from itertools import pairwise
+from pathlib import Path
 
 
 def comparison_segments(data, candidate):
@@ -14,7 +15,7 @@ def comparison_segments(data, candidate):
     blocks = candidate['blocks']
     if (not blocks or blocks[0]['start'] != data['excerpt']['start']
             or blocks[-1]['end'] != data['excerpt']['end']
-            or any(a['end'] != b['start'] for a, b in zip(blocks, blocks[1:]))):
+            or any(a['end'] != b['start'] for a, b in pairwise(blocks))):
         raise ValueError('Smoothing blocks must cover the baseline excerpt continuously.')
     segments = []
     for block in blocks:

@@ -5,8 +5,8 @@ API reference: https://www.mpg123.org/api/group__mpg123__input.shtml
 """
 import argparse
 import ctypes as c
-from pathlib import Path
 import wave
+from pathlib import Path
 
 
 def decode(source, output, library):

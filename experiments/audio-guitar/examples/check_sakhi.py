@@ -1,8 +1,8 @@
 """Same-recording diagnostics only. No annotated chord or beat truth here."""
-from hashlib import sha256
 import json
 import platform
 import re
+from hashlib import sha256
 
 import numpy as np
 from scipy.io import wavfile

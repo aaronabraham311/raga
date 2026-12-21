@@ -1,17 +1,17 @@
 """Generate the Santhatha Sakhiye practice tracks and local play-along."""
 import argparse
 import base64
-from hashlib import sha256
 import io
 import json
+from hashlib import sha256
 from pathlib import Path
 
 import numpy as np
 from scipy import signal
 from scipy.io import wavfile
 
-from .sakhi_tab import build_tab, include_alphatab
 from .picked_guitar import RATE, Guitar, pitches, rough_pass
+from .sakhi_tab import build_tab, include_alphatab
 
 ROOT = Path('artifacts')
 CHART = ROOT / 'sakhi-chart.json'
@@ -21,7 +21,7 @@ def expand(chart):
     step = chart.get('eighth_seconds', 30 / chart['quarter_bpm'])
     size = sum(chart['grouping'])
     bars = []
-    for section, (name, style, sequence) in enumerate(chart['sections']):
+    for section, (_name, style, sequence) in enumerate(chart['sections']):
         for phrase in sequence.split():
             for token in chart['phrases'][phrase].split():
                 t = chart['first_bar'] + len(bars)*size*step

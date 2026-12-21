@@ -5,7 +5,7 @@ from hashlib import sha256
 from scipy import signal
 from scipy.io import wavfile
 
-from .picked_guitar import Guitar, RATE, pitches, rough_pass
+from .picked_guitar import RATE, Guitar, pitches, rough_pass
 from .sakhi import ROOT, expand, practice_page, wav16
 from .sakhi_tab import build_tab
 

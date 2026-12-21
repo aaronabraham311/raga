@@ -1,10 +1,11 @@
 """Run the single prespecified bass experiment: python3 -m examples.compare_bass."""
 import hashlib
 import json
-from pathlib import Path
 import platform
 import subprocess
 import time
+from itertools import pairwise
+from pathlib import Path
 
 from raga.baseline import BLOCK_SECONDS, estimate, load_wav
 from raga.bass import BASS_WEIGHT, PENALTY, combine_scores
@@ -12,7 +13,7 @@ from raga.smoothing import decode
 
 
 def temporal_checks(blocks, method, annotations):
-    changes = [b['start'] for a, b in zip(blocks, blocks[1:]) if a[method] != b[method]]
+    changes = [b['start'] for a, b in pairwise(blocks) if a[method] != b[method]]
     checks = []
     for item in annotations['observations']:
         kind = item['type']
@@ -59,16 +60,16 @@ def main():
         segments = estimate(samples, rate, start, diagnostics=original, bass_diagnostics=bass)
         assert segments == baseline['segments'], 'Original predictions changed'
         assert len(original) == len(bass) == 60 and not any(b['low_energy'] for b in bass)
-        assert all(a['start'] == b['start'] for a, b in zip(original, bass))
+        assert all(a['start'] == b['start'] for a, b in zip(original, bass, strict=True))
         scores = [combine_scores(a['template_scores'], b['bass_chroma_l2'])
-                  for a, b in zip(original, bass)]
+                  for a, b in zip(original, bass, strict=True)]
         independent = [max(b['template_scores'], key=b['template_scores'].get) for b in original]
         old = decode([b['template_scores'] for b in original], PENALTY)
         candidate = decode(scores, PENALTY)
         blocks = [{'start': a['start'], 'end': a['start'] + BLOCK_SECONDS,
                    'baseline': x, 'original_smoothed': y, 'smoothed': z,
                    'bass_chroma_l2': b['bass_chroma_l2'], 'combined_scores': s}
-                  for a, b, s, x, y, z in zip(original, bass, scores, independent, old, candidate)]
+                  for a, b, s, x, y, z in zip(original, bass, scores, independent, old, candidate, strict=True)]
         results = {method: temporal_checks(blocks, method, annotations)
                    for method in ('baseline', 'original_smoothed', 'smoothed')}
         references = []

@@ -14,6 +14,7 @@ required-version = ">=0.14.0"
 dev = [
     "numpy>=2.5.5",
     "pytest>=9.2.0",
+    "ruff>=0.17.8",
     "scipy>=1.18.1",
     "ty>=1.5.0",
 ]
@@ -23,3 +24,10 @@ exclude = ["experiments/"]
 
 [tool.pytest.ini_options]
 pythonpath = ["experiments/audio-guitar"]
+
+[tool.ruff]
+line-length = 88
+
+[tool.ruff.lint]
+# Common errors, undefined names, import order, bugbear, and syntax upgrades.
+select = ["E4", "E7", "E9", "F", "I", "B", "UP"]

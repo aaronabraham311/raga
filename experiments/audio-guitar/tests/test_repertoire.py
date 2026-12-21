@@ -1,11 +1,10 @@
 import importlib.util
 import json
-from pathlib import Path
 import tempfile
 import unittest
+from pathlib import Path
 
 from examples.repertoire import catalog
-
 
 ARTIFACTS = Path(__file__).resolve().parents[1] / 'artifacts'
 
@@ -25,8 +24,8 @@ class RepertoireTests(unittest.TestCase):
 
     @unittest.skipUnless(importlib.util.find_spec('scipy'), 'requires optional audio dependencies')
     def test_kizhakku_score(self):
-        from examples.sakhi import expand, arrange
         from examples.picked_guitar import pitches
+        from examples.sakhi import arrange, expand
         from examples.sakhi_tab import alpha_tex
         chart = json.loads((ARTIFACTS / 'kizhakku-chart.json').read_text())
         bars = expand(chart)

@@ -4,6 +4,7 @@ Run: python3 -m examples.check_observations
 This does not evaluate chord identity or unannotated boundaries.
 """
 import json
+from itertools import pairwise
 from pathlib import Path
 
 
@@ -15,7 +16,7 @@ def main():
     results = {}
     for method in ('baseline', 'smoothed'):
         blocks = predictions['blocks']
-        changes = [b['start'] for a, b in zip(blocks, blocks[1:]) if a[method] != b[method]]
+        changes = [b['start'] for a, b in pairwise(blocks) if a[method] != b[method]]
         checks = []
         for item in annotations['observations']:
             if item['type'] == 'constant_chord':

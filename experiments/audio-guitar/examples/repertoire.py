@@ -1,7 +1,7 @@
 """Refresh the offline library after rendering a new song."""
-from pathlib import Path
 import json
 import re
+from pathlib import Path
 
 
 def catalog(root):
