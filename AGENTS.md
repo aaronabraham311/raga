@@ -12,6 +12,17 @@ Before substantive work, read `README.md`, then the relevant task and PR for cur
 - Check current model capabilities, datasets, licenses, and technical claims against primary sources when needed; record links with relevant decisions.
 - Proceed with authorized local work. Historical budget suggestions do not authorize paid compute, purchases, external uploads, or deployment.
 
+## Python conventions
+
+- Keep package `__init__.py` files empty.
+- Omit module-level docstrings.
+- Define reusable string enums in `enums.py` using `StrEnum`. Use enum members in schema `Literal` types.
+- Keep schema definitions and parsing logic in separate modules (`schemas.py` and `parsers.py`).
+- Prefer declarative Pydantic field constraints over custom validators.
+- Inline single-use type aliases and constraints.
+- Introduce fields, types, and abstractions when required by the current task or an existing consumer.
+- Run `uv run --locked python scripts/check_python_conventions.py` before opening a PR.
+
 ## Skill routing
 
 Read the matching `skills/<name>/SKILL.md` when its workflow applies. These are project-local workflows explicitly routed here; do not assume the host has globally registered them.
