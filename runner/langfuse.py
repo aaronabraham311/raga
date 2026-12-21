@@ -10,6 +10,7 @@ from runner.enums import ResultStatus, RunEnvironment, TraceEventKind
 from runner.schemas import (
     AttemptMetadata,
     FailedResult,
+    Submit,
     TraceEvent,
     TranscriptionResult,
 )
@@ -89,7 +90,9 @@ def _call_span(
         "traceId": metadata.attempt_id,
         "spanId": _span_id(metadata.attempt_id, start.seq),
         "parentSpanId": _span_id(metadata.attempt_id, 0),
-        "name": "model" if is_model else "run_python",
+        "name": "model"
+        if is_model
+        else ("submit" if start.text == Submit().model_dump_json() else "run_python"),
         **_timestamps(start.at, (end or finish).at),
         "attributes": _attributes(attrs),
         "status": {"code": 2 if failed else 1},

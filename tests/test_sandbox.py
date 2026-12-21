@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
+from modal.exception import ExecTimeoutError
 from modal.stream_type import StreamType
 
 from runner.enums import ErrorCode, ResultStatus, TraceEventKind, TranscriptionTask
@@ -171,6 +172,16 @@ def test_modal_read_rejects_failed_command():
     remote.exec.return_value.wait.return_value = 1
     with pytest.raises(OSError, match="read failed"):
         ModalSandbox(remote, "im-test").read("/missing")
+
+
+def test_modal_translates_command_timeouts():
+    remote = MagicMock()
+    remote.exec.side_effect = ExecTimeoutError("timed out")
+    sandbox = ModalSandbox(remote, "im-test")
+    with pytest.raises(TimeoutError, match="command timed out"):
+        sandbox.run("python")
+    with pytest.raises(TimeoutError, match="read timed out"):
+        sandbox.read("/tmp/raga/probe")
 
 
 @pytest.mark.parametrize("limit", [0, -1, MAX_READ_BYTES + 1, True, 1.5])
