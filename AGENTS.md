@@ -35,6 +35,8 @@ Read the matching `skills/<name>/SKILL.md` when its workflow applies. These are 
 
 ## Handoff
 
+`README.md` is human-maintained. Agents may edit it only when Aaron explicitly requests a README change. Use the source code and tests to understand implementation details, and keep task-specific documentation and verification results in the task tracker and PRs.
+
 Report artifacts, checks actually run, results, blockers, and one concrete next action in the task, PR, or session response. Keep task planning and progress in the task tracker and PRs. Keep hypotheses labeled. Never claim implementation/evaluation exists without supporting artifacts.
 
 Files support sessions with folder access; they do not grant access to all historical chats. Use explicit user corrections to improve the record.
