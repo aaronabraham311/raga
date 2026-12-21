@@ -110,13 +110,20 @@ one-minute command timeout. The runtime has outbound networking disabled and
 receives no account credentials. The adapter bounds reads to at most 1 MiB and
 logs the actual Modal image ID and confirmed or failed teardown.
 
-The normal test suite exercises the adapter without cloud access. To run the
-optional live smoke test, create a `dev` environment in your Modal workspace,
-copy `.env.example` to `.env`, and fill in your local Modal API token pair.
+The normal test suite exercises the adapter without cloud access. The separate
+GitHub Actions workflow runs the live smoke test on relevant pushes to `main`
+and can be dispatched manually on `main` by a maintainer. It runs only in the
+Raga repository, serializes smoke runs, and obtains credentials from the
+`modal-smoke` GitHub environment, which is restricted to `main`. The Modal
+service user must have access to the `dev` environment only.
+
 The smoke test builds the pinned Python/NumPy/SciPy image and launches two
 short-lived CPU sandboxes using a generated one-second tone. It checks audio
 processing, outbound connectivity, and file isolation across attempts. Running
 it consumes Modal resources.
+
+For local troubleshooting, copy `.env.example` to `.env` and configure your
+local Modal API token pair and environment.
 
 ```sh
 uv run --locked --env-file .env python -m runner.sandbox_smoke
