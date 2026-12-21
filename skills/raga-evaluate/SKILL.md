@@ -5,7 +5,7 @@ description: Design or run Project Raga benchmarks, baseline comparisons, and im
 
 # Evaluate a musical claim
 
-Read `docs/CONTEXT.md` from project root and the relevant task and PR. State hypothesis and expected observable improvement before comparison. Do not assume training or a particular reward is needed.
+Read `AGENTS.md`, `README.md`, and the relevant task and PR. State hypothesis and expected observable improvement before comparison. Do not assume training or a particular reward is needed.
 
 Start with a few short clips and manually reviewed chord/timing labels. Record identity, provenance, crop boundaries, uncertainty, annotation convention. Choose chord vocabulary and handling of inversions/no-chord regions explicitly. Online arrangements are candidate references, not automatically ground truth.
 

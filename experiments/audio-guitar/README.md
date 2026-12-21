@@ -38,7 +38,7 @@ Exact note-for-note transcription, full tablature, URL ingestion, source separat
 
 ## Project context
 
-The project [README](../../README.md) and [context](../../docs/CONTEXT.md) remain at the repository root. Use the task tracker and PRs for current scope and progress. Historical session details are in [the session log](docs/SESSION_LOG.md).
+The project [README](../../README.md) and [agent instructions](../../AGENTS.md) remain at the repository root. Use the task tracker and PRs for current scope and progress. Historical session details are in [the session log](docs/SESSION_LOG.md).
 
 ## Working rhythm
 

@@ -5,7 +5,6 @@ Turn song audio into accurate, timestamped, playable guitar accompaniment, espec
 ## Repository layout
 
 - [`experiments/audio-guitar/`](experiments/audio-guitar/README.md): the existing baseline, smoothing and bass experiments, song arrangements, local repertoire, tests, and results.
-- [`docs/CONTEXT.md`](docs/CONTEXT.md): goals, decisions, proposals, and open questions.
 - [`skills/`](skills/): project workflows; [`AGENTS.md`](AGENTS.md) explains session routing.
 
 Future application code can be added alongside `experiments/` when its scope is established. The experimental code remains usable and is not yet a general audio-to-arrangement application.
@@ -48,4 +47,4 @@ Ignoring a file does not remove it from Git if it was already tracked. Before co
 
 ## Resume work
 
-Read `AGENTS.md` and `docs/CONTEXT.md`, then the relevant task and PR for current progress. Plan around roughly one hour per day. Evaluate harmony, timing, and playability separately; training and full tablature are not MVP dependencies.
+Read `AGENTS.md`, then the relevant task and PR for current progress. Plan around roughly one hour per day. Evaluate harmony, timing, and playability separately; training and full tablature are not MVP dependencies.

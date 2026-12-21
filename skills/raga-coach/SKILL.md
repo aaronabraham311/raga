@@ -5,7 +5,7 @@ description: Teach or practice an ML or audio concept needed for Project Raga wh
 
 # Learn through building
 
-Read `docs/CONTEXT.md` relative to project root and the current task or available learning notes. Aaron reports classical ML/probability/statistics experience. Assume neither mastery nor ignorance beyond recorded evidence.
+Read `AGENTS.md`, `README.md`, and the current task or available learning notes. Aaron reports classical ML/probability/statistics experience. Assume neither mastery nor ignorance beyond recorded evidence.
 
 Answer one-off explanations directly. For a requested lesson, choose the smallest concept needed now. Preserve build time unless Aaron requests depth.
 
