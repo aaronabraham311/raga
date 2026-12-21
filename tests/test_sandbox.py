@@ -6,8 +6,11 @@ from unittest.mock import MagicMock, patch
 import pytest
 from modal.stream_type import StreamType
 
+from runner.enums import ErrorCode, ResultStatus, TraceEventKind, TranscriptionTask
 from runner.modal_sandbox import ModalSandbox
 from runner.sandbox import CLIP_PATH, MAX_READ_BYTES, open_clip
+from runner.schemas import FailedResult, TranscriptionError, TranscriptionJob
+from runner.tracing import AttemptTrace, read_attempt
 from scripts.sandbox_smoke import PROBE, PROBE_PATH, synthetic_wav
 
 
@@ -229,3 +232,51 @@ def test_smoke_probe_detects_isolation_failures(tmp_path, attack, expected_error
         else:
             exec(source, {})
             assert json.loads(result.read_text())["peak_hz"] == 440
+
+
+def test_sandbox_lifecycle_is_recorded_in_attempt(tmp_path):
+    job = TranscriptionJob(
+        v=1, id="synthetic", task=TranscriptionTask.CHORDS, duration_s=1.0
+    )
+    fake = FakeSandbox()
+    with (
+        pytest.raises(TimeoutError),
+        AttemptTrace(tmp_path, "trial", job, "fake-model") as trace,
+    ):
+        with open_clip(lambda: fake, b"wav", trace=trace):
+            raise TimeoutError("tool exceeded deadline")
+    _, events, result = read_attempt(trace.path)
+    assert isinstance(result, FailedResult)
+    assert result.error.code == ErrorCode.TIMEOUT
+    assert [event.kind for event in events] == [
+        TraceEventKind.SANDBOX_CREATED,
+        TraceEventKind.SANDBOX_TERMINATED,
+        TraceEventKind.FINISHED,
+    ]
+    assert events[0].text == "sandbox=fake-sandbox image=fake-image"
+    assert events[1].text == "confirmed"
+    assert fake.terminated
+
+
+def test_cannot_finish_before_sandbox_teardown(tmp_path):
+    job = TranscriptionJob(
+        v=1, id="synthetic", task=TranscriptionTask.CHORDS, duration_s=1.0
+    )
+    fake = FakeSandbox()
+    with AttemptTrace(tmp_path, "trial", job, "fake-model") as trace:
+        with open_clip(lambda: fake, b"wav", trace=trace):
+            with pytest.raises(ValueError, match="terminate the sandbox"):
+                trace.finish(
+                    FailedResult(
+                        v=1,
+                        id=job.id,
+                        status=ResultStatus.FAILED,
+                        error=TranscriptionError(
+                            code=ErrorCode.EXECUTION_ERROR, message="test"
+                        ),
+                    )
+                )
+    assert fake.terminated
+    _, events, result = read_attempt(trace.path)
+    assert events[-1].kind == TraceEventKind.FINISHED
+    assert isinstance(result, FailedResult)

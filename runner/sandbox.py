@@ -1,7 +1,11 @@
 import logging
+import sys
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
 from typing import Protocol
+
+from runner.enums import TraceEventKind
+from runner.tracing import AttemptTrace
 
 CLIP_PATH = "/tmp/raga/clip.wav"
 MAX_READ_BYTES = 1024 * 1024
@@ -26,7 +30,12 @@ class Sandbox(Protocol):
 
 
 @contextmanager
-def open_clip(create_sandbox: Callable[[], Sandbox], clip: bytes) -> Generator[Sandbox]:
+def open_clip(
+    create_sandbox: Callable[[], Sandbox],
+    clip: bytes,
+    *,
+    trace: AttemptTrace | None = None,
+) -> Generator[Sandbox]:
     """Stage an already anonymized WAV in a fresh sandbox for one attempt."""
     sandbox = create_sandbox()
     try:
@@ -35,9 +44,16 @@ def open_clip(create_sandbox: Callable[[], Sandbox], clip: bytes) -> Generator[S
             sandbox.sandbox_id,
             sandbox.image_revision,
         )
+        if trace is not None:
+            trace.record(
+                TraceEventKind.SANDBOX_CREATED,
+                text=f"sandbox={sandbox.sandbox_id} image={sandbox.image_revision}",
+            )
         sandbox.upload(CLIP_PATH, clip)
         yield sandbox
     finally:
+        body_error = sys.exception()
+        status = "failed"
         try:
             sandbox.terminate()
         except BaseException:
@@ -48,8 +64,17 @@ def open_clip(create_sandbox: Callable[[], Sandbox], clip: bytes) -> Generator[S
             )
             raise
         else:
+            status = "confirmed"
             logger.info(
                 "sandbox=%s image=%s teardown=confirmed",
                 sandbox.sandbox_id,
                 sandbox.image_revision,
             )
+        finally:
+            if trace is not None:
+                try:
+                    trace.record(TraceEventKind.SANDBOX_TERMINATED, text=status)
+                except Exception:
+                    if body_error is None and status == "confirmed":
+                        raise
+                    logger.error("could not record sandbox teardown")
