@@ -1,6 +1,6 @@
 # Project Raga: session instructions
 
-Before substantive work, read `README.md`, `docs/CONTEXT.md`, `docs/PLAN.md`, and `docs/STATE.md`. Resume from current files without asking Aaron to repeat known background. If a file is unavailable, identify the gap and continue with available context.
+Before substantive work, read `README.md`, then the relevant task and PR for current scope and progress. Resume from current files without asking Aaron to repeat known background. If a file is unavailable, identify the gap and continue with available context.
 
 ## Priorities
 
@@ -24,6 +24,6 @@ Read the matching `skills/<name>/SKILL.md` when its workflow applies. These are 
 
 ## Handoff
 
-After meaningful work, update `docs/STATE.md` with artifacts, checks actually run, results, blockers, and one concrete next action. Update the plan when scope/dates/status change and context when important decisions change. Keep hypotheses labeled. Never claim implementation/evaluation exists without supporting artifacts.
+Report artifacts, checks actually run, results, blockers, and one concrete next action in the task, PR, or session response. Keep task planning and progress in the task tracker and PRs. Keep hypotheses labeled. Never claim implementation/evaluation exists without supporting artifacts.
 
 Files support sessions with folder access; they do not grant access to all historical chats. Use explicit user corrections to improve the record.
