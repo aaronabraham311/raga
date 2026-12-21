@@ -5,12 +5,25 @@ Turn song audio into accurate, timestamped, playable guitar accompaniment, espec
 ## Repository layout
 
 - [`experiments/audio-guitar/`](experiments/audio-guitar/README.md): the existing baseline, smoothing and bass experiments, song arrangements, local repertoire, tests, and results.
-- [`docs/CONTEXT.md`](docs/CONTEXT.md): goals, decisions, proposals, and open questions.
-- [`docs/PLAN.md`](docs/PLAN.md): milestones and completion criteria.
-- [`docs/STATE.md`](docs/STATE.md): current handoff and next action.
 - [`skills/`](skills/): project workflows; [`AGENTS.md`](AGENTS.md) explains session routing.
 
 Future application code can be added alongside `experiments/` when its scope is established. The experimental code remains usable and is not yet a general audio-to-arrangement application.
+
+## Python setup
+
+Install [uv](https://docs.astral.sh/uv/getting-started/installation/) **0.14.0 or newer** (check with `uv --version`; use `uv self update` for a standalone installation). From a fresh checkout at the repository root:
+
+```sh
+uv sync --locked
+uv lock --check
+uv run --locked python --version
+```
+
+[Python 3.15.3](https://www.python.org/downloads/release/python-3153/) is the latest stable release verified on December 21, 2026. `.python-version` pins that patch release; `pyproject.toml` supports the 3.15 series. uv downloads the interpreter when needed and creates `.venv/`. The default development group includes NumPy and SciPy so the arrangement tests run without skips. `uv.lock` records exact dependency versions and hashes; commit it with dependency changes. Raga is currently an uninstalled project: the experiment runs from its existing directory.
+
+For an existing checkout, move any environment you want to preserve outside the checkout before syncing: uv may recreate `.venv/` when its Python version differs. The earlier Python 3.12 experiment environment is not the locked development environment.
+
+Use `uv add --dev <package>` to add development dependencies. After an intentional dependency update, run `uv lock`, `uv sync --locked`, and the tests below. See [uv's project guide](https://docs.astral.sh/uv/guides/projects/).
 
 ## Run the existing experiment
 
@@ -18,11 +31,11 @@ From the repository root:
 
 ```sh
 cd experiments/audio-guitar
-python3 -m raga path/to/audio.wav --start 0 --duration 30 --output artifacts/chords.json
-python3 -m unittest discover -s tests -v
+uv run --locked python -m raga path/to/audio.wav --start 0 --duration 30 --output artifacts/chords.json
+uv run --locked python -m unittest discover -s tests -v
 ```
 
-The chord baseline uses standard Python. Song rendering has optional dependencies; see the [experiment README](experiments/audio-guitar/README.md) and [arrangement setup](experiments/audio-guitar/docs/SAKHI.md). The existing local virtual environment stays at `.venv/` in the repository root: from the experiment folder, use `../../.venv/bin/python`.
+All 19 tests use versioned fixtures or synthetic audio; no private recording or account is required. uv finds the root project from the experiment directory. The chord baseline uses standard Python. Song rendering has additional optional dependencies; see the [experiment README](experiments/audio-guitar/README.md) and [arrangement setup](experiments/audio-guitar/docs/SAKHI.md). From the experiment folder, `../../.venv/bin/python` also uses the root environment after syncing.
 
 Open [the local repertoire](experiments/audio-guitar/index.html) in Chrome. Recordings and players that embed them stay local, so a fresh GitHub checkout requires rebuilding the players from matching local audio. Commands inside the experiment and its notes run from `experiments/audio-guitar/`.
 
@@ -34,4 +47,4 @@ Ignoring a file does not remove it from Git if it was already tracked. Before co
 
 ## Resume work
 
-Read `AGENTS.md`, then the context, plan, and state linked above. Plan around roughly one hour per day. Evaluate harmony, timing, and playability separately; training and full tablature are not MVP dependencies.
+Read `AGENTS.md`, then the relevant task and PR for current progress. Plan around roughly one hour per day. Evaluate harmony, timing, and playability separately; training and full tablature are not MVP dependencies.

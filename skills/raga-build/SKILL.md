@@ -1,11 +1,11 @@
 ---
 name: raga-build
-description: Resume Project Raga or implement its next guitar transcription milestone using the saved plan and handoff. Use for Raga build sessions and sprint planning.
+description: Resume Project Raga or implement its next guitar transcription milestone using the README and current task. Use for Raga build sessions and sprint planning.
 ---
 
 # Build toward the Raga demo
 
-Locate project root using its `AGENTS.md` and `README.md`. Read `docs/CONTEXT.md`, `docs/PLAN.md`, `docs/STATE.md` relative to that root.
+Locate project root using its `AGENTS.md` and `README.md`. Read the relevant task and PR for current scope and progress.
 
 Choose one observable outcome advancing the nearest unfinished milestone. Default to roughly one hour collaboratively. Tie learning to implementation/experiments needed now; avoid a paper-reading prerequisite without a concrete blocker.
 
@@ -15,4 +15,4 @@ Proceed with authorized local implementation and verification. If a musical choi
 
 Verify changed behavior with actual output; report what ran and what remains untested. Read neighboring `raga-evaluate/SKILL.md` for comparisons or improvement claims.
 
-Update `docs/STATE.md` with artifacts, checks, results, blockers, next action. Change context/plan when decisions/milestones change. Documentation or architecture alone cannot complete an implementation milestone.
+Report artifacts, checks, results, blockers, and next action in the task, PR, or session response. Documentation or architecture alone cannot complete an implementation milestone.

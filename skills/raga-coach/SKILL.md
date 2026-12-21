@@ -5,7 +5,7 @@ description: Teach or practice an ML or audio concept needed for Project Raga wh
 
 # Learn through building
 
-Read context, current milestone, and learning record in `docs/STATE.md`, relative to project root. Aaron reports classical ML/probability/statistics experience. Assume neither mastery nor ignorance beyond recorded evidence.
+Read `AGENTS.md`, `README.md`, and the current task or available learning notes. Aaron reports classical ML/probability/statistics experience. Assume neither mastery nor ignorance beyond recorded evidence.
 
 Answer one-off explanations directly. For a requested lesson, choose the smallest concept needed now. Preserve build time unless Aaron requests depth.
 
@@ -13,4 +13,4 @@ Ask one prediction, explanation, or application question at a time and wait. Pre
 
 Have Aaron apply the concept to code, an experiment, or musical judgment. Check actual reasoning/output. Following an explanation is weaker evidence than independent application; do not infer mastery from agreement or work performed entirely by the agent.
 
-Update the learning record with concept, demonstrated evidence, observed misconception, and useful future recall/application check. Keep it compact. Aim for understanding needed for the next engineering decision rather than an unrelated curriculum.
+Summarize the concept, demonstrated evidence, observed misconception, and useful future recall/application check in the session response or relevant task. Keep it compact. Aim for understanding needed for the next engineering decision rather than an unrelated curriculum.

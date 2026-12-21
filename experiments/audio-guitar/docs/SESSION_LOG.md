@@ -1,4 +1,4 @@
-> Historical record captured before the repository reorganization. Paths and commands below use the old repository root; their working directory is now `experiments/audio-guitar/`. The existing environment remains at `../../.venv`. See the root `docs/STATE.md` for current status.
+> Historical record captured before the repository reorganization. Paths and commands below use the old repository root; their working directory is now `experiments/audio-guitar/`. The existing environment remains at `../../.venv`. See the relevant task and PR for current status.
 
 # Current handoff
 
@@ -214,5 +214,5 @@ Aaron authorized saving and pushing day-one work to the configured origin (aaron
 
 ## Guitar notation research (December 21)
 
-- Aaron asked whether Raga could generate guitar tablature programmatically. Checked primary documentation for MusicXML guitar notation, alphaTab's score rendering, MuseScore's MusicXML support, and Basic Pitch's note transcription. Candidate sources and proposal recorded in CONTEXT.md.
+- Aaron asked whether Raga could generate guitar tablature programmatically. Checked primary documentation for MusicXML guitar notation, alphaTab's score rendering, MuseScore's MusicXML support, and Basic Pitch's note transcription. These were proposals, with no integration selected in that session.
 - Suggested rendering chord diagrams for the existing accompaniment scope, with rhythmic tab as a later extension. No notation implementation, library install, score rendering test, model comparison, or scope change in this turn. Next build action remains the pretrained-recognizer feasibility check described above.
