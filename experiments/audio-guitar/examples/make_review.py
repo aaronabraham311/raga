@@ -1,5 +1,3 @@
-"""Create a local listening sheet from baseline JSON and a local audio file."""
-
 import argparse
 import base64
 import html
@@ -143,7 +141,11 @@ audio.addEventListener('timeupdate',()=>{{
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = argparse.ArgumentParser(
+        description=(
+            "Create a local listening sheet from baseline JSON and a local audio file."
+        )
+    )
     parser.add_argument("result", type=Path)
     parser.add_argument("audio", type=Path)
     parser.add_argument("output", type=Path)

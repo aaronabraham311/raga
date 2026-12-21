@@ -1,5 +1,3 @@
-"""Refresh the offline library after rendering a new song."""
-
 import json
 import re
 from pathlib import Path

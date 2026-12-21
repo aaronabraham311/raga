@@ -1,5 +1,3 @@
-"""Experimental bass-aware scores; no trained model or fundamental tracker."""
-
 import math
 
 from .baseline import NOTES
