@@ -48,6 +48,16 @@ About 5 minutes resuming/choosing an observable outcome, 10 learning the concept
 4. Attempt training only with a runnable baseline, suitable data, objective, compute estimate, and failure case—and a protected demo deadline.
 5. If behind, reduce comparisons and omit verifier/training work first. Preserve file-to-arrangement behavior and honest evaluation. Explicitly record any reduced acceptance criteria.
 
-## Immediate next session
+## Progress on December 21 UTC
+
+The [Santhatha Sakhiye demo](../experiments/audio-guitar/docs/SAKHI.md) covers a full song with arranged voicings, audio and interactive tab. It needs player feedback and an automatic path from new audio to an arrangement. January 9 remains the target. Next practice check is the 0:39–0:54 verse, especially the quick shape change in bar 23. Keep the Summer recognizer comparison independent of this song-specific example.
+
+## Earlier recommendation for Summer
 
 Day two complete: bass-aware candidate implemented and tested at fixed 0.05 smoothing; it matches the existing 6/9 partial timing checks and is not adopted. Recommended day three: check official docs, license and local requirements for one pretrained recognizer; run the same two crops if feasible and compare all nine timing constraints plus two provisional accompaniment references. No pretrained model selected/run yet. Avoid further manual annotation or heuristic sweeps before that comparison. Preserve original outputs; reviewed passages are development data. See STATE and BASS_EXPERIMENT for evidence and reproduction.
+
+December 21 UTC update. A searchable local library now links three full arrangements and Summer excerpts. Refresh and verify this library when adding charts. Manual arrangement and listening remain part of the workflow. General file-to-arrangement automation and independent evaluation remain open for January 9.
+
+## Repository organization
+
+Current prototype and experiment commands now run from `experiments/audio-guitar/`; see its README. Root project documentation remains in `docs/`. Aaron requested this separation before building out the rest of the application. This cleanup does not change the January 9 target or complete the pending automation/evaluation milestones.
