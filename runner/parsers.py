@@ -1,9 +1,13 @@
 from pydantic import TypeAdapter
 
+from runner.enums import TraceEventKind
 from runner.schemas import (
+    AttemptMetadata,
     ChordPrediction,
     CompletedResult,
+    Grade,
     Prediction,
+    TraceEvent,
     TranscriptionJob,
     TranscriptionResult,
 )
@@ -37,3 +41,48 @@ def parse_result(job: TranscriptionJob, raw_json: str | bytes) -> TranscriptionR
     if isinstance(result, CompletedResult):
         validate_prediction(job, result.prediction)
     return result
+
+
+def parse_attempt(raw_json: str | bytes) -> AttemptMetadata:
+    return AttemptMetadata.model_validate_json(raw_json)
+
+
+def validate_call_event(
+    event: TraceEvent, calls: dict[str, TraceEventKind | None]
+) -> None:
+    if event.kind in (TraceEventKind.MODEL_REQUEST, TraceEventKind.TOOL_CALL):
+        if event.call_id is None or event.call_id in calls:
+            raise ValueError("a call must have a unique ID")
+        calls[event.call_id] = (
+            TraceEventKind.MODEL_RESPONSE
+            if event.kind == TraceEventKind.MODEL_REQUEST
+            else TraceEventKind.TOOL_RESULT
+        )
+    elif event.kind in (TraceEventKind.MODEL_RESPONSE, TraceEventKind.TOOL_RESULT):
+        if event.call_id is None or calls.get(event.call_id) != event.kind:
+            raise ValueError("call result has no matching request")
+        calls[event.call_id] = None
+
+
+def parse_trace_events(
+    raw_jsonl: str, *, completed: bool = False
+) -> tuple[TraceEvent, ...]:
+    # A controller may be killed during the last append. Only complete lines are committed.
+    committed = raw_jsonl[: raw_jsonl.rfind("\n") + 1]
+    events = tuple(
+        TraceEvent.model_validate_json(line) for line in committed.split("\n")[:-1]
+    )
+    if any(event.seq != seq for seq, event in enumerate(events, 1)):
+        raise ValueError("trace event sequence is invalid")
+    if any(event.kind == TraceEventKind.FINISHED for event in events[:-1]):
+        raise ValueError("trace contains events after completion")
+    calls: dict[str, TraceEventKind | None] = {}
+    for event in events:
+        validate_call_event(event, calls)
+    if completed and any(calls.values()):
+        raise ValueError("a completed attempt cannot have unfinished calls")
+    return events
+
+
+def parse_grade(raw_json: str | bytes) -> Grade:
+    return Grade.model_validate_json(raw_json)

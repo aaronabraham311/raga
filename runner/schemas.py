@@ -2,13 +2,14 @@ from collections.abc import Sequence
 from typing import Annotated, Literal, Self
 
 from pydantic import (
+    AwareDatetime,
     BaseModel,
     ConfigDict,
     Field,
     model_validator,
 )
 
-from runner.enums import ErrorCode, ResultStatus, TranscriptionTask
+from runner.enums import ErrorCode, ResultStatus, TraceEventKind, TranscriptionTask
 
 type JobId = Annotated[str, Field(pattern=r"^[A-Za-z0-9_-]{1,128}$")]
 
@@ -107,3 +108,36 @@ class FailedResult(VersionedModel):
 type TranscriptionResult = Annotated[
     CompletedResult | FailedResult, Field(discriminator="status")
 ]
+
+
+class AttemptMetadata(VersionedModel):
+    trial_id: JobId
+    attempt_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    job: TranscriptionJob
+    model: str = Field(min_length=1, max_length=200)
+    dataset: str | None = Field(default=None, max_length=200)
+    started_at: AwareDatetime
+
+
+class ModelUsage(SchemaModel):
+    input_tokens: int | None = Field(default=None, ge=0)
+    output_tokens: int | None = Field(default=None, ge=0)
+    cost_usd: float | None = Field(default=None, ge=0)
+
+
+class TraceEvent(VersionedModel):
+    seq: int = Field(ge=1)
+    at: AwareDatetime
+    kind: TraceEventKind
+    call_id: JobId | None = None
+    text: str | None = Field(default=None, max_length=32768)
+    usage: ModelUsage | None = None
+    exit_code: int | None = None
+
+
+class Grade(VersionedModel):
+    attempt_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    prediction_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    scorer: JobId
+    scorer_version: JobId
+    metrics: dict[str, float]
