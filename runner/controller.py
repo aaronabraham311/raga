@@ -4,7 +4,13 @@ from pathlib import Path
 
 from pydantic import ValidationError
 
-from runner.enums import ErrorCode, ResultStatus, TraceEventKind, TranscriptionTask
+from runner.enums import (
+    AgentInputMode,
+    ErrorCode,
+    ResultStatus,
+    TraceEventKind,
+    TranscriptionTask,
+)
 from runner.models import ModelAdapter
 from runner.parsers import parse_prediction
 from runner.sandbox import CLIP_PATH, MAX_READ_BYTES, Sandbox, open_clip
@@ -45,7 +51,7 @@ with subprocess.Popen(
 """
 
 
-def _instructions(job: TranscriptionJob) -> str:
+def _instructions(job: TranscriptionJob, *, native_audio: bool) -> str:
     schema = (
         ChordPrediction if job.task == TranscriptionTask.CHORDS else MelodyPrediction
     ).model_json_schema()
@@ -54,9 +60,14 @@ def _instructions(job: TranscriptionJob) -> str:
         if job.task == TranscriptionTask.CHORDS
         else "Use non-overlapping MIDI note spans, leaving rests uncovered."
     )
+    listening = (
+        "Listen to the attached WAV directly and use Python analysis to check your transcription. "
+        if native_audio
+        else ""
+    )
     return (
         f"Transcribe {job.task.value} from the {job.duration_s}-second WAV at "
-        f"{CLIP_PATH}. Use run_python to inspect the audio with Python, NumPy and SciPy. "
+        f"{CLIP_PATH}. {listening}Use run_python to inspect the audio with Python, NumPy and SciPy. "
         f"The sandbox persists across turns. Write prediction JSON to {PREDICTION_PATH}, "
         "then call submit. Correct any validation errors before submitting again. "
         "Print concise analysis summaries. Avoid printing raw audio samples or encoded audio. "
@@ -120,10 +131,15 @@ def _submit(
 
 
 def _run_agent(
-    sandbox: Sandbox, model: ModelAdapter, trace: AttemptTrace, limits: AgentLimits
+    sandbox: Sandbox,
+    model: ModelAdapter,
+    trace: AttemptTrace,
+    limits: AgentLimits,
+    *,
+    audio: bytes | None,
 ) -> TranscriptionResult:
     job = trace.metadata.job
-    instructions = _instructions(job)
+    instructions = _instructions(job, native_audio=audio is not None)
     history = []
     remaining = limits.max_output_tokens
 
@@ -138,12 +154,15 @@ def _run_agent(
             text=f"max_turns={limits.max_turns} max_output_tokens={remaining}\n{instructions}\n{context}",
         )
         try:
-            response = model.respond(instructions, context, max_output_tokens=remaining)
+            response = model.respond(
+                instructions, context, max_output_tokens=remaining, audio=audio
+            )
         except Exception as exc:
             trace.record(
                 TraceEventKind.MODEL_RESPONSE,
                 call_id=model_id,
-                text=f"model call failed ({type(exc).__name__}): {exc}",
+                # An adapter exception may contain its serialized request, including audio.
+                text=f"model call failed ({type(exc).__name__})",
                 exit_code=1,
             )
             code = (
@@ -222,11 +241,24 @@ def run_attempt(
     trial_id: str,
     limits: AgentLimits = DEFAULT_LIMITS,
     dataset: str | None = None,
+    input_mode: AgentInputMode = AgentInputMode.TOOLS_ONLY,
 ) -> tuple[TranscriptionResult, Path]:
-    with AttemptTrace(trace_root, trial_id, job, model.name, dataset=dataset) as trace:
+    # The caller must explicitly select direct audio before clip bytes reach the model.
+    native_audio = input_mode == AgentInputMode.AUDIO_AND_TOOLS
+    with AttemptTrace(
+        trace_root, trial_id, job, model.name, dataset=dataset, input_mode=input_mode
+    ) as trace:
+        if native_audio and not model.supports_audio:
+            result = _failure(
+                job, ErrorCode.MODEL_ERROR, "model does not support native audio input"
+            )
+            trace.finish(result)
+            return result, trace.path
         try:
             with open_clip(create_sandbox, clip, trace=trace) as sandbox:
-                result = _run_agent(sandbox, model, trace, limits)
+                result = _run_agent(
+                    sandbox, model, trace, limits, audio=clip if native_audio else None
+                )
         except TimeoutError:
             result = _failure(job, ErrorCode.TIMEOUT, "sandbox timed out")
         except Exception as exc:

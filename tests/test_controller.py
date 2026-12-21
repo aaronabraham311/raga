@@ -1,3 +1,4 @@
+import base64
 import json
 import os
 import subprocess
@@ -13,9 +14,9 @@ from runner.controller import (
     PREDICTION_PATH,
     run_attempt,
 )
-from runner.enums import ErrorCode, TraceEventKind, TranscriptionTask
+from runner.enums import AgentInputMode, ErrorCode, TraceEventKind, TranscriptionTask
 from runner.langfuse import build_payload
-from runner.models import OpenAIModel
+from runner.models import AUDIO_MODEL, DEFAULT_MODEL, OpenAIModel
 from runner.parsers import parse_openai_turn
 from runner.sandbox import CLIP_PATH, MAX_READ_BYTES
 from runner.schemas import (
@@ -78,6 +79,7 @@ class LocalTestSandbox:
 
 class ScriptedModel:
     name = "scripted"
+    supports_audio = False
 
     def __init__(self, actions: list[AgentAction], tokens: int = 16) -> None:
         self.actions = iter(actions)
@@ -85,8 +87,14 @@ class ScriptedModel:
         self.requests: list[tuple[str, str, int]] = []
 
     def respond(
-        self, instructions: str, history: str, *, max_output_tokens: int
+        self,
+        instructions: str,
+        history: str,
+        *,
+        max_output_tokens: int,
+        audio: bytes | None = None,
     ) -> ModelTurn:
+        assert audio is None
         self.requests.append((instructions, history, max_output_tokens))
         return ModelTurn(
             action=next(self.actions),
@@ -140,6 +148,7 @@ def test_scripted_attempt_can_repair_and_submit(tmp_path, monkeypatch):
     assert result == saved_result
     assert result.prediction.events[0].end == 1
     assert metadata.model == "scripted"
+    assert metadata.input_mode == AgentInputMode.TOOLS_ONLY
     assert sandbox.terminated and sandbox.commands == 2
     assert [request[2] for request in model.requests] == [64, 48, 32, 16]
     assert "event end exceeds clip duration" in model.requests[2][1]
@@ -159,11 +168,21 @@ def test_scripted_attempt_can_repair_and_submit(tmp_path, monkeypatch):
     assert '"submit"' in json.dumps(build_payload(metadata, events, result))
 
 
+@pytest.mark.parametrize(
+    "name,input_mode",
+    [
+        (DEFAULT_MODEL, AgentInputMode.TOOLS_ONLY),
+        (AUDIO_MODEL, AgentInputMode.TOOLS_ONLY),
+        (AUDIO_MODEL, AgentInputMode.AUDIO_AND_TOOLS),
+    ],
+)
 def test_openai_adapter_uses_same_controller_and_prediction_contract(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, name, input_mode
 ):
     monkeypatch.setenv("OPENAI_API_KEY", "synthetic-api-key")
     sandbox = LocalTestSandbox(tmp_path / "sandbox")
+    clip = synthetic_wav()
+    encoded_audio = base64.b64encode(clip).decode("ascii")
     actions = [WRITE_INVALID, Submit(), REPAIR, Submit()]
     connection = MagicMock()
     connection.getresponse.return_value.status = 200
@@ -187,16 +206,18 @@ def test_openai_adapter_uses_same_controller_and_prediction_contract(
     with patch("runner.models.HTTPSConnection", return_value=connection) as connect:
         result, path = run_attempt(
             JOB,
-            synthetic_wav(),
-            OpenAIModel(),
+            clip,
+            OpenAIModel(name),
             lambda: sandbox,
             trace_root=tmp_path / "runs",
             trial_id="trial",
             limits=AgentLimits(max_turns=4, max_output_tokens=64),
+            input_mode=input_mode,
         )
     metadata, events, saved = read_attempt(path)
     assert isinstance(result, CompletedResult) and saved == result
-    assert metadata.model == OpenAIModel().name
+    assert metadata.model == name
+    assert metadata.input_mode == input_mode
     assert sandbox.commands == 2 and sandbox.terminated
     assert connect.call_count == 4
     connect.assert_called_with("api.openai.com", timeout=60)
@@ -213,8 +234,87 @@ def test_openai_adapter_uses_same_controller_and_prediction_contract(
     )
     assert requests[0].kwargs["headers"]["Authorization"] == "Bearer synthetic-api-key"
     assert "synthetic-api-key" not in str(bodies)
-    assert "event end exceeds clip duration" in bodies[2]["input"]
+    if input_mode == AgentInputMode.AUDIO_AND_TOOLS:
+        for body in bodies:
+            assert body["input"][0]["content"][0] == {
+                "type": "input_audio",
+                "audio_url": f"data:audio/wav;base64,{encoded_audio}",
+            }
+            assert "Listen to the attached WAV directly" in body["instructions"]
+        history = bodies[2]["input"][0]["content"][1]["text"]
+    else:
+        assert all(isinstance(body["input"], str) for body in bodies)
+        history = bodies[2]["input"]
+    assert "event end exceeds clip duration" in history
+    assert encoded_audio not in (path / "events.jsonl").read_text()
+    assert encoded_audio not in (path / "attempt.json").read_text()
+    payload = build_payload(metadata, events, result)
+    spans = payload["resourceSpans"][0]["scopeSpans"][0]["spans"]
+    attributes = {
+        item["key"]: item["value"]["stringValue"] for item in spans[0]["attributes"]
+    }
+    assert attributes["langfuse.trace.metadata.input_mode"] == input_mode.value
+    assert attributes["langfuse.trace.metadata.audio_duration_s"] == "1.0"
+    assert encoded_audio not in json.dumps(payload)
     assert events[-1].kind == TraceEventKind.FINISHED
+
+
+def test_native_audio_rejects_unsupported_model_before_creating_sandbox(tmp_path):
+    create_sandbox = MagicMock()
+    result, path = run_attempt(
+        JOB,
+        synthetic_wav(),
+        OpenAIModel(),
+        create_sandbox,
+        trace_root=tmp_path / "runs",
+        trial_id="trial",
+        input_mode=AgentInputMode.AUDIO_AND_TOOLS,
+    )
+    assert isinstance(result, FailedResult)
+    assert result.error.code == ErrorCode.MODEL_ERROR
+    assert "does not support native audio" in result.error.message
+    create_sandbox.assert_not_called()
+    metadata, events, saved = read_attempt(path)
+    assert metadata.input_mode == AgentInputMode.AUDIO_AND_TOOLS
+    assert saved == result
+    assert [event.kind for event in events] == [TraceEventKind.FINISHED]
+
+
+@pytest.mark.parametrize("audio", [b"", b"\x00" * 100])
+def test_openai_rejects_invalid_inline_audio_before_network(monkeypatch, audio):
+    monkeypatch.setattr("runner.models.MAX_INLINE_AUDIO_BYTES", 64)
+    with (
+        patch("runner.models.HTTPSConnection") as connect,
+        pytest.raises(ValueError, match="inline audio size limit"),
+    ):
+        OpenAIModel(AUDIO_MODEL).respond(
+            "listen", "[]", max_output_tokens=32, audio=audio
+        )
+    connect.assert_not_called()
+
+
+def test_audio_adapter_failure_does_not_archive_request_body(tmp_path):
+    clip = synthetic_wav()
+    sandbox = LocalTestSandbox(tmp_path / "sandbox")
+    model = ScriptedModel([])
+    model.supports_audio = True
+    leaked_bytes = repr(clip[:40])
+    model.respond = MagicMock(side_effect=RuntimeError(leaked_bytes))
+    result, path = run_attempt(
+        JOB,
+        clip,
+        model,
+        lambda: sandbox,
+        trace_root=tmp_path / "runs",
+        trial_id="trial",
+        input_mode=AgentInputMode.AUDIO_AND_TOOLS,
+    )
+    model.respond.assert_called_once()
+    assert model.respond.call_args.kwargs["audio"] == clip
+    assert isinstance(result, FailedResult) and sandbox.terminated
+    _, events, saved = read_attempt(path)
+    assert result == saved
+    assert all(leaked_bytes not in (event.text or "") for event in events)
 
 
 @pytest.mark.parametrize(
