@@ -7,6 +7,9 @@ import unittest
 from examples.repertoire import catalog
 
 
+ARTIFACTS = Path(__file__).resolve().parents[1] / 'artifacts'
+
+
 class RepertoireTests(unittest.TestCase):
     def test_discover_new_chart_without_player(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -25,7 +28,7 @@ class RepertoireTests(unittest.TestCase):
         from examples.sakhi import expand, arrange
         from examples.picked_guitar import pitches
         from examples.sakhi_tab import alpha_tex
-        chart = json.loads(Path('artifacts/kizhakku-chart.json').read_text())
+        chart = json.loads((ARTIFACTS / 'kizhakku-chart.json').read_text())
         bars = expand(chart)
         self.assertEqual(len(bars), 129)
         self.assertAlmostEqual(bars[10]['start'], 16.6825)
@@ -38,4 +41,4 @@ class RepertoireTests(unittest.TestCase):
                     'G': {7,11,2}, 'E7': {4,8,11,2}, 'Asus2': {9,11,4}}
         for chord, frets in chart['shapes'].values():
             self.assertEqual({m%12 for _,m in pitches(frets,chart['capo'])}, expected[chord])
-        self.assertEqual(alpha_tex(chart,bars,part.strokes), Path('artifacts/kizhakku.atex').read_text())
+        self.assertEqual(alpha_tex(chart,bars,part.strokes), (ARTIFACTS / 'kizhakku.atex').read_text())
