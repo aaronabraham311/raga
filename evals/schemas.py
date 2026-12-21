@@ -3,8 +3,8 @@ from typing import Annotated, Literal, Self
 from pydantic import ConfigDict, Field, model_validator
 
 from evals.enums import DatasetSplit, ReferenceExclusion
-from runner.enums import TranscriptionTask
-from runner.schemas import SchemaModel, TimedEvent, VersionedModel
+from runner.enums import AgentInputMode, RunEnvironment, TranscriptionTask
+from runner.schemas import AgentLimits, SchemaModel, TimedEvent, VersionedModel
 
 type SHA256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 type NonEmptyString = Annotated[str, Field(min_length=1)]
@@ -115,3 +115,21 @@ class AAMFullInventory(SchemaModel):
     verified: Annotated[tuple[AAMFullTrack, ...], Field(min_length=1)]
     failed: dict[str, str]
     pending: tuple[str, ...]
+
+
+class BatchDataset(SchemaModel):
+    root: NonEmptyString
+    name: NonEmptyString
+    manifest_sha256: SHA256
+    case_ids: Annotated[tuple[str, ...], Field(min_length=1)]
+
+
+class BatchPlan(VersionedModel):
+    datasets: Annotated[tuple[BatchDataset, ...], Field(min_length=1)]
+    split: DatasetSplit
+    model: NonEmptyString
+    provider: str | None
+    reasoning_effort: str | None
+    input_mode: AgentInputMode
+    environment: RunEnvironment
+    limits: AgentLimits
