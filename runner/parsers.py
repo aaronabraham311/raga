@@ -77,8 +77,19 @@ def parse_trace_events(
     if any(event.kind == TraceEventKind.FINISHED for event in events[:-1]):
         raise ValueError("trace contains events after completion")
     calls: dict[str, TraceEventKind | None] = {}
+    sandbox_open = False
     for event in events:
         validate_call_event(event, calls)
+        if event.kind == TraceEventKind.SANDBOX_CREATED:
+            if sandbox_open:
+                raise ValueError("attempt already has an open sandbox")
+            sandbox_open = True
+        elif event.kind == TraceEventKind.SANDBOX_TERMINATED:
+            if not sandbox_open:
+                raise ValueError("attempt has no open sandbox")
+            sandbox_open = False
+    if completed and sandbox_open:
+        raise ValueError("a completed attempt cannot have an open sandbox")
     if completed and any(calls.values()):
         raise ValueError("a completed attempt cannot have unfinished calls")
     return events
