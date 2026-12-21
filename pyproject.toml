@@ -15,6 +15,7 @@ required-version = ">=0.14.0"
 
 [dependency-groups]
 dev = [
+    "mir-eval==0.8.2",
     "numpy>=2.5.5",
     "pytest>=9.2.0",
     "ruff>=0.17.8",
