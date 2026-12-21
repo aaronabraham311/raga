@@ -10,6 +10,7 @@ from runner.enums import ResultStatus, RunEnvironment, TraceEventKind
 from runner.schemas import (
     AttemptMetadata,
     FailedResult,
+    Submit,
     TraceEvent,
     TranscriptionResult,
 )
@@ -89,7 +90,9 @@ def _call_span(
         "traceId": metadata.attempt_id,
         "spanId": _span_id(metadata.attempt_id, start.seq),
         "parentSpanId": _span_id(metadata.attempt_id, 0),
-        "name": "model" if is_model else "run_python",
+        "name": "model"
+        if is_model
+        else ("submit" if start.text == Submit().model_dump_json() else "run_python"),
         **_timestamps(start.at, (end or finish).at),
         "attributes": _attributes(attrs),
         "status": {"code": 2 if failed else 1},
@@ -154,6 +157,11 @@ def build_payload(
         common["langfuse.trace.metadata.error_code"] = result.error.code.value
     if metadata.dataset is not None:
         common["langfuse.trace.metadata.dataset"] = metadata.dataset
+    if metadata.input_mode is not None:
+        common["langfuse.trace.metadata.input_mode"] = metadata.input_mode.value
+        common["langfuse.trace.metadata.audio_duration_s"] = str(
+            metadata.job.duration_s
+        )
     attrs = common | {
         "langfuse.observation.type": "agent",
         "langfuse.observation.input": metadata.job.model_dump_json(),

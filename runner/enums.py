@@ -18,6 +18,16 @@ class ErrorCode(StrEnum):
     MODEL_ERROR = "model_error"
 
 
+class AgentTool(StrEnum):
+    RUN_PYTHON = "run_python"
+    SUBMIT = "submit"
+
+
+class AgentInputMode(StrEnum):
+    TOOLS_ONLY = "tools_only"
+    AUDIO_AND_TOOLS = "audio_and_tools"
+
+
 class TraceEventKind(StrEnum):
     MODEL_REQUEST = "model_request"
     MODEL_RESPONSE = "model_response"
