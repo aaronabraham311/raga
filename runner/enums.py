@@ -16,3 +16,15 @@ class ErrorCode(StrEnum):
     INVALID_PREDICTION = "invalid_prediction"
     EXECUTION_ERROR = "execution_error"
     MODEL_ERROR = "model_error"
+
+
+class TraceEventKind(StrEnum):
+    MODEL_REQUEST = "model_request"
+    MODEL_RESPONSE = "model_response"
+    TOOL_CALL = "tool_call"
+    TOOL_RESULT = "tool_result"
+    SUBMISSION = "submission"
+    VALIDATION_ERROR = "validation_error"
+    SANDBOX_CREATED = "sandbox_created"
+    SANDBOX_TERMINATED = "sandbox_terminated"
+    FINISHED = "finished"
