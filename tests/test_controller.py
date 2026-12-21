@@ -246,10 +246,11 @@ def test_openrouter_adapter_uses_same_controller_and_prediction_contract(
     assert all(request.args == ("POST", "/api/v1/responses") for request in requests)
     bodies = [json.loads(request.kwargs["body"]) for request in requests]
     assert [body["max_output_tokens"] for body in bodies] == [64, 48, 32, 16]
-    assert all(
-        body["store"] is False and body["parallel_tool_calls"] is False
-        for body in bodies
-    )
+    assert all(body["store"] is False for body in bodies)
+    if provider == "openai":
+        assert all("parallel_tool_calls" not in body for body in bodies)
+    else:
+        assert all(body["parallel_tool_calls"] is False for body in bodies)
     assert all(
         body["model"] == name
         and body["provider"]
@@ -371,6 +372,7 @@ def test_openrouter_allows_additional_model_configuration(monkeypatch):
         ).respond("listen", "[]", max_output_tokens=32, audio=synthetic_wav())
     body = json.loads(connection.request.call_args.kwargs["body"])
     assert body["provider"]["only"] == ["custom"]
+    assert body["parallel_tool_calls"] is False
     assert body["model"] == "vendor/audio-model"
     assert "reasoning" not in body
     assert body["input"][0]["content"][0]["type"] == "input_audio"
