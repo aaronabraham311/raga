@@ -28,3 +28,8 @@ class TraceEventKind(StrEnum):
     SANDBOX_CREATED = "sandbox_created"
     SANDBOX_TERMINATED = "sandbox_terminated"
     FINISHED = "finished"
+
+
+class RunEnvironment(StrEnum):
+    DEVELOPMENT = "development"
+    PRODUCTION = "production"
