@@ -1,5 +1,9 @@
 # Context and decisions
 
+## Python environment, December 21, 2026
+
+Aaron requested implementing [RAG-01](https://app.notion.com/p/43d60b35fbd581e4ab69de4bfdc3932a) with the latest stable Python, superseding the ticket's Python 3.12 suggestion. [Python.org](https://www.python.org/downloads/release/python-3153/) identifies 3.15.3 as the latest stable release checked this session. The root uv project pins 3.15.3, supports the 3.15 minor series, and locks NumPy/SciPy in the default development group. uv 0.14.0 is the validated minimum; the installed 0.10.4's bundled Python catalog predates this release. The experiment stays in place and is not packaged. See the [setup instructions](../README.md#python-setup).
+
 Recorded December 8, 2026, America/New_York. Maintain as decisions change.
 
 ## Confirmed user direction
