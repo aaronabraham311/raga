@@ -47,6 +47,17 @@ Add the agreed rule to `[tool.ruff.lint].select` to keep it enabled. `uv run ruf
 
 See [Ruff configuration](https://docs.astral.sh/ruff/configuration/) and the [rule reference](https://docs.astral.sh/ruff/rules/).
 
+## Formatting
+
+Run from the repository root:
+
+```sh
+uv run ruff format --check .  # Check without writing files.
+uv run ruff format .          # Apply formatting.
+```
+
+The [Ruff formatter](https://docs.astral.sh/ruff/formatter/) covers all Python sources, including experiments, with an 88-character target line length configured in `pyproject.toml`. Some strings and comments can remain longer. The default style uses double quotes and four spaces. Formatting does not sort imports: run the lint check as well, and rerun the tests after changes. Keep mechanical format passes in a separate commit from behavior changes.
+
 ## Type checking
 
 Run from the repository root:
