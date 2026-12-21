@@ -29,7 +29,8 @@ if any(name in os.environ for name in (
     'RAGA_SMOKE_CONTROLLER_ONLY',
     'MODAL_TOKEN_ID', 'MODAL_TOKEN_SECRET', 'MODAL_ACCESS_TOKEN',
     'MODAL_IDENTITY_TOKEN', 'MODAL_IDENTITY_TOKEN_FILE',
-    'OPENAI_API_KEY', 'ANTHROPIC_API_KEY', 'GITHUB_TOKEN', 'GH_TOKEN',
+    'OPENROUTER_API_KEY', 'OPENAI_API_KEY', 'ANTHROPIC_API_KEY',
+    'GITHUB_TOKEN', 'GH_TOKEN',
     'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_SESSION_TOKEN',
 )):
     raise RuntimeError('controller environment variable leaked into sandbox')
