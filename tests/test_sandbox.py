@@ -1,4 +1,6 @@
+import json
 import logging
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -6,7 +8,7 @@ from modal.stream_type import StreamType
 
 from runner.modal_sandbox import ModalSandbox
 from runner.sandbox import CLIP_PATH, MAX_READ_BYTES, open_clip
-from runner.sandbox_smoke import synthetic_wav
+from runner.sandbox_smoke import PROBE, PROBE_PATH, synthetic_wav
 
 
 class FakeSandbox:
@@ -166,3 +168,64 @@ def test_modal_read_rejects_failed_command():
     remote.exec.return_value.wait.return_value = 1
     with pytest.raises(OSError, match="read failed"):
         ModalSandbox(remote, "im-test").read("/missing")
+
+
+@pytest.mark.parametrize("limit", [0, -1, MAX_READ_BYTES + 1, True, 1.5])
+def test_modal_read_rejects_invalid_limit_before_execution(limit):
+    remote = MagicMock()
+    with pytest.raises(ValueError, match="read limit"):
+        ModalSandbox(remote, "im-test").read("/tmp/raga/probe", max_bytes=limit)
+    remote.exec.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "attack,expected_error",
+    [
+        ("none", None),
+        ("labels", "unexpected staged files"),
+        ("environment", "controller environment variable leaked"),
+        ("credential-file", "credential file present"),
+        ("tcp-egress", "outbound TCP connection succeeded"),
+        ("udp-egress", "outbound UDP DNS received a response"),
+    ],
+)
+def test_smoke_probe_detects_isolation_failures(tmp_path, attack, expected_error):
+    workdir = tmp_path / "raga"
+    workdir.mkdir()
+    clip = workdir / "clip.wav"
+    clip.write_bytes(synthetic_wav())
+    result = workdir / "probe.json"
+    sandbox_home = tmp_path / "home"
+    sandbox_home.mkdir()
+
+    sandbox_env = {}
+    if attack == "labels":
+        (workdir / "reference.json").write_text("private reference")
+    if attack == "environment":
+        sandbox_env["RAGA_SMOKE_CONTROLLER_ONLY"] = "synthetic-secret"
+    if attack == "credential-file":
+        (sandbox_home / ".modal.toml").write_text("synthetic-secret")
+
+    source = PROBE.replace(repr(CLIP_PATH), repr(str(clip))).replace(
+        repr(PROBE_PATH), repr(str(result))
+    )
+    with (
+        patch("os.environ", sandbox_env),
+        patch.object(Path, "home", return_value=sandbox_home),
+        patch("socket.create_connection") as tcp,
+        patch("socket.socket") as udp,
+    ):
+        if attack != "tcp-egress":
+            tcp.side_effect = OSError("blocked")
+        if attack != "udp-egress":
+            udp.return_value.__enter__.return_value.recvfrom.side_effect = OSError(
+                "blocked"
+            )
+
+        if expected_error is not None:
+            with pytest.raises(RuntimeError, match=expected_error):
+                exec(source, {})
+            assert not result.exists()
+        else:
+            exec(source, {})
+            assert json.loads(result.read_text())["peak_hz"] == 440
