@@ -1,4 +1,5 @@
 import modal
+from modal.exception import TimeoutError as ModalTimeoutError
 from modal.stream_type import StreamType
 
 from runner.sandbox import MAX_READ_BYTES
@@ -49,37 +50,43 @@ class ModalSandbox:
 
     def run(self, *command: str) -> int:
         # Commands write artifacts for bounded retrieval. Discard unbounded logs.
-        process = self._sandbox.exec(
-            *command,
-            stdout=StreamType.DEVNULL,
-            stderr=StreamType.DEVNULL,
-            timeout=COMMAND_TIMEOUT_SECONDS,
-        )
-        return process.wait()
+        try:
+            process = self._sandbox.exec(
+                *command,
+                stdout=StreamType.DEVNULL,
+                stderr=StreamType.DEVNULL,
+                timeout=COMMAND_TIMEOUT_SECONDS,
+            )
+            return process.wait()
+        except ModalTimeoutError as exc:
+            raise TimeoutError("sandbox command timed out") from exc
 
     def read(self, path: str, *, max_bytes: int = MAX_READ_BYTES) -> bytes:
         if type(max_bytes) is not int or not 0 < max_bytes <= MAX_READ_BYTES:
             raise ValueError(f"read limit must be between 1 and {MAX_READ_BYTES} bytes")
 
         # Bound the remote read and independently cap the bytes buffered locally.
-        process = self._sandbox.exec(
-            "/usr/bin/head",
-            "-c",
-            str(max_bytes + 1),
-            "--",
-            path,
-            stderr=StreamType.DEVNULL,
-            timeout=COMMAND_TIMEOUT_SECONDS,
-            text=False,
-        )
-        data = bytearray()
-        for chunk in process.stdout:
-            if len(data) + len(chunk) > max_bytes:
-                raise ValueError(f"sandbox file exceeds {max_bytes} bytes")
-            data.extend(chunk)
-        if process.wait() != 0:
-            raise OSError("sandbox file read failed")
-        return bytes(data)
+        try:
+            process = self._sandbox.exec(
+                "/usr/bin/head",
+                "-c",
+                str(max_bytes + 1),
+                "--",
+                path,
+                stderr=StreamType.DEVNULL,
+                timeout=COMMAND_TIMEOUT_SECONDS,
+                text=False,
+            )
+            data = bytearray()
+            for chunk in process.stdout:
+                if len(data) + len(chunk) > max_bytes:
+                    raise ValueError(f"sandbox file exceeds {max_bytes} bytes")
+                data.extend(chunk)
+            if process.wait() != 0:
+                raise OSError("sandbox file read failed")
+            return bytes(data)
+        except ModalTimeoutError as exc:
+            raise TimeoutError("sandbox read timed out") from exc
 
     def terminate(self) -> None:
         self._sandbox.terminate(wait=True)

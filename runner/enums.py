@@ -18,6 +18,11 @@ class ErrorCode(StrEnum):
     MODEL_ERROR = "model_error"
 
 
+class AgentTool(StrEnum):
+    RUN_PYTHON = "run_python"
+    SUBMIT = "submit"
+
+
 class TraceEventKind(StrEnum):
     MODEL_REQUEST = "model_request"
     MODEL_RESPONSE = "model_response"
