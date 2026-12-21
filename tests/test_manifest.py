@@ -403,3 +403,52 @@ def test_offline_chord_scoring_archives_reference_identity(dataset, tmp_path):
     assert reference["grade"]["metrics"]["labeled_coverage"] == 0.5
     assert len(list((trace.path / "evaluations").glob("*.json"))) == 1
     assert len(list((trace.path / "grades/chords").glob("*.json"))) == 1
+
+
+def test_offline_melody_scoring_retains_both_annotators(dataset, tmp_path):
+    from evals.score import score_attempt
+    from runner.enums import ResultStatus, TranscriptionTask
+    from runner.schemas import MelodyEvent, MelodyPrediction
+    from runner.tracing import AttemptTrace
+
+    root, manifest = dataset
+    case_data = manifest["cases"][0]
+    case_data["task"] = "melody"
+    case_data["references"] = [
+        write_reference(
+            root,
+            name,
+            {
+                "v": 1,
+                "task": "melody",
+                "events": [{"start": 0, "end": 4 / RATE, "midi": midi}],
+            },
+        )
+        for name, midi in (("A1", 60), ("A2", 62))
+    ]
+    write_manifest(root, manifest)
+    case = load_manifest(root).cases[0]
+    job, _ = prepare_job(root, case)
+    with AttemptTrace(tmp_path, "melody-score", job, "fake") as trace:
+        trace.finish(
+            CompletedResult(
+                v=1,
+                id=job.id,
+                status=ResultStatus.COMPLETE,
+                prediction=MelodyPrediction(
+                    v=1,
+                    task=TranscriptionTask.MELODY,
+                    events=(MelodyEvent(start=0, end=job.duration_s, midi=60),),
+                ),
+            )
+        )
+    report = score_attempt(root, trace.path)
+    assert score_attempt(root, trace.path) == report
+    assert [ref["reference_id"] for ref in report["references"]] == ["A1", "A2"]
+    assert [ref["grade"]["metrics"]["note_f1"] for ref in report["references"]] == [
+        1,
+        0,
+    ]
+    assert report["best_reference_id"] == "A1"
+    assert report["annotator_agreement"]["metrics"]["note_f1"] == 0
+    assert len(list((trace.path / "grades/melody").glob("*.json"))) == 2
