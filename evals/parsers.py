@@ -1,3 +1,4 @@
+import csv
 import json
 import math
 from itertools import pairwise
@@ -8,8 +9,10 @@ from evals.enums import ReferenceExclusion
 from evals.schemas import (
     ChordReference,
     DatasetManifest,
+    MelodyReference,
     Reference,
     ReferenceChord,
+    ReferenceNote,
     UnscoredSpan,
 )
 from runner.enums import TranscriptionTask
@@ -33,6 +36,51 @@ def parse_reference(job: TranscriptionJob, raw_json: str | bytes) -> Reference:
         if timeline and timeline[-1].end > job.duration_s:
             raise ValueError("reference span exceeds clip duration")
     return reference
+
+
+def parse_vocadito_reference(
+    raw_csv: bytes, source_duration: float, crop_start: float, crop_duration: float
+) -> MelodyReference:
+    # Official CSV columns are onset (s), pitch (Hz), and duration (s).
+    # The release includes a one-frame overlap and a few tail overruns <10 ms.
+    rows: list[ReferenceNote] = []
+    for row in csv.reader(raw_csv.decode().splitlines()):
+        if len(row) != 3:
+            raise ValueError("invalid vocadito note row")
+        start, pitch, duration = map(float, row)
+        end = start + duration
+        if not (
+            all(math.isfinite(value) for value in (start, pitch, end))
+            and 0 <= start < min(end, source_duration)
+            and pitch > 0
+            and end <= source_duration + 0.010
+        ):
+            raise ValueError("invalid vocadito note interval or pitch")
+        if rows and start < rows[-1].end:
+            previous = rows[-1]
+            if start <= previous.start or previous.end - start > 1 / 44100 + 1e-9:
+                raise ValueError("vocadito notes overlap or are out of order")
+            # Keep annotated onsets and remove only the negligible overlap.
+            rows[-1] = ReferenceNote(
+                start=previous.start, end=start, midi=previous.midi
+            )
+        rows.append(
+            ReferenceNote(
+                start=start,
+                end=min(end, source_duration),
+                midi=69 + 12 * math.log2(pitch / 440),
+            )
+        )
+    if not rows:
+        raise ValueError("missing vocadito note annotations")
+    events: list[ReferenceNote] = []
+    for note in rows:
+        left = max(0.0, note.start - crop_start)
+        right = min(crop_duration, note.end - crop_start)
+        if right > left:
+            events.append(ReferenceNote(start=left, end=right, midi=note.midi))
+    # Uncovered time is a rest, including crops consisting entirely of a pause.
+    return MelodyReference(v=1, task=TranscriptionTask.MELODY, events=tuple(events))
 
 
 def parse_guitarset_reference(
