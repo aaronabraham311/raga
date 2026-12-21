@@ -102,6 +102,29 @@ uv finds the root project from the experiment directory. The chord baseline uses
 
 Open [the local repertoire](experiments/audio-guitar/index.html) in Chrome. Recordings and players that embed them stay local, so a fresh GitHub checkout requires rebuilding the players from matching local audio. Commands inside the experiment and its notes run from `experiments/audio-guitar/`.
 
+## Sandbox smoke test
+
+The runner can stage an already anonymized WAV in a fresh Modal sandbox. Each
+attempt has a two-core CPU limit, 2 GiB memory limit, five-minute lifetime and
+one-minute command timeout. The runtime has outbound networking disabled and
+receives no account credentials. The adapter bounds reads to at most 1 MiB and
+logs the actual Modal image ID and confirmed or failed teardown.
+
+The normal test suite exercises the adapter without cloud access. To run the
+optional live smoke test, create a `dev` environment in your Modal workspace,
+copy `.env.example` to `.env`, and fill in your local Modal API token pair.
+The smoke test builds the pinned Python/NumPy/SciPy image and launches two
+short-lived CPU sandboxes using a generated one-second tone. It checks audio
+processing, outbound connectivity, and file isolation across attempts. Running
+it consumes Modal resources.
+
+```sh
+uv run --locked --env-file .env python -m runner.sandbox_smoke
+```
+
+See [Modal Sandboxes](https://modal.com/docs/guide/sandboxes), [SDK resource
+limits](https://modal.com/docs/sdk/py/latest/Sandbox) and [Modal environments](https://modal.com/docs/guide/environments).
+
 ## What goes to GitHub
 
 [`.gitignore`](.gitignore) keeps environments, dependencies, caches, local secrets, recordings, model weights, embedded-audio players, scratch files, and generated PDF exports local. Source, tests, documentation, small JSON results/annotations, alphaTex, and Guitar Pro scores are retained. The HTML player template is source and remains versioned.
