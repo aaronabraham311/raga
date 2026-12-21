@@ -25,6 +25,39 @@ For an existing checkout, move any environment you want to preserve outside the 
 
 Use `uv add --dev <package>` to add development dependencies. After an intentional dependency update, run `uv lock`, `uv sync --locked`, and the tests below. See [uv's project guide](https://docs.astral.sh/uv/guides/projects/).
 
+## Linting
+
+Run from the repository root:
+
+```sh
+uv run ruff check .
+```
+
+Ruff is in the locked development group. Rules live in `pyproject.toml`: `E4`, `E7`, `E9` and `F` catch common errors and undefined names; `I` checks imports, `B` enables bugbear checks, and `UP` checks syntax upgrades. Ruff infers the Python target from `requires-python`. Unlike ty, Ruff includes the experiment sources, examples and tests.
+
+To try an additional rule, inspect it and preview its fixes without editing files (replace `SIM101` with the desired rule code):
+
+```sh
+uv run ruff rule SIM101
+uv run ruff check . --extend-select SIM101
+uv run ruff check . --extend-select SIM101 --diff
+```
+
+Add the agreed rule to `[tool.ruff.lint].select` to keep it enabled. `uv run ruff check . --fix` applies safe fixes for the configured rules; `--diff --unsafe-fixes` also previews fixes Ruff marks unsafe. Review those by hand and rerun the tests before accepting them. Use `itertools.pairwise` for adjacent-item comparisons and `zip(..., strict=True)` for sequences that must align; choose `strict=False` explicitly only when truncation is intended. Keep bulk formatting separate from lint fixes.
+
+See [Ruff configuration](https://docs.astral.sh/ruff/configuration/) and the [rule reference](https://docs.astral.sh/ruff/rules/).
+
+## Formatting
+
+Run from the repository root:
+
+```sh
+uv run ruff format --check .  # Check without writing files.
+uv run ruff format .          # Apply formatting.
+```
+
+The [Ruff formatter](https://docs.astral.sh/ruff/formatter/) covers all Python sources, including experiments, with an 88-character target line length configured in `pyproject.toml`. Some strings and comments can remain longer. The default style uses double quotes and four spaces. Formatting does not sort imports: run the lint check as well, and rerun the tests after changes. Keep mechanical format passes in a separate commit from behavior changes.
+
 ## Type checking
 
 Run from the repository root:

@@ -1,66 +1,104 @@
 """Create a local listening sheet from baseline JSON and a local audio file."""
+
 import argparse
 import base64
 import html
 import io
 import json
-from pathlib import Path
 import wave
+from itertools import pairwise
+from pathlib import Path
 
 
 def comparison_segments(data, candidate):
-    if data['source']['sha256'] != candidate['source_sha256']:
-        raise ValueError('Baseline and smoothing results refer to different audio sources.')
-    blocks = candidate['blocks']
-    if (not blocks or blocks[0]['start'] != data['excerpt']['start']
-            or blocks[-1]['end'] != data['excerpt']['end']
-            or any(a['end'] != b['start'] for a, b in zip(blocks, blocks[1:]))):
-        raise ValueError('Smoothing blocks must cover the baseline excerpt continuously.')
+    if data["source"]["sha256"] != candidate["source_sha256"]:
+        raise ValueError(
+            "Baseline and smoothing results refer to different audio sources."
+        )
+    blocks = candidate["blocks"]
+    if (
+        not blocks
+        or blocks[0]["start"] != data["excerpt"]["start"]
+        or blocks[-1]["end"] != data["excerpt"]["end"]
+        or any(a["end"] != b["start"] for a, b in pairwise(blocks))
+    ):
+        raise ValueError(
+            "Smoothing blocks must cover the baseline excerpt continuously."
+        )
     segments = []
     for block in blocks:
-        original = next((s['chord'] for s in data['segments']
-                         if s['start'] <= block['start'] < s['end']), None)
-        if original != block['baseline']:
-            raise ValueError('Smoothing artifact does not match the original predictions.')
-        if segments and segments[-1]['chord'] == block['smoothed']:
-            segments[-1]['end'] = block['end']
+        original = next(
+            (
+                s["chord"]
+                for s in data["segments"]
+                if s["start"] <= block["start"] < s["end"]
+            ),
+            None,
+        )
+        if original != block["baseline"]:
+            raise ValueError(
+                "Smoothing artifact does not match the original predictions."
+            )
+        if segments and segments[-1]["chord"] == block["smoothed"]:
+            segments[-1]["end"] = block["end"]
         else:
-            segments.append({'start': block['start'], 'end': block['end'],
-                             'chord': block['smoothed']})
+            segments.append(
+                {
+                    "start": block["start"],
+                    "end": block["end"],
+                    "chord": block["smoothed"],
+                }
+            )
     return segments
 
 
 def make_review(result, audio, output, smoothing=None):
     data = json.loads(result.read_text())
     candidate = json.loads(smoothing.read_text()) if smoothing else None
-    segments = comparison_segments(data, candidate) if candidate else data['segments']
-    start, end = data['excerpt']['start'], data['excerpt']['end']
+    segments = comparison_segments(data, candidate) if candidate else data["segments"]
+    start, end = data["excerpt"]["start"], data["excerpt"]["end"]
     # Embed only the reviewed excerpt so previews need no sibling-file access.
-    with wave.open(str(audio), 'rb') as original:
+    with wave.open(str(audio), "rb") as original:
         rate = original.getframerate()
         original.setpos(round(start * rate))
         frames = original.readframes(round((end - start) * rate))
         buffer = io.BytesIO()
-        with wave.open(buffer, 'wb') as excerpt:
+        with wave.open(buffer, "wb") as excerpt:
             excerpt.setparams(original.getparams())
             excerpt.writeframes(frames)
-    source = 'data:audio/wav;base64,' + base64.b64encode(buffer.getvalue()).decode('ascii')
+    source = "data:audio/wav;base64," + base64.b64encode(buffer.getvalue()).decode(
+        "ascii"
+    )
     rows = []
     for s in segments:
         if candidate:
-            originals = [old['chord'] for old in data['segments']
-                         if old['start'] < s['end'] and old['end'] > s['start']]
+            originals = [
+                old["chord"]
+                for old in data["segments"]
+                if old["start"] < s["end"] and old["end"] > s["start"]
+            ]
             cells = f'<td class="smoothed">{html.escape(s["chord"])}</td><td>{html.escape(" → ".join(originals))}</td>'
         else:
-            cells = f'<td>{html.escape(s["chord"])}</td><td>{s["similarity"]:.3f}</td><td>{s["margin"]:.3f}</td>'
-        rows.append(f'<tr><td><button data-time="{s["start"]}">{s["start"]:.1f}–{s["end"]:.1f}s</button></td>{cells}</tr>')
-    rows = '\n'.join(rows)
-    headings = ('<th>Smoothed guess</th><th>Original guesses during interval</th>' if candidate
-                else '<th>Chord guess</th><th>Similarity</th><th>Gap to runner-up</th>')
-    description = (f'Smoothed predictions (change penalty {candidate["penalty"]:.2f}) alongside the original guesses.'
-                   if candidate else 'Original baseline predictions.')
-    review_note = (f'<p role="note"><strong>Review status:</strong> {html.escape(candidate["review_note"])}</p>'
-                   if candidate and candidate.get('review_note') else '')
+            cells = f"<td>{html.escape(s['chord'])}</td><td>{s['similarity']:.3f}</td><td>{s['margin']:.3f}</td>"
+        rows.append(
+            f'<tr><td><button data-time="{s["start"]}">{s["start"]:.1f}–{s["end"]:.1f}s</button></td>{cells}</tr>'
+        )
+    rows = "\n".join(rows)
+    headings = (
+        "<th>Smoothed guess</th><th>Original guesses during interval</th>"
+        if candidate
+        else "<th>Chord guess</th><th>Similarity</th><th>Gap to runner-up</th>"
+    )
+    description = (
+        f"Smoothed predictions (change penalty {candidate['penalty']:.2f}) alongside the original guesses."
+        if candidate
+        else "Original baseline predictions."
+    )
+    review_note = (
+        f'<p role="note"><strong>Review status:</strong> {html.escape(candidate["review_note"])}</p>'
+        if candidate and candidate.get("review_note")
+        else ""
+    )
     output.write_text(f'''<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
 <title>Raga — listening review {start:g}–{end:g}s</title>
@@ -85,7 +123,7 @@ Timestamps use 0.5-second blocks; they are not precise onsets. No guitar voicing
 const audio = document.getElementById('audio');
 const rows = [...document.querySelectorAll('tbody tr')];
 const segments = {json.dumps(segments)};
-const originalSegments = {json.dumps(data['segments'])};
+const originalSegments = {json.dumps(data["segments"])};
 const isComparison = {json.dumps(bool(candidate))};
 const excerptStart = {start};
 function playFrom(time) {{audio.currentTime=time-excerptStart;audio.play().catch(e=>document.getElementById('playback-error').textContent=e.message);}}
@@ -104,11 +142,13 @@ audio.addEventListener('timeupdate',()=>{{
 </script></html>''')
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('result', type=Path)
-    parser.add_argument('audio', type=Path)
-    parser.add_argument('output', type=Path)
-    parser.add_argument('--smoothing', type=Path, help='Saved smoothing experiment JSON for comparison')
+    parser.add_argument("result", type=Path)
+    parser.add_argument("audio", type=Path)
+    parser.add_argument("output", type=Path)
+    parser.add_argument(
+        "--smoothing", type=Path, help="Saved smoothing experiment JSON for comparison"
+    )
     args = parser.parse_args()
     make_review(args.result, args.audio, args.output, args.smoothing)
