@@ -260,3 +260,108 @@ def test_recovery_requires_matching_outputs_before_any_model_call(
             resume_from=previous,
         )
     assert sandbox.terminated
+
+
+@pytest.mark.parametrize(
+    "events",
+    [
+        [[0, 1, 0, 0.2, 0.5]],
+        [[i * 0.01, 1, 0, 0.005, 0.5] for i in range(10)],
+    ],
+    ids=["one-note-part", "part-with-trailing-silence"],
+)
+def test_valid_event_submission_has_no_note_count_or_coverage_threshold(
+    tmp_path, monkeypatch, events
+):
+    sandbox = Sandbox()
+    calls = []
+
+    class Studio:
+        def __init__(self, remote):
+            assert remote is sandbox
+
+        def prepare(self):
+            pass
+
+        def execute(self, code):
+            return 0, "", {"submit": "part.json"}
+
+        def artifact(self, path):
+            return json.dumps(dict(capo=0, guide="Synthetic", events=events)).encode()
+
+    def request(*args):
+        calls.append(args)
+        return "pass", "synthetic"
+
+    monkeypatch.setattr(arranger, "ModalStudio", Studio)
+    folder = tmp_path / "attempt"
+    result = arranger.run_arrangement(
+        synthetic_wav(), "test", folder, request, create_sandbox=lambda: sandbox
+    )
+    assert result["status"] == "complete" and result["actions"] == len(calls) == 1
+    assert sandbox.terminated and (folder / "guitar.wav").is_file()
+    part = json.loads((folder / "part.json").read_text())
+    assert part["events"] == events
+
+
+def test_recovery_replays_current_feedback_and_preserves_original_records(
+    tmp_path, monkeypatch
+):
+    audio = synthetic_wav()
+    previous = tmp_path / "previous"
+    prior_code = "# Prior analysis\nprint('F#/A/C#')"
+    output = "F#/A/C#\n/Users/example/private.txt"
+    arranger.save(
+        previous / "session.json",
+        dict(model="test", source_sha256=arranger.digest(audio)),
+    )
+    arranger.save(
+        previous / "history.json",
+        [dict(turn=0, code=prior_code, exit=0, output=arranger.clean(output))],
+    )
+    original = {p.name: p.read_bytes() for p in previous.iterdir()}
+    sandbox = Sandbox()
+    executed = []
+    calls = []
+
+    class Studio:
+        def __init__(self, remote):
+            assert remote is sandbox
+
+        def prepare(self):
+            pass
+
+        def execute(self, code):
+            executed.append(code)
+            if code == prior_code:
+                return 0, output, None
+            return 0, "", {"submit": "part.json"}
+
+        def artifact(self, path):
+            return json.dumps(
+                dict(capo=0, guide="Synthetic", events=[[0, 1, 0, 0.2, 0.5]])
+            ).encode()
+
+    def request(text, packet, tokens):
+        calls.append(text)
+        assert executed == [prior_code]
+        assert "F#/A/C#" in text and "/Users/example" not in text
+        return "pass", "synthetic"
+
+    monkeypatch.setattr(arranger, "ModalStudio", Studio)
+    folder = tmp_path / "recovered"
+    result = arranger.run_arrangement(
+        audio,
+        "test",
+        folder,
+        request,
+        create_sandbox=lambda: sandbox,
+        resume_from=previous,
+    )
+    assert result["status"] == "complete" and result["recovered_actions"] == 1
+    assert executed == [prior_code, "pass"] and len(calls) == 1
+    assert original == {p.name: p.read_bytes() for p in previous.iterdir()}
+    assert "feedback_filter" not in result
+    history = json.loads((folder / "history.json").read_text())
+    assert all("feedback_filter" not in row for row in history)
+    assert sandbox.terminated

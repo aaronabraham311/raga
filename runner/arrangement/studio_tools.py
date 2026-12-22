@@ -12,7 +12,6 @@ from scipy.signal import resample_poly
 
 from .free_render import render
 from .picked_guitar import RATE
-from .score_render import compile_score
 
 MAX_WAV_BYTES = 320 * 1024**2
 MAX_SCORE_BYTES = 4 * 1024**2
@@ -155,25 +154,20 @@ def _reach(events, capo, duration):
     return widest
 
 
-def _compile(score, duration):
+def _event_score(score):
     if not isinstance(score, dict):
         raise ValueError("Expected a score object")
-    if "events" in score:
-        if score.keys() - {"events", "capo", "guide"}:
-            raise ValueError("Event scores take only events, capo and guide")
-        events = score.pop("events")
-        capo = score.setdefault("capo", 0)
-        if type(capo) is not int or not 0 <= capo <= 7:
-            raise ValueError("Expected integer capo 0..7")
-        if not isinstance(score.get("guide"), str) or not score["guide"].strip():
-            raise ValueError("Supply a short playing guide")
-        return events, {}
-    events, diag = compile_score(score, duration)
-    if abs(diag["end_s"] - duration) > max(5, score["bar_seconds"] * 1.6):
-        raise ValueError(
-            f"Score has {diag['bars']} bars ending at {diag['end_s']:.3f}s, expected {duration:.3f}s. Include any final rests."
-        )
-    return events, diag
+    if "events" not in score:
+        raise ValueError("Supply timed guitar events")
+    if score.keys() - {"events", "capo", "guide"}:
+        raise ValueError("Event scores take only events, capo and guide")
+    events = score.pop("events")
+    capo = score.setdefault("capo", 0)
+    if type(capo) is not int or not 0 <= capo <= 7:
+        raise ValueError("Expected integer capo 0..7")
+    if not isinstance(score.get("guide"), str) or not score["guide"].strip():
+        raise ValueError("Supply a short playing guide")
+    return events
 
 
 def submit_bytes(data: bytes, duration: float, destination: Path) -> dict:
@@ -182,7 +176,7 @@ def submit_bytes(data: bytes, duration: float, destination: Path) -> dict:
         raise ValueError("Score too large")
     try:
         score = json.loads(data)
-        events, diag = _compile(score, duration)
+        events = _event_score(score)
     except (RecursionError, TypeError, OverflowError) as exc:
         raise ValueError("Malformed score. Check JSON types and nesting.") from exc
     destination = Path(destination)
@@ -197,7 +191,7 @@ def submit_bytes(data: bytes, duration: float, destination: Path) -> dict:
         if metrics["rms"] < 0.0001:
             raise ValueError("Empty or silent guitar")
         events.sort()
-        diag["relative_max_fret_span"] = _reach(events, score["capo"], duration)
+        diag = {"relative_max_fret_span": _reach(events, score["capo"], duration)}
         output.replace(destination)
     return dict(score=score, events=events, diagnostics=diag, metrics=metrics)
 

@@ -24,7 +24,6 @@ WORKSPACE = "/tmp/raga"
 OUTPUT = WORKSPACE + "/cell-output.txt"
 MODULES = (
     "free_render.py",
-    "score_render.py",
     "studio_tools.py",
     "picked_guitar.py",
 )
@@ -58,12 +57,7 @@ def studio_archive():
         for name in MODULES:
             source = Path(__file__).with_name("arrangement") / name
             archive.writestr("arrangement/" + name, source.read_bytes())
-        archive.writestr(
-            "examples/picked_guitar.py",
-            "from arrangement.picked_guitar import OPEN, RATE, Guitar, pluck\n",
-        )
-        for package in ("arrangement", "examples"):
-            archive.writestr(package + "/__init__.py", "")
+        archive.writestr("arrangement/__init__.py", "")
     return output.getvalue()
 
 
@@ -87,7 +81,7 @@ class ModalStudio:
             "Read-only song.wav is the complete recording. NumPy, SciPy and the "
             "standard library are installed. No network, shell or subprocesses. "
             "Use relative workspace paths. The optional instrument API is in "
-            "arrangement/free_render.py and arrangement/score_render.py. "
+            "arrangement/free_render.py. "
             "Write arbitrary WAVs and request listen(path,start,duration)."
         )
         self.sandbox.upload(WORKSPACE + "/STUDIO.md", guide.encode())
@@ -190,10 +184,6 @@ def run_arrangement(
         if metadata["model"] != model or metadata["source_sha256"] != digest(audio):
             raise ValueError("Recovery model or recording mismatch")
         history = json.loads((previous / "history.json").read_text())
-        for row in history:
-            row.setdefault(
-                "feedback_filter", metadata.get("feedback_filter", "runner_redact")
-            )
         if len(history) >= config.max_actions or any(
             row.get("submitted") for row in history
         ):
@@ -209,7 +199,6 @@ def run_arrangement(
         "model": model,
         "source_sha256": digest(audio),
         "duration": duration,
-        "feedback_filter": "experiment_clean",
         "config": config.model_dump(),
     }
     save(folder / "session.json", {**status, "status": "started"})
@@ -236,11 +225,7 @@ def run_arrangement(
                     if not row.get("code", "").strip():
                         continue
                     code_status, output, _ = studio.execute(row["code"])
-                    feedback = (
-                        clean(output)
-                        if row.get("feedback_filter") == "experiment_clean"
-                        else redact(output, truncate=False)
-                    )
+                    feedback = clean(output)
                     if code_status != row.get("exit", 0) or feedback != row["output"]:
                         raise RuntimeError(
                             f"Recovery output differs at action {row['turn']}; no model calls dispatched"
@@ -271,7 +256,6 @@ def run_arrangement(
                     code=code,
                     receipt=receipt,
                     output="",
-                    feedback_filter="experiment_clean",
                 )
                 accepted = None
                 try:
@@ -303,15 +287,6 @@ def run_arrangement(
                         # Render before publishing so failed validation preserves prior drafts.
                         candidate = folder / "candidate.wav"
                         accepted = submit_bytes(submitted, duration, candidate)
-                        if (
-                            len(accepted["events"]) < 10
-                            or accepted["events"][-1][0] < duration * 0.70
-                        ):
-                            candidate.unlink(missing_ok=True)
-                            accepted = None
-                            raise ValueError(
-                                "Appears incomplete; provide a part for the entire recording"
-                            )
                         candidate.replace(folder / "guitar.wav")
                         save(folder / "part.json", accepted)
                         record["submitted"] = control["submit"]
