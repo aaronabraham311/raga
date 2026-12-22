@@ -129,7 +129,7 @@ def test_failed_submit_preserves_previous_render(tmp_path, events, reason):
     assert path.read_bytes() == b"saved"
 
 
-def test_structured_submission(tmp_path):
+def test_chart_submission_is_rejected_without_replacing_previous_render(tmp_path):
     score = dict(
         capo=0,
         start=1,
@@ -142,12 +142,11 @@ def test_structured_submission(tmp_path):
         guide="Let it ring.",
     )
     output = tmp_path / "chart.wav"
+    output.write_bytes(b"saved")
     payload = json.dumps(score).encode()
-    doc = submit_bytes(payload, 5, output)
-    assert doc["score"] == score and doc["diagnostics"]["bars"] == 2
-    assert len(doc["events"]) == 4
-    with pytest.raises(ValueError, match="2 bars ending"):
-        submit_bytes(payload, 19, output)
+    with pytest.raises(ValueError, match="timed guitar events"):
+        submit_bytes(payload, 5, output)
+    assert output.read_bytes() == b"saved"
 
 
 def test_repeated_wide_grips_are_checked_continuously(tmp_path):

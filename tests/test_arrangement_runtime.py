@@ -26,7 +26,7 @@ MANIFEST = json.loads((FIXTURES / "manifest.json").read_text())
 @pytest.mark.parametrize(
     "case", MANIFEST["prompt_cases"], ids=lambda case: case["name"]
 )
-def test_captured_prompt_and_attachment_bytes(case, tmp_path):
+def test_captured_prompts_change_only_removed_chart_offer(case, tmp_path):
     if "packet_hex" in case:
         (tmp_path / "0.wav").write_bytes(bytes.fromhex(case["packet_hex"]))
     text, packet = prompt(
@@ -36,8 +36,12 @@ def test_captured_prompt_and_attachment_bytes(case, tmp_path):
         recording_format=case["recording_format"],
     )
     expected = json.loads((FIXTURES / case["expected_prompt"]).read_text())["prompt"]
-    assert text == expected
-    assert hashlib.sha256(text.encode()).hexdigest() == case["prompt_sha256"]
+    assert hashlib.sha256(expected.encode()).hexdigest() == case["prompt_sha256"]
+    removed_offer = (
+        " You may instead submit a chart using arrangement.score_render if preferred."
+    )
+    assert expected.count(removed_offer) == 1
+    assert text == expected.replace(removed_offer, "", 1)
     assert (hashlib.sha256(packet).hexdigest() if packet else None) == case[
         "attached_sha256"
     ]
@@ -226,6 +230,8 @@ def test_imports_and_archive_render_without_experiment_tree(tmp_path):
         ignore=shutil.ignore_patterns("__pycache__"),
     )
     with zipfile.ZipFile(io.BytesIO(arranger.studio_archive())) as archive:
+        assert all(name.startswith("arrangement/") for name in archive.namelist())
+        assert "arrangement/score_render.py" not in archive.namelist()
         archive.extractall(tmp_path / "studio")
     program = """
 import json, sys
@@ -237,9 +243,6 @@ from runner.arrangement.studio_tools import submit_bytes
 assert not any('experiments' in p for p in sys.path)
 sys.path.insert(0, sys.argv[2])
 from arrangement.free_render import render
-from arrangement.picked_guitar import Guitar
-from examples.picked_guitar import Guitar as CompatibleGuitar
-assert Guitar is CompatibleGuitar
 events = [[0, 1, 0, .2, .5]]
 render(events, 1, 'sandbox.wav')
 submit_bytes(json.dumps(dict(capo=0,guide='Synthetic',events=events)).encode(), 1, Path('host.wav'))

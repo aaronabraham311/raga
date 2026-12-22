@@ -35,9 +35,7 @@ def verify(root, manifest):
             if hashlib.sha256(part_path.read_bytes()).hexdigest() != row["part_sha256"]:
                 raise ValueError("Saved submission differs from captured baseline")
             part = json.loads(part_path.read_text())
-            score = part["score"]
-            if "sections" not in score:
-                score = {**score, "events": part["events"]}
+            score = {**part["score"], "events": part["events"]}
             output = Path(temporary) / "guitar.wav"
             accepted = submit_bytes(json.dumps(score).encode(), row["duration"], output)
             rendered = output.read_bytes()
