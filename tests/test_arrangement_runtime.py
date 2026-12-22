@@ -234,7 +234,7 @@ def test_imports_and_archive_render_without_experiment_tree(tmp_path):
         assert "arrangement/score_render.py" not in archive.namelist()
         archive.extractall(tmp_path / "studio")
     program = """
-import json, sys
+import ast, inspect, json, sys
 from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from runner.arranger import run_arrangement, studio_archive
@@ -243,11 +243,16 @@ from runner.arrangement.studio_tools import submit_bytes
 assert not any('experiments' in p for p in sys.path)
 sys.path.insert(0, sys.argv[2])
 from arrangement.free_render import render
+from arrangement import picked_guitar
+source = inspect.getsource(picked_guitar)
+definitions = {node.name for node in ast.parse(source).body if isinstance(node, (ast.ClassDef, ast.FunctionDef))}
+assert {"Guitar", "pluck"} <= definitions
+assert inspect.getsource(picked_guitar.Guitar.render)
 events = [[0, 1, 0, .2, .5]]
 render(events, 1, 'sandbox.wav')
 submit_bytes(json.dumps(dict(capo=0,guide='Synthetic',events=events)).encode(), 1, Path('host.wav'))
 assert Path('host.wav').read_bytes() == Path('sandbox.wav').read_bytes()
-print('independent imports and staged render match')
+print('independent imports, inspectable synthesis source and staged render match')
 """
     result = subprocess.run(
         [

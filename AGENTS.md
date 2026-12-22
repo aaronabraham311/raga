@@ -12,6 +12,30 @@ Before substantive work, read `README.md`, then the relevant task and PR for cur
 - Check current model capabilities, datasets, licenses, and technical claims against primary sources when needed; record links with relevant decisions.
 - Proceed with authorized local work. Historical budget suggestions do not authorize paid compute, purchases, external uploads, or deployment.
 
+## Commercial scope and evidence
+
+- Default application scope is one song, one selected model, and one playable guitar part. Keep comparison batches, model rankings, and experiment orchestration outside application changes unless Aaron requests them.
+- The current submission contract is timed guitar events with `events`, `capo` and `guide`. Reintroducing charts or note-count/song-coverage completeness thresholds requires an explicit product requirement.
+- Before promoting or removing prototype code, identify its current consumer and inspect relevant intermediate model programs, tool results, debugging/source inspection and recovery traces across the selected runs. Final submissions alone do not establish that a tool was unused. Distinguish direct use, transitive dependencies, no observed use, and uninspected behavior.
+- Assess the capability behind a name. Argon used the old `examples.picked_guitar` path for source inspection; removing that path was authorized, while synthesis code remained necessary through the event renderer used by all three reviewed models. Preserve or explicitly change the capability, then verify it at the new entry point.
+- A matching final WAV proves rendering equivalence for that data. It does not prove full agent-workflow equivalence, recognition accuracy, musical quality, or that a removed feature was unnecessary.
+- Record user-requested contract changes explicitly. Retain relevant regressions; when a format is removed, replace its acceptance tests with rejection tests and preserve tests of the supported format. Do not replace frozen evidence just to make a changed result pass.
+
+## Verification and review
+
+- For implementation/refactoring, state the intended user-visible outcome and the evidence that could disprove success before editing. Use `raga-verify` to select the relevant checks and report their limits.
+- Check both product scope and functional behavior. Passing tests do not justify unrelated compatibility layers, alternate formats, batch infrastructure, or arbitrary acceptance heuristics.
+- Prefer a deterministic check at the real entry point, with substitutes confined to external boundaries. Label offline substitutes, local subprocess checks, live provider/Modal checks, and musical evaluation separately. A mocked studio is not live sandbox verification.
+- When a correction exposes a repeatable failure, encode it in the existing regression/validation structure when possible. Keep judgment rules concise here and procedures in skills; avoid accumulating a chat transcript as instructions.
+- Independently challenge the strongest claim using raw traces or artifacts, not the implementation summary. Use a separate reviewer when authorized; otherwise label the pass as self-review. State what the checks could miss. No verdict guarantees correctness or authorizes paid execution, merging, or deployment.
+
+## PR descriptions for Aaron
+
+- Lead with the user outcome and the final scope in plain language. Follow `.github/pull_request_template.md`; keep the main explanation short enough to review in about a minute.
+- For nontrivial runtime/data interactions, prefer a Mermaid **sequence diagram** with actual actors, messages, the relevant loop/error path, and output/cleanup. Check it against the implementation. Omit diagrams for changes without a meaningful flow.
+- Make claims easy to verify: link the relevant artifact or show a runnable command, its observed result, and what it does not establish. Separate the reviewer check from the full check log; put long commands, defaults, and API examples in expandable details.
+- Rewrite the description when scope changes. Omit abandoned approaches and conversational history unless needed to assess a tradeoff. Never use a test count as a substitute for explaining the behavior verified.
+
 ## Python conventions
 
 - Keep package `__init__.py` files empty.
@@ -32,6 +56,7 @@ Read the matching `skills/<name>/SKILL.md` when its workflow applies. These are 
 | `raga-build` | Implementing a feature, planning a build session, or resuming the sprint |
 | `raga-coach` | Aaron requests learning, practice, or a quiz on a concept needed by Raga |
 | `raga-evaluate` | Constructing a benchmark, comparing models, or measuring an improvement |
+| `raga-verify` | Verifying an implementation/refactor or preparing its PR evidence |
 
 ## Handoff
 
