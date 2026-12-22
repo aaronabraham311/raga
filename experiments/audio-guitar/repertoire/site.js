@@ -45,8 +45,12 @@ for(const s of library.songs){
   for(const f of [s.capo?'Capo '+s.capo:'No capo',s.meter,s.bpm+' BPM',s.key].filter(Boolean))
     facts.appendChild(document.createElement('span')).textContent=f;
   if(s.player) link(detail,dest,'▶  Open player','open');
+  if(s.player && ['sakhi','kizhakku','pavazha','radhimaa','flower'].includes(s.id))
+    link(detail,'compare.html#'+s.id,'Sparse + Carbon vs Astra →','compare');
   const assets=detail.appendChild(document.createElement('div'));
   assets.className='assets';
+  if(s.player && ['sakhi','kizhakku','pavazha','radhimaa','flower'].includes(s.id))
+    link(assets,'selective.html#'+s.id,'Selective guitar');
   if(s.pdf) link(assets,s.pdf,'PDF chart');
   if(s.lead) link(assets,s.lead,'Melody GP').download='';
   if(s.gp) link(assets,s.gp,s.lead?'Backing GP':'Guitar Pro').download='';
@@ -55,6 +59,7 @@ for(const s of library.songs){
   $('#songs').append(card);
 }
 for(const [title,url] of Object.entries(library.clips)) link($('.row'),url,title);
+link($('.row'),'selective.html#summer','Full guitar guide');
 function search(){
   const term=$('input').value.toLowerCase().trim();
   for(const card of document.querySelectorAll('article'))

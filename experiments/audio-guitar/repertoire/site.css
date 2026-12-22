@@ -36,3 +36,4 @@ strong{font-size:23px}
 iframe{display:block;width:100%;height:calc(100dvh - 72px);border:0}
 [hidden]{display:none!important}
 @media(max-width:700px){.heading{margin:28px 0 24px}label,.row div{width:100%}article{max-width:none}.detail{padding:20px}.row a{padding:9px}.facts{margin:17px 0}nav{height:60px}iframe{height:calc(100dvh - 60px)}}
+.compare{display:block;text-align:center;margin-top:10px;padding:9px;color:#17483e;border:1px solid #c7cec2;border-radius:9px;font-weight:600}.compare:hover{background:#e9eee4}

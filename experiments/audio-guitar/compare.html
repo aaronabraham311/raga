@@ -1,0 +1,95 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Raga · Compare chords</title>
+<link rel="stylesheet" href="repertoire/compare.css">
+<script defer src="artifacts/sparse-compare/data.js"></script>
+<script defer src="artifacts/sparse-compare/hybrid.js"></script>
+<script defer src="artifacts/sparse-compare/second.js"></script>
+<script defer src="artifacts/sparse-compare/revised.js"></script>
+<script defer src="artifacts/sparse-compare/selective.js"></script>
+<script defer src="repertoire/compare.js"></script>
+</head>
+<body>
+<header><nav>
+<a class="brand" href="index.html"><svg width="38" height="36" viewBox="0 0 38 36" aria-hidden="true"><path d="M3 15v6m6-12v18m6-24v30m6-21v12m6-17v22m6-15v8" stroke="#fbb779" stroke-linecap="round" stroke-width="3.6"/></svg>Raga</a>
+<span>Compare chords</span>
+<a href="index.html">Repertoire</a><button id="about">How it works</button>
+</nav></header>
+<main>
+<p id="error" role="alert" hidden></p>
+<div id="studio" hidden>
+<div class="song">
+  <div><h1 id="title"></h1><p id="credit"></p></div>
+  <div class="cluster"><label class="picker">Song<select id="songs" aria-label="Song"></select></label>
+  <a id="original">Original player ↗</a></div>
+</div>
+<section class="deck" aria-label="Playback">
+  <div class="transport">
+    <button id="restart" title="Return to the beginning" aria-label="Return to the beginning">↤</button>
+    <button id="play" class="play" aria-label="Play" title="Play or pause (space)">▶</button>
+    <span class="clock"><b id="now">0:00</b> / <span id="end"></span></span>
+    <select aria-label="Jump to section" id="sections"></select>
+    <button id="loop" aria-pressed="false" title="Repeat the selected section">↻ Section</button>
+    <div class="spacer"></div>
+    <select id="mix" aria-label="Audio mix"><option value="both">Song + guide</option><option value="song">Song only</option><option value="guide">Guide only</option></select>
+    <select id="speed" aria-label="Speed"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="0.9">0.9×</option><option selected value="1">1×</option><option value="1.25">1.25×</option></select>
+  </div>
+  <div id="wave"><svg viewBox="0 0 1200 82" preserveAspectRatio="none" aria-hidden="true"></svg><span id="cursor"></span><input id="seek" type="range" aria-label="Song position" min="0" step="0.01" value="0"></div>
+  <div class="legend"><span>Different triads</span><span>One rests</span><span id="region"></span></div>
+</section>
+<div class="method"><label>A
+ <select id="variant" aria-label="Guide A"><option value="revised">Revised Carbon</option><option value="selective">Selective Carbon</option><option value="second">Second listen</option><option value="hybrid">Sparse + Carbon</option><option value="offline">Sparse only</option></select></label>
+ <label>B
+ <select id="reference" aria-label="Guide B"><option value="astra">Astra</option><option value="hybrid">Sparse + Carbon</option><option value="second">Second listen</option></select></label>
+ <span id="coverage"></span>
+</div>
+<div class="pair">
+  <button id="a" class="chart" aria-pressed="true" aria-label="Hear Sparse + Carbon"></button>
+  <button id="b" class="chart" aria-pressed="false" aria-label="Hear Astra"></button>
+</div>
+<div class="under"><span id="verdict"></span><span id="capo"></span><span>Choose A or B to switch the guide.</span></div>
+<div class="review">
+  <h2>Listen closer</h2>
+  <div class="cluster">
+    <button id="previous" aria-label="Previous difference">←</button>
+    <button id="next">Next difference →</button>
+    <button id="repeat" aria-pressed="false">↻ Phrase</button>
+  </div>
+</div>
+<div class="notes">
+  <span id="reviewTime"></span>
+  <div class="cluster" id="vote"><span>Sounds closer</span>
+  <button id="voteA" data-vote="Sparse" aria-pressed="false">A · Sparse</button>
+  <button id="voteB" data-vote="Astra" aria-pressed="false">B · Astra</button>
+  <button data-vote="Both" aria-pressed="false">Both</button>
+  <button data-vote="Neither" aria-pressed="false">Neither</button></div>
+  <button id="export">Export votes</button>
+</div>
+<div class="numbers" id="stats"></div>
+<p id="paired" class="foot"></p>
+<div class="tabletop"><select id="filter" aria-label="Filter intervals"><option value="all">All intervals</option><option value="diff">Differences ≥ 0.5 s</option><option value="harmony">Different triads</option><option value="rest">One rests</option><option value="voted">My votes</option></select>
+<label><input id="follow" type="checkbox" checked> Follow playback</label></div>
+<div class="scroll">
+<table><thead><tr><th>Time</th><th id="leftHead">A · Sparse + Carbon</th><th id="rightHead">B · Astra</th><th>Comparison</th><th>My vote</th></tr></thead><tbody id="rows"></tbody></table>
+<p id="empty" hidden>No matching intervals.</p>
+</div>
+<p class="foot">Both charts use the same recording. Agreement measures how often they give the same major or minor triad. Neither is an answer key. <button id="explain">See scoring details</button></p>
+</div>
+</main>
+<dialog id="help"><form method="dialog"><button aria-label="Close">×</button></form>
+<h2>Compare guitar guides</h2>
+<p><b>Second listen</b> gives Carbon the original chart and the clean recording again, along with Sparse’s competing chart and measured pitches, bass and attacks.</p>
+<p><b>Selective Carbon</b> reviews a window only when the first Carbon chart and Sparse disagree on at least 20% of the window. The review is projected onto the first Carbon event boundaries. Sparse then replaces chords at those event midpoints where its lead over the next choice reaches 0.50.</p>
+<p><b>Revised Carbon</b> adds a further listen to the recording mixed with a synthesized guide from the second listen. Carbon can correct its chart again. The same Sparse 0.50 rule applies after each pass. Astra stays hidden during inference. Compare either revision to Astra or Sparse + Carbon. Select Second listen as B to hear the effect of the final pass directly.</p>
+<p><b>Sparse + Carbon</b> uses the guided listening harness. Gemini 4 Carbon listens to short clips with a spectral draft from Signal. We keep Carbon’s event times and substitute the local Sparse chord at each midpoint where its lead over the next choice reaches 0.50. Each 20-second block gets up to 2.5 seconds of context on either side. A failed window uses the Sparse chart. Playback uses saved results and sends nothing.</p>
+<p><b>Sparse only</b> is a small local chord detector. During training we weakened selected pitches and bass notes so it could learn from sparse cues. It combines a neural model with an older chord estimator, then smooths changes and aligns them to nearby attacks. It predicts 24 major and minor chords plus no chord. The earlier standalone player used 50-second blocks with up to five seconds of context on either side. The on-page comparison with Sparse only includes that difference in window size.</p>
+<p><b>Astra</b> is the saved guitar arrangement from the GPT‑6.3 Astra sessions. Those sessions used spectral analysis and musical judgment. Sevenths, held chords and written rests may be deliberate. The original player preserves the picked arrangement.</p>
+<p>Both guides use the same simple synthesized strum with the pulse from the arrangement. The voicings in the guide can differ from the suggested fingerings. The large label is the sounding chord. The smaller shape and diagram are relative to the shared capo, from low E to high E. Sparse shapes are suggestions. A dash means there is no written part.</p>
+<p><b>Harmony</b> counts overlapping seconds where both selected charts have a major or minor triad. F♯ and G♭ are equivalent. Sevenths reduce to their triads. The paired Astra comparison uses the same eligible seconds for every guide included in that comparison. Suspended chords, power chords, rests and gaps are separate. <b>Timing</b> is the F1 of one-to-one chord changes within 250 ms in the charted span, including written rests.</p>
+<p>Each song opens on a disagreement. Use ↤ to hear the intro. Next difference jumps to a different triad or a one-sided rest lasting at least half a second. Phrase replay includes context. Votes refer to the selected interval. They stay in this browser when local storage is available. Export a copy before moving the page.</p>
+<p><b>Keys</b> &nbsp; Space plays or pauses. A and B switch guides. Left and right jump between differences.</p>
+</dialog>
+</body></html>

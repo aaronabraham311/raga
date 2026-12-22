@@ -22,6 +22,8 @@ node_modules/
 .env.*
 !.env.example
 !.env.sample
+.envrc
+.modal.toml
 *.pem
 *.key
 
@@ -41,6 +43,8 @@ tmp/
 
 # Recordings, rendered audio/video, and model weights
 *.wav
+# Generated JavaScript wrappers containing base64-encoded WAV recordings.
+*.wav.js
 *.mp3
 *.m4a
 *.flac

@@ -2,7 +2,7 @@ import logging
 import sys
 from collections.abc import Callable, Generator
 from contextlib import contextmanager
-from typing import Protocol
+from typing import Protocol, runtime_checkable
 
 from runner.enums import TraceEventKind
 from runner.tracing import AttemptTrace
@@ -27,6 +27,13 @@ class Sandbox(Protocol):
     def read(self, path: str, *, max_bytes: int = MAX_READ_BYTES) -> bytes: ...
 
     def terminate(self) -> None: ...
+
+
+@runtime_checkable
+class PythonSession(Sandbox, Protocol):
+    persistent_python: bool
+
+    def run_cell(self, code: str, output: str, limit: int) -> int: ...
 
 
 @contextmanager

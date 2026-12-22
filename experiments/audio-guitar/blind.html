@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Listening room · Raga</title>
+<link rel="stylesheet" href="repertoire/blind.css">
+<main>
+<header>RAGA / LISTENING ROOM</header>
+<h1>Paired listening</h1>
+<p>Switch between A and B as you listen. Fill in all four ratings for each of the four songs to unlock <b>Open next round</b> below. Revealing identities closes your ballot.</p>
+<section>
+<nav><label>Round <select id="round"></select></label> <label>Song <select id="song"></select></label></nav>
+<div class="row"><button id="prev">Previous song</button><button id="next">Next song</button><small id="progress"></small></div>
+<h2>Listen</h2>
+<div class="row"><div class="pair"><button id="a" aria-label="Listen to A">A</button><button id="b" aria-label="Listen to B">B</button></div><button id="play" disabled>Play</button><button id="replay">Back 5s</button></div>
+<div class="timeline"><input id="seek" type="range" value="0" step=".1" aria-label="Playback position"><output id="time">0:00</output></div>
+<div class="levels"><label>Song <output id="songLevel"></output><input type="range" id="songGain" value="70" max="100"></label><label>Guitar <output id="guitarLevel"></output><input type="range" id="guitarGain" value="70" max="100"></label></div>
+<label><input type="checkbox" id="solo"> Guitar only</label>
+<p id="status" role="status">Opening listening set…</p>
+<small>Space to play or pause · A / B to switch</small>
+</section>
+<section><h2>Your ballot</h2><div id="votes"></div><label>Listening notes<textarea id="notes" rows="3"></textarea></label></section>
+<footer><button id="extra">Open next round</button> <button id="reveal">Reveal identities</button> <button id="export">Export ballot</button> <button id="reset">New session</button><p id="result"></p></footer>
+<section id="scores" hidden><h2>Round results</h2><p>Wins and losses are from the named challenger’s perspective.</p><div id="tables"></div></section>
+</main><script src="repertoire/blind.js"></script></html>

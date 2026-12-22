@@ -1,0 +1,31 @@
+main{max-width:780px;margin:1.5rem auto}
+h1{font-size:clamp(2.3rem,6vw,3.4rem);line-height:1.15;letter-spacing:-.035em;margin:.35rem 0}
+h2{font-size:1.65rem;margin:0 0 .55rem}
+p{margin:.5rem 0 .9rem}section,footer{padding:1rem 0}
+nav{justify-content:space-between;margin-bottom:.5rem}
+nav label{color:#375342;font-weight:600}
+button{padding:.36rem .9rem}
+#progress{font-size:.83rem;letter-spacing:0}
+nav+.row{margin-bottom:1rem}
+#play,.pair button{min-width:5rem}
+#play,#extra:enabled,#reveal:enabled{background:#275b46;color:white;border-color:#275b46}
+#play:disabled{background:transparent;color:inherit}
+#status{margin:.3rem 0;font-size:.89rem;color:#375342}
+#votes{grid-template-columns:1fr 1fr;gap:.25rem 2rem;margin-bottom:.5rem}
+#votes select{max-width:12rem}
+textarea{box-sizing:border-box;width:100%;margin:.25rem 0}
+#hint{font-size:.95rem;margin:0 0 .55rem}
+a{color:#275b46}
+input[type=range],input[type=checkbox]{accent-color:#275b46}
+#reveal:disabled{display:none}
+#reset{background:transparent;border-color:transparent;text-decoration:underline}
+@media(max-width:660px){
+ main{margin:.25rem auto;padding:.75rem}
+ #votes{grid-template-columns:1fr}
+ nav{justify-content:start;align-items:start}
+ nav label{display:grid}
+ .pair button,#play{min-width:2.9rem}
+ button{padding:.35rem .62rem}
+ .row{gap:.35rem}
+ #song{max-width:65vw}
+}

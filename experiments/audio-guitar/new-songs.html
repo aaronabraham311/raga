@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>New songs · Raga</title>
+<link rel="stylesheet" href="repertoire/new-songs.css">
+<main>
+<header><a href="index.html">RAGA / GUITAR REPERTOIRE</a><span>NEW RECORDINGS</span></header>
+<h1>Find the part<br>you want to play.</h1>
+<p class="intro">Two recordings. Three independent arrangers. Listen with the song, slow a passage down, and try the part on your guitar.</p>
+<nav class="choices"><label>Recording<select id="song"></select></label><label>Arrangement<select id="model"></select></label><a id="source" target="_blank" rel="noopener">Original video ↗</a></nav>
+<section class="player">
+<div class="title-row"><div><small id="artist">GUITAR ACCOMPANIMENT</small><h2 id="title">Opening recordings…</h2></div><div class="capo" id="capo">—</div></div>
+<p id="status" role="status">Loading local library…</p>
+<div class="transport"><button id="play" disabled>Play</button><button id="back" disabled>−5 seconds</button><button id="loop" disabled aria-pressed="false">Loop 10 seconds</button><label>Speed<select id="speed"><option value="0.5">0.5×</option><option value="0.75">0.75×</option><option value="1" selected>1×</option><option value="1.25">1.25×</option></select></label></div>
+<div class="timeline"><input id="seek" type="range" min="0" max="1" step=".05" value="0" aria-label="Playback position"><output id="clock">0:00 / 0:00</output></div>
+<div class="levels"><label>Song<input id="songGain" type="range" min="0" max="100" value="65"></label><label>Guitar<input id="guitarGain" type="range" min="0" max="100" value="75"></label><label class="solo"><input id="solo" type="checkbox">Guitar only</label></div>
+<div class="fret-head"><h3>Follow the picking</h3><small>High e → low E · frets relative to capo</small></div><div id="strings" aria-label="Current guitar notes"></div>
+<details open><summary>How to play this part</summary><p id="guide">The arranger’s notes will appear after a valid submission.</p></details>
+<div class="downloads"><a id="chart" hidden>Download performance JSON</a><a id="guitar" hidden>Download guitar audio</a></div>
+</section>
+<section class="compare"><div><small>LISTEN WITHOUT THE LABELS</small><h2>Which arrangement fits?</h2><p>Compare A and B over the same recording. Rate harmony, rhythm, playability, and your overall preference before revealing the arrangers.</p></div><a id="blind" href="new-songs-blind.html" hidden>Open blind comparison →</a><p id="blindPending">The blind room opens once all six arrangements are complete.</p></section>
+<footer>Generated accompaniment · Mechanical validation does not establish musical accuracy or comfort on a real guitar.</footer>
+</main><script src="repertoire/new-songs.js"></script>
+</html>

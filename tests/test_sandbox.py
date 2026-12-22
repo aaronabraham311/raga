@@ -113,7 +113,7 @@ def test_modal_sandbox_uses_hard_limits_and_isolation():
             image=built_image,
             cpu=(2.0, 2.0),
             memory=(2048, 2048),
-            timeout=300,
+            timeout=1800,
             block_network=True,
             include_oidc_identity_token=False,
             workdir="/tmp",

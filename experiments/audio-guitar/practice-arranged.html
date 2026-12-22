@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Arranged practice · Raga</title><link rel="stylesheet" href="repertoire/arranged.css"></head>
+<body><main><header><small>Raga / Post-vote practice</small><h1>Arrangement studio</h1></header>
+<section class="choices"><label>Song<select id="song"></select></label><label>Arrangement<select id="model"></select></label><label>Speed<select id="speed"><option>.5</option><option>.75</option><option selected>1</option><option>1.25</option></select></label></section>
+<section><div class="transport"><button id="play" disabled>Play</button><input id="seek" aria-label="Song position" type="range" min="0" max="0" step=".01" value="0"><output id="clock">0:00</output></div><p id="status" role="status">Loading local arrangements…</p></section>
+<section><h2>Mix</h2><div id="mix"></div></section>
+<section class="cards"><article><h2>Backing shape</h2><strong id="chord">—</strong><p id="shape"></p><a id="backChart" download>Download timed chart</a></article><article><h2>Lead note</h2><strong id="note">—</strong><p id="tab"></p><a id="leadChart" download>Download timed notes</a></article></section>
+<p>The experimental lead follows prominent pitches in the full recording and can pick up backing instruments. It provides a separate single-note part in standard tuning.</p></main>
+<script src="artifacts/arranged/library.js"></script><script src="repertoire/arranged.js"></script></body></html>

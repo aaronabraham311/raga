@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Raga · Practice</title>
+    <link rel="stylesheet" href="player.css" />
+    <link rel="stylesheet" href="views.css" />
+    <script defer src="../repertoire/library.js"></script>
+    <script defer src="../artifacts/practice-data.js"></script>
+    <script defer src="score.js"></script>
+    <script defer src="player.js"></script>
+  </head>
+  <body data-view="stage">
+    <header>
+      <div class="brand">
+        <svg
+          width="38"
+          height="36"
+          viewBox="0 0 38 36"
+          fill="none"
+          stroke="currentColor"
+          stroke-linecap="round"
+          stroke-width="3.6"
+          aria-hidden="true"
+        >
+          <path d="M3 18v8m6-14v17m6-22v24m6-26v22m6-20v15m6-12v7" /></svg
+        >Raga
+      </div>
+      <nav aria-label="Player designs">
+        <button data-view="stage" aria-pressed="true"><i data-icon="stage"></i>Stage</button>
+        <button data-view="sheet" aria-pressed="false"><i data-icon="sheet"></i>Sheet</button>
+        <button data-view="studio" aria-pressed="false"><i data-icon="studio"></i>Studio</button>
+      </nav>
+      <div class="tools">
+        <button id="help" aria-label="Shortcuts and playing tips" title="Shortcuts and playing tips (?)">
+          <i data-icon="keys"></i>
+        </button>
+        <button id="screen" aria-label="Full screen" title="Full screen (F)">
+          <i data-icon="screen"></i>
+        </button>
+      </div>
+    </header>
+    <main>
+      <div class="songline">
+        <button id="choose" aria-haspopup="dialog" title="Switch songs">
+          <span class="cover"></span>
+          <span><strong id="title">Choose a song</strong><span id="credit"></span></span>
+          <i data-icon="down"></i>
+        </button>
+        <div id="specs"></div>
+      </div>
+      <section id="stage" aria-label="Stage">
+        <svg id="strings" viewBox="0 0 1440 222" preserveAspectRatio="none" aria-hidden="true"></svg>
+        <div class="duo">
+          <div class="now">
+            <div class="shape"></div>
+            <div class="neck"></div>
+          </div>
+          <button class="next" title="Go to the next change">
+            <span class="shape"></span>
+            <span class="neck"></span>
+          </button>
+        </div>
+        <div class="count" aria-label="Count within the bar"></div>
+      </section>
+      <section id="sheet" aria-label="Chord sheet" hidden>
+        <div id="paper" tabindex="0" aria-label="Song sections"></div>
+        <aside>
+          <div id="reference"></div>
+          <p id="legend"></p>
+        </aside>
+      </section>
+      <section id="studio" aria-label="Guitar tablature" hidden>
+        <div class="studio-head">
+          <div id="parts"></div>
+          <div class="paging">
+            <button id="back" aria-label="Previous bars"><i data-icon="left"></i></button>
+            <span id="pages"></span>
+            <button id="forward" aria-label="Next bars"><i data-icon="right"></i></button>
+          </div>
+        </div>
+        <div id="tab"></div>
+        <div class="studio-foot"><span id="tabHint"></span><span id="tabNow"></span></div>
+      </section>
+      <div class="position">
+        <label class="select" title="Jump to a section"
+          ><i data-icon="list"></i><span id="sectionName"></span><i data-icon="down"></i
+          ><select id="sections" aria-label="Jump to section"></select
+        ></label>
+        <span id="bars"></span>
+      </div>
+    </main>
+    <footer>
+      <div class="scrub">
+        <time id="elapsed">0:00</time>
+        <div id="wave">
+          <svg id="peaks" viewBox="0 0 1920 100" preserveAspectRatio="none" aria-hidden="true"></svg>
+          <div id="region" hidden></div>
+          <div id="needle"></div>
+          <input id="seek" type="range" aria-label="Playback position" step="0.001" min="0" value="0" />
+          <output id="preview" hidden></output>
+        </div>
+        <time id="duration"></time>
+      </div>
+      <div class="controls">
+        <div class="loops">
+          <button id="repeat" aria-pressed="false" title="Repeat the current and next shapes (L)">
+            <i data-icon="repeat"></i><span>Loop change</span>
+          </button>
+          <button id="loopMenu" aria-label="Loop options" title="Loop options">
+            <i data-icon="down"></i>
+          </button>
+        </div>
+        <div class="transport">
+          <button id="prev" title="Previous change (←)" aria-label="Previous change">
+            <i data-icon="prev"></i>
+          </button>
+          <button id="play" title="Play / pause (Space)" aria-label="Play">
+            <i data-icon="play"></i>
+          </button>
+          <button id="next" title="Next change (→)" aria-label="Next change">
+            <i data-icon="next"></i>
+          </button>
+        </div>
+        <div class="settings">
+          <label class="select"
+            ><i data-icon="mix"></i><span id="mixName"></span><i data-icon="down"></i>
+            <select id="mix" aria-label="Audio mix">
+              <option value="both">Song + guitar</option>
+              <option value="song">Song only</option>
+              <option value="guide">Guitar only</option>
+            </select>
+          </label>
+          <label class="select"
+            ><span id="rateName">1×</span><i data-icon="down"></i>
+            <select id="rate" aria-label="Playback speed">
+              <option value=".5">0.5×</option>
+              <option value=".65">0.65×</option>
+              <option value=".75">0.75×</option>
+              <option value=".85">0.85×</option>
+              <option value="1" selected>1×</option>
+              <option value="1.25">1.25×</option>
+            </select>
+          </label>
+        </div>
+      </div>
+    </footer>
+    <audio id="audio" preload="metadata"></audio>
+    <div id="error" role="alert" hidden></div>
+    <dialog id="menu" aria-labelledby="heading">
+      <div class="modal-head">
+        <h2 id="heading"></h2>
+        <button id="close" aria-label="Close"><i data-icon="close"></i></button>
+      </div>
+      <div id="options"></div>
+    </dialog>
+  </body>
+</html>
