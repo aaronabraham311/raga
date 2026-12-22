@@ -4,10 +4,11 @@ import json
 import secrets
 import shutil
 import time
-import wave
 import zipfile
+from dataclasses import asdict
 from pathlib import Path
 
+from runner.arrangement.audio import prepared_metadata
 from runner.arrangement.parsers import python_program
 from runner.arrangement.performance import publish_result
 from runner.arrangement.prompts import clean, prompt
@@ -42,13 +43,7 @@ def save(path, value):
 
 
 def audio_duration(audio):
-    with wave.open(io.BytesIO(audio)) as wav:
-        if wav.getsampwidth() != 2 or wav.getnchannels() != 1:
-            raise ValueError("Prepare mono PCM16 input")
-        duration = wav.getnframes() / wav.getframerate()
-    if not 0 < duration <= 900:
-        raise ValueError("Use a recording of at most 15 minutes")
-    return duration
+    return prepared_metadata(audio).duration_seconds
 
 
 def studio_archive():
@@ -166,11 +161,14 @@ def run_arrangement(
     resume_from=None,
 ):
     config = config or ArrangementConfig()
-    duration = audio_duration(audio)
-    with wave.open(io.BytesIO(audio)) as source:
-        recording_format = (
-            f"{source.getnchannels()} channels {source.getframerate()} Hz"
-        )
+    metadata = prepared_metadata(audio)
+    if not any(memoryview(audio)[44:]):
+        raise ValueError("Recording is silent")
+    duration = metadata.duration_seconds
+    recording_format = (
+        f"{metadata.channels} channels {metadata.sample_rate} Hz PCM16, "
+        f"{metadata.frame_count} frames"
+    )
     folder = Path(folder)
     if folder.exists():
         raise ValueError(
@@ -180,8 +178,11 @@ def run_arrangement(
     history = []
     if resume_from is not None:
         previous = Path(resume_from)
-        metadata = json.loads((previous / "session.json").read_text())
-        if metadata["model"] != model or metadata["source_sha256"] != digest(audio):
+        previous_metadata = json.loads((previous / "session.json").read_text())
+        if (
+            previous_metadata["model"] != model
+            or previous_metadata["source_sha256"] != metadata.sha256
+        ):
             raise ValueError("Recovery model or recording mismatch")
         history = json.loads((previous / "history.json").read_text())
         if len(history) >= config.max_actions or any(
@@ -197,7 +198,8 @@ def run_arrangement(
     started = time.monotonic()
     status = {
         "model": model,
-        "source_sha256": digest(audio),
+        "source_sha256": metadata.sha256,
+        "audio_metadata": asdict(metadata),
         "duration": duration,
         "config": config.model_dump(),
     }
