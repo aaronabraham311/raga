@@ -63,7 +63,7 @@ class Budget:
             for row in self.rows.values()
         )
 
-    def reserve(self, key, amount, *, modal=False):
+    def reserve(self, key, amount):
         with self.lock:
             if any(row.get("state") == "unknown" for row in self.rows.values()):
                 raise RuntimeError("Unknown billing: reconcile ledger before dispatch")
@@ -77,26 +77,25 @@ class Budget:
                 raise RuntimeError(
                     "Approved total budget has insufficient unreserved funds"
                 )
-            if not modal:
-                credits = self.transport("credits")["data"]
-                key_info = self.transport("auth/key")["data"]
-                available = credits["total_credits"] - credits["total_usage"]
-                allowance = key_info.get("limit_remaining")
-                if allowance is not None:
-                    available = min(available, allowance)
-                held = sum(
-                    row["reserved"]
-                    for row in self.rows.values()
-                    if row.get("state") == "pending"
+            credits = self.transport("credits")["data"]
+            key_info = self.transport("auth/key")["data"]
+            available = credits["total_credits"] - credits["total_usage"]
+            allowance = key_info.get("limit_remaining")
+            if allowance is not None:
+                available = min(available, allowance)
+            held = sum(
+                row["reserved"]
+                for row in self.rows.values()
+                if row.get("state") == "pending"
+            )
+            if available - held < amount + 0.10:
+                raise RuntimeError(
+                    "OpenRouter credits insufficient for another reserved request"
                 )
-                if available - held < amount + 0.10:
-                    raise RuntimeError(
-                        "OpenRouter credits insufficient for another reserved request"
-                    )
             self.rows[key] = {
                 "reserved": amount,
-                "cost": amount if modal else None,
-                "state": "modal_upper_bound" if modal else "pending",
+                "cost": None,
+                "state": "pending",
             }
             save(self.root / "ledger.json", self.rows)
 

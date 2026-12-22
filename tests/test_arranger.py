@@ -4,7 +4,7 @@ from unittest.mock import patch
 import pytest
 
 from runner import arranger
-from runner.arranger_batch import Budget, freeze
+from runner.arrangement.model import Budget, api
 from runner.modal_sandbox import ModalSandbox
 from runner.sandbox import CLIP_PATH
 from scripts.sandbox_smoke import synthetic_wav
@@ -20,7 +20,7 @@ def test_prompt_preserves_autonomy_and_persistence(tmp_path):
     assert "listen(" in text and "submit(" in text
 
 
-def test_experiment_feedback_preserves_slash_chords_and_anonymous_filenames():
+def test_feedback_preserves_slash_chords_and_anonymous_filenames():
     text = "B084: F#/A/C# | F#/G#/D\nsong.wav: 22050 Hz"
     assert arranger.clean(text) == text
     assert "/Users/" not in arranger.clean("/Users/example/private/file.txt")
@@ -161,7 +161,8 @@ def test_budget_blocks_unknown_and_total_overshoot(tmp_path, monkeypatch):
         },
     )
     budget = Budget(tmp_path, 2)
-    budget.reserve("modal", 0.5, modal=True)
+    budget.reserve("earlier-request", 0.5)
+    budget.settle("earlier-request", 0.5)
     budget.reserve("one", 1)
     with pytest.raises(RuntimeError, match="insufficient"):
         budget.reserve("two", 1)
@@ -172,23 +173,6 @@ def test_budget_blocks_unknown_and_total_overshoot(tmp_path, monkeypatch):
     budget.reserve("two", 1)
     with pytest.raises(ValueError, match="already dispatched"):
         budget.reserve("two", 0.1)
-
-
-def test_plan_freezes_recordings_and_code(tmp_path):
-    audio = tmp_path / "song.wav"
-    audio.write_bytes(synthetic_wav())
-    manifest = tmp_path / "manifest.json"
-    manifest.write_text(json.dumps([dict(id="song01", title="Test", path=str(audio))]))
-    root = tmp_path / "batch"
-    plan = freeze(root, manifest)
-    assert len(plan["models"]) == 3 and plan["persistent_python"]
-    assert plan["songs"][0]["sha256"] == arranger.digest(audio.read_bytes())
-    assert freeze(root, manifest) == plan
-    manifest.write_text(
-        json.dumps([dict(id="song01", title="Changed", path=str(audio))])
-    )
-    with pytest.raises(ValueError, match="Frozen inputs"):
-        freeze(root, manifest)
 
 
 def test_export_rejects_remote_size_before_reading_chunks():
@@ -205,8 +189,6 @@ def test_export_rejects_remote_size_before_reading_chunks():
 
 
 def test_transport_bounds_json_and_ignores_leading_padding(monkeypatch):
-    from runner.arranger_batch import api
-
     monkeypatch.setenv("OPENROUTER_API_KEY", "synthetic-test-key")
     received = []
 
@@ -278,50 +260,3 @@ def test_recovery_requires_matching_outputs_before_any_model_call(
             resume_from=previous,
         )
     assert sandbox.terminated
-
-
-def test_completed_batch_recovery_never_repeats_inference(tmp_path, monkeypatch):
-    from runner.arranger_batch import MODELS, execute
-
-    audio = tmp_path / "song.wav"
-    audio.write_bytes(synthetic_wav())
-    manifest = tmp_path / "manifest.json"
-    manifest.write_text(json.dumps([dict(id="song01", title="Test", path=str(audio))]))
-    previous = tmp_path / "previous"
-    previous.mkdir()
-    (previous / "ledger.json").write_text("{}")
-    for model in MODELS:
-        folder = previous / "attempts/song01" / model
-        folder.mkdir(parents=True)
-        (folder / "session.json").write_text(
-            json.dumps(
-                dict(
-                    status="complete",
-                    model=model,
-                    source_sha256=arranger.digest(audio.read_bytes()),
-                )
-            )
-        )
-        (folder / "marker").write_text("preserved output")
-    monkeypatch.setattr("runner.arranger_batch.load_key", lambda: None)
-    monkeypatch.setattr(
-        "runner.arranger_batch.api",
-        lambda path: {
-            "data": [
-                dict(id=model, architecture={"input_modalities": ["audio"]})
-                for model in MODELS.values()
-            ]
-        },
-    )
-
-    def forbidden(*args, **kwargs):
-        raise AssertionError("Completed work must never dispatch inference")
-
-    monkeypatch.setattr("runner.arranger_batch.run_arrangement", forbidden)
-    report = execute(tmp_path / "new", manifest, 30, resume_batch=previous)
-    assert all(result["preserved"] for result in report["results"])
-    assert all(
-        (tmp_path / "new/attempts/song01" / model / "marker").read_text()
-        == "preserved output"
-        for model in MODELS
-    )

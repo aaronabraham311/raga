@@ -28,8 +28,6 @@ MODULES = (
     "studio_tools.py",
     "picked_guitar.py",
 )
-MAX_ACTIONS = ArrangementConfig().max_actions
-MAX_OUTPUT_TOKENS = ArrangementConfig().max_output_tokens
 
 
 def digest(data):
