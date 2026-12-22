@@ -1,0 +1,363 @@
+{
+  "base_commit": "c603a6b0d5fdf589052c79cc7b330a57cdbab0c2",
+  "source_files": [
+    {
+      "path": "runner/arranger.py",
+      "current_sha256": "64037c9aa6c386468da5c0df9a4a19060aed4b6cc8c07903eab7efd8ed13bce4",
+      "main_sha256": null,
+      "dispatched_sha256": "b57e8dd9c2767cc4e45148d29c8e6ffc65676d1f137a5077abec0b8eadc09575"
+    },
+    {
+      "path": "runner/arranger_batch.py",
+      "current_sha256": "2df6fcf42f14627495e78e803e673996511378d63c35b9479aee2fa00a471d69",
+      "main_sha256": null,
+      "dispatched_sha256": "2df6fcf42f14627495e78e803e673996511378d63c35b9479aee2fa00a471d69"
+    },
+    {
+      "path": "runner/modal_sandbox.py",
+      "current_sha256": "13d11b5a85de344dd77a2214debd68a65427f5a488c901a3c1a8724396d975ba",
+      "main_sha256": "5ef0c59da2c46fa58846c9973bee42404afbf427426b22762b3e3d357b3819af",
+      "dispatched_sha256": "13d11b5a85de344dd77a2214debd68a65427f5a488c901a3c1a8724396d975ba"
+    },
+    {
+      "path": "runner/sandbox.py",
+      "current_sha256": "68f23fed709ea9b35cec3bb8b8c6bc9fa26f69da873dbe0a6e7d0ebdbacd3d2a",
+      "main_sha256": "5e7e79790aac86bb7ed38283d0132c49e0b7c8dcd3883508b0b3ab0b0dccd804"
+    },
+    {
+      "path": "runner/python_kernel.py",
+      "current_sha256": "98348b306347261191f6887c5b07ecf17c66a6590dd82beb09da8a9d848566ee",
+      "main_sha256": null,
+      "dispatched_sha256": "98348b306347261191f6887c5b07ecf17c66a6590dd82beb09da8a9d848566ee"
+    },
+    {
+      "path": "runner/python_cell.py",
+      "current_sha256": "0f7bd90ba36826a0140a0198182057d25fb69d7127fa21080a3574344f1aff1e",
+      "main_sha256": null,
+      "dispatched_sha256": "0f7bd90ba36826a0140a0198182057d25fb69d7127fa21080a3574344f1aff1e"
+    },
+    {
+      "path": "experiments/audio-guitar/arrangement/autonomous.py",
+      "current_sha256": "7e6a15ca8b94ce517014ca0b62d93c41465dbb5e806836a6d4d0b48dfcae7f48",
+      "main_sha256": null,
+      "dispatched_sha256": "7e6a15ca8b94ce517014ca0b62d93c41465dbb5e806836a6d4d0b48dfcae7f48"
+    },
+    {
+      "path": "experiments/audio-guitar/arrangement/arranger.txt",
+      "current_sha256": "d97655b40f1adaf8c150d0b3439d07de9d5fb10e8fe21b0e4e8202aa687e4cf0",
+      "main_sha256": null,
+      "dispatched_sha256": "d97655b40f1adaf8c150d0b3439d07de9d5fb10e8fe21b0e4e8202aa687e4cf0"
+    },
+    {
+      "path": "experiments/audio-guitar/arrangement/python_controls.txt",
+      "current_sha256": "11a2a212987a9245ebce0f096ed55e03bf3548ec1fbe5347bb264dac57c2aa7a",
+      "main_sha256": null,
+      "dispatched_sha256": "11a2a212987a9245ebce0f096ed55e03bf3548ec1fbe5347bb264dac57c2aa7a"
+    },
+    {
+      "path": "experiments/audio-guitar/arrangement/studio_tools.py",
+      "current_sha256": "b6ed2f7b92f777cec5dacc521a6fb45353014c0d4c8666a7bf3efab4d3a4eeb2",
+      "main_sha256": null,
+      "dispatched_sha256": "b6ed2f7b92f777cec5dacc521a6fb45353014c0d4c8666a7bf3efab4d3a4eeb2"
+    },
+    {
+      "path": "experiments/audio-guitar/arrangement/free_render.py",
+      "current_sha256": "ebceb26ab3af573c5b07046cab4bf7bbe1f6cb91b3c9b4817f5f7091130418b4",
+      "main_sha256": null,
+      "dispatched_sha256": "ebceb26ab3af573c5b07046cab4bf7bbe1f6cb91b3c9b4817f5f7091130418b4"
+    },
+    {
+      "path": "experiments/audio-guitar/arrangement/score_render.py",
+      "current_sha256": "d1bfad6ad0896f18a3c08605615176eb1953ed085eaf264a058f9d41d71490f8",
+      "main_sha256": null,
+      "dispatched_sha256": "d1bfad6ad0896f18a3c08605615176eb1953ed085eaf264a058f9d41d71490f8"
+    },
+    {
+      "path": "experiments/audio-guitar/examples/picked_guitar.py",
+      "current_sha256": "4d77d49232aa26f308f09dcad950388d0c3f57e58fb5934550e12c958dae3c5d",
+      "main_sha256": "4d77d49232aa26f308f09dcad950388d0c3f57e58fb5934550e12c958dae3c5d",
+      "dispatched_sha256": "4d77d49232aa26f308f09dcad950388d0c3f57e58fb5934550e12c958dae3c5d"
+    },
+    {
+      "path": "tests/test_arranger.py",
+      "current_sha256": "e57105cd6ffc71a78f061937383667f49116292c7e88d3bf1d073fabca53cbd2",
+      "main_sha256": null
+    },
+    {
+      "path": "tests/test_arranger_recovery.py",
+      "current_sha256": "3a64667e58d354962d925860bb661a5f094368020905c1d4546b9505d3ff66ce",
+      "main_sha256": null
+    },
+    {
+      "path": "tests/test_python_kernel.py",
+      "current_sha256": "d325b00fe57c61745a4320e269a9597bd43f5d5dfd97e5497bfbc41bd48f9255",
+      "main_sha256": null
+    }
+  ],
+  "prompt_cases": [
+    {
+      "name": "initial",
+      "duration": 291,
+      "recording_format": "1 channels 22050 Hz",
+      "history": [],
+      "expected_prompt": "initial.json",
+      "prompt_sha256": "19013560e15e61d758ae9e7e0063b6404c5499edc1aecf6c6e5908421dd87282",
+      "attached_sha256": null
+    },
+    {
+      "name": "history",
+      "duration": 291,
+      "recording_format": "1 channels 22050 Hz",
+      "history": [
+        {
+          "turn": 0,
+          "action": "run_python",
+          "note": "Synthetic harmony check",
+          "code": "# Synthetic fixture\nprint(\"F#/A/C# | F#/G#/D\")",
+          "output": "F#/A/C# | F#/G#/D\nsong.wav: 22050 Hz\n/Users/example/private/file.txt"
+        },
+        {
+          "turn": 1,
+          "action": "run_python",
+          "note": "Synthetic failed cell",
+          "code": "# Synthetic fixture\nprint(missing)",
+          "output": "NameError: missing",
+          "error": "Python error. Existing variables remain available; correct the program"
+        }
+      ],
+      "expected_prompt": "history.json",
+      "prompt_sha256": "0fca687dd00724fb0ab70d6b4da8510415b5273f2759faf575c6d672ad2dfd7b",
+      "attached_sha256": null
+    },
+    {
+      "name": "playback",
+      "duration": 291,
+      "recording_format": "1 channels 22050 Hz",
+      "history": [
+        {
+          "turn": 0,
+          "action": "run_python",
+          "note": "Synthetic requested playback",
+          "code": "# Synthetic fixture\nlisten(\"song.wav\", 0, 1)",
+          "output": "",
+          "packet": "bf3e2006c07d1c47471e4d45e61cb30d7f8f2d8430e0fde95f8c3e6082029a33",
+          "play": [
+            "song.wav",
+            0,
+            1
+          ]
+        }
+      ],
+      "packet_hex": "524946462600000057415645666d742010000000010001002256000044ac00000200100064617461020000000000",
+      "expected_prompt": "playback.json",
+      "prompt_sha256": "57a81610261913050b75c95f8550ad73446ffa0283d910c9887ad85e42008505",
+      "attached_sha256": "bf3e2006c07d1c47471e4d45e61cb30d7f8f2d8430e0fde95f8c3e6082029a33"
+    },
+    {
+      "name": "final",
+      "duration": 291,
+      "recording_format": "1 channels 22050 Hz",
+      "history": [
+        {
+          "turn": 0,
+          "action": "run_python",
+          "note": "Synthetic action 0",
+          "code": "# Synthetic fixture 0\nprint(0)",
+          "output": "0"
+        },
+        {
+          "turn": 1,
+          "action": "run_python",
+          "note": "Synthetic action 1",
+          "code": "# Synthetic fixture 1\nprint(1)",
+          "output": "1"
+        },
+        {
+          "turn": 2,
+          "action": "run_python",
+          "note": "Synthetic action 2",
+          "code": "# Synthetic fixture 2\nprint(2)",
+          "output": "2"
+        },
+        {
+          "turn": 3,
+          "action": "run_python",
+          "note": "Synthetic action 3",
+          "code": "# Synthetic fixture 3\nprint(3)",
+          "output": "3"
+        },
+        {
+          "turn": 4,
+          "action": "run_python",
+          "note": "Synthetic action 4",
+          "code": "# Synthetic fixture 4\nprint(4)",
+          "output": "4"
+        },
+        {
+          "turn": 5,
+          "action": "run_python",
+          "note": "Synthetic action 5",
+          "code": "# Synthetic fixture 5\nprint(5)",
+          "output": "5"
+        },
+        {
+          "turn": 6,
+          "action": "run_python",
+          "note": "Synthetic action 6",
+          "code": "# Synthetic fixture 6\nprint(6)",
+          "output": "6"
+        },
+        {
+          "turn": 7,
+          "action": "run_python",
+          "note": "Synthetic action 7",
+          "code": "# Synthetic fixture 7\nprint(7)",
+          "output": "7"
+        },
+        {
+          "turn": 8,
+          "action": "run_python",
+          "note": "Synthetic action 8",
+          "code": "# Synthetic fixture 8\nprint(8)",
+          "output": "8"
+        },
+        {
+          "turn": 9,
+          "action": "run_python",
+          "note": "Synthetic action 9",
+          "code": "# Synthetic fixture 9\nprint(9)",
+          "output": "9"
+        },
+        {
+          "turn": 10,
+          "action": "run_python",
+          "note": "Synthetic action 10",
+          "code": "# Synthetic fixture 10\nprint(10)",
+          "output": "10"
+        },
+        {
+          "turn": 11,
+          "action": "run_python",
+          "note": "Synthetic action 11",
+          "code": "# Synthetic fixture 11\nprint(11)",
+          "output": "11"
+        },
+        {
+          "turn": 12,
+          "action": "run_python",
+          "note": "Synthetic action 12",
+          "code": "# Synthetic fixture 12\nprint(12)",
+          "output": "12"
+        },
+        {
+          "turn": 13,
+          "action": "run_python",
+          "note": "Synthetic action 13",
+          "code": "# Synthetic fixture 13\nprint(13)",
+          "output": "13"
+        },
+        {
+          "turn": 14,
+          "action": "run_python",
+          "note": "Synthetic action 14",
+          "code": "# Synthetic fixture 14\nprint(14)",
+          "output": "14"
+        },
+        {
+          "turn": 15,
+          "action": "run_python",
+          "note": "Synthetic action 15",
+          "code": "# Synthetic fixture 15\nprint(15)",
+          "output": "15"
+        },
+        {
+          "turn": 16,
+          "action": "run_python",
+          "note": "Synthetic action 16",
+          "code": "# Synthetic fixture 16\nprint(16)",
+          "output": "16"
+        },
+        {
+          "turn": 17,
+          "action": "run_python",
+          "note": "Synthetic action 17",
+          "code": "# Synthetic fixture 17\nprint(17)",
+          "output": "17"
+        },
+        {
+          "turn": 18,
+          "action": "run_python",
+          "note": "Synthetic action 18",
+          "code": "# Synthetic fixture 18\nprint(18)",
+          "output": "18"
+        },
+        {
+          "turn": 19,
+          "action": "run_python",
+          "note": "Synthetic action 19",
+          "code": "# Synthetic fixture 19\nprint(19)",
+          "output": "19"
+        }
+      ],
+      "expected_prompt": "final.json",
+      "prompt_sha256": "c81f7115129ff0665cc7ed70f75863bc4ee662143fefc768050085f419035496",
+      "attached_sha256": null
+    }
+  ],
+  "saved_performances": [
+    {
+      "song": "song01",
+      "model": "astra",
+      "duration": 290.9692970521542,
+      "plucks": 1552,
+      "capo": 2,
+      "guitar_sha256": "0e8cbbb7ca71a424d3b3535b0dee6b387496fc95d6083a4db819bd80c2bfc098",
+      "part_sha256": "93dae6669024c408eca29468e11fe9402f1372917e8896dc84c596024be20e2d"
+    },
+    {
+      "song": "song01",
+      "model": "neon",
+      "duration": 290.9692970521542,
+      "plucks": 2635,
+      "capo": 2,
+      "guitar_sha256": "6a65e297cdd9cbbf09f44ae52a29002706e353ce833513c6957faf8899bc3951",
+      "part_sha256": "565761880617c919f2099c18d8eb0ed796369107dfab3e1f29255b0b3f507709"
+    },
+    {
+      "song": "song01",
+      "model": "argon",
+      "duration": 290.9692970521542,
+      "plucks": 1757,
+      "capo": 0,
+      "guitar_sha256": "8bb5daf82a66521f1f9708348537c518a0c13095bf3bff54f46378c2e494f3eb",
+      "part_sha256": "0ebdf8fe93fa55a85aedb3e3286824b4e619cf95a4b88f762f7a20d0e96ecaf2"
+    },
+    {
+      "song": "song02",
+      "model": "astra",
+      "duration": 228.13609977324262,
+      "plucks": 1717,
+      "capo": 0,
+      "guitar_sha256": "559999d1ceb059f8c2bdb7a5739ab34c476d46f242a0ce583e1a7086e861ca6e",
+      "part_sha256": "3cbb48b1f10de24019534dc11be5f5993f4e3b53561fbfa96276816252eb60d1"
+    },
+    {
+      "song": "song02",
+      "model": "neon",
+      "duration": 228.13609977324262,
+      "plucks": 2589,
+      "capo": 0,
+      "guitar_sha256": "224c9e48666bab0d726a033ef8017a8adba793b8ab801969c577ef5658d95eb0",
+      "part_sha256": "c9b95a99dc8f23ac42dae5c76fb3bff452a6281f5ba73b89779118278459b582"
+    },
+    {
+      "song": "song02",
+      "model": "argon",
+      "duration": 228.13609977324262,
+      "plucks": 2289,
+      "capo": 0,
+      "guitar_sha256": "90eae95e0c43951759a47648ac3256b446ef6564904c8b444392652cf23f0b36",
+      "part_sha256": "2bcdf56990204698a9d573805b3568f898120c1215361ff1e3cfddc1e6f76719"
+    }
+  ]
+}
