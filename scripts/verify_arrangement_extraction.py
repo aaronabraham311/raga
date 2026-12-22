@@ -8,7 +8,7 @@ from pathlib import Path
 import numpy
 import scipy
 
-from runner.arrangement.studio_tools import submit_bytes
+from runner.arrangement.performance import load_result, publish_result
 
 
 def fingerprint(root):
@@ -36,9 +36,13 @@ def verify(root, manifest):
                 raise ValueError("Saved submission differs from captured baseline")
             part = json.loads(part_path.read_text())
             score = {**part["score"], "events": part["events"]}
-            output = Path(temporary) / "guitar.wav"
-            accepted = submit_bytes(json.dumps(score).encode(), row["duration"], output)
-            rendered = output.read_bytes()
+            directory = Path(temporary) / f"{row['song']}-{row['model']}"
+            accepted = publish_result(
+                json.dumps(score).encode(), row["duration"], directory
+            )
+            if load_result(directory) != accepted:
+                raise ValueError("Published performance differs from loaded result")
+            rendered = (directory / accepted.audio_file).read_bytes()
             expected = (attempt / "guitar.wav").read_bytes()
             digest = hashlib.sha256(rendered).hexdigest()
             if rendered != expected or digest != row["guitar_sha256"]:
@@ -49,7 +53,7 @@ def verify(root, manifest):
                     model=row["model"],
                     guitar_sha256=digest,
                     byte_identical=True,
-                    plucks=len(accepted["events"]),
+                    plucks=len(accepted.events),
                 )
             )
     if fingerprint(root) != original:
