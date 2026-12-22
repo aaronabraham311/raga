@@ -1,4 +1,8 @@
+from typing import Annotated, Literal
+
 from pydantic import BaseModel, ConfigDict, Field
+
+from runner.enums import PerformanceArtifact
 
 
 class ArrangementConfig(BaseModel):
@@ -23,3 +27,68 @@ class ModelConfig(BaseModel):
     model_id: str = Field(min_length=1)
     provider: str | None = Field(default=None, min_length=1)
     reasoning_effort: str = Field(default="low", min_length=1)
+
+
+# The positional representation deliberately mirrors the agent's JSON array.
+# Integral floats for string and fret were accepted by the original renderer.
+type GuitarEvent = tuple[
+    Annotated[float, Field(ge=0, allow_inf_nan=False)],
+    Annotated[int | float, Field(ge=1, le=6, multiple_of=1)],
+    Annotated[int | float, Field(ge=0, le=24, multiple_of=1)],
+    Annotated[float, Field(ge=0.005, le=30, allow_inf_nan=False)],
+    Annotated[float, Field(ge=0, le=1, allow_inf_nan=False)],
+]
+
+
+class PerformanceGuide(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
+
+    capo: int = Field(default=0, ge=0, le=7)
+    guide: str = Field(pattern=r"\S")
+
+
+class PerformanceSubmission(PerformanceGuide):
+    events: list[GuitarEvent] = Field(max_length=30000)
+
+
+class WideSpanExample(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
+
+    time: float = Field(ge=0)
+    frets: list[int] = Field(max_length=6)
+    span: int = Field(ge=0, le=24)
+
+
+class RenderMetrics(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", allow_inf_nan=False)
+
+    duration: float = Field(gt=0, le=900)
+    requested_notes: int = Field(ge=0, le=30000)
+    valid_notes: int = Field(ge=0, le=30000)
+    invalid_notes: int = Field(ge=0, le=0)
+    invalid_indices: list[int] = Field(max_length=0)
+    same_string_overlaps: int = Field(ge=0)
+    wide_span_attacks: int = Field(ge=0)
+    max_fret_span: int = Field(ge=0, le=24)
+    wide_span_examples: list[WideSpanExample] = Field(max_length=20)
+    max_polyphony: int = Field(ge=0, le=6)
+    peak: float = Field(ge=0, le=1)
+    rms: float = Field(ge=0, le=1)
+
+
+class PerformanceDiagnostics(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+
+    relative_max_fret_span: int = Field(ge=0, le=24)
+
+
+class AcceptedPerformance(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
+
+    schema_version: int = Field(ge=1, le=1)
+    audio_file: Literal[PerformanceArtifact.GUITAR]
+    audio_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    score: PerformanceGuide
+    events: list[GuitarEvent] = Field(max_length=30000)
+    diagnostics: PerformanceDiagnostics
+    metrics: RenderMetrics

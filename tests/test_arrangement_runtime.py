@@ -239,7 +239,7 @@ from pathlib import Path
 sys.path.insert(0, sys.argv[1])
 from runner.arranger import run_arrangement, studio_archive
 from runner.arrangement.model import OpenRouterPythonModel
-from runner.arrangement.studio_tools import submit_bytes
+from runner.arrangement.performance import submit_bytes
 assert not any('experiments' in p for p in sys.path)
 sys.path.insert(0, sys.argv[2])
 from arrangement.free_render import render
