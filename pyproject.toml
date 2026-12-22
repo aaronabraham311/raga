@@ -6,7 +6,9 @@ readme = "README.md"
 requires-python = ">=3.15,<3.16"
 dependencies = [
     "modal==1.7.0",
+    "numpy>=2.5.5",
     "pydantic>=2.14,<3",
+    "scipy>=1.18.1",
 ]
 
 [tool.uv]
@@ -16,10 +18,8 @@ required-version = ">=0.14.0"
 [dependency-groups]
 dev = [
     "mir-eval==0.8.2",
-    "numpy>=2.5.5",
     "pytest>=9.2.0",
     "ruff>=0.17.8",
-    "scipy>=1.18.1",
     "ty>=1.5.0",
 ]
 

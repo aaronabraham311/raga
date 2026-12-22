@@ -1,0 +1,53 @@
+{
+  "python": "3.15.3",
+  "system": "Darwin",
+  "machine": "arm64",
+  "numpy": "2.5.5",
+  "scipy": "1.18.1",
+  "original_files_checked": 219,
+  "originals_unchanged": true,
+  "performances": [
+    {
+      "song": "song01",
+      "model": "astra",
+      "guitar_sha256": "0e8cbbb7ca71a424d3b3535b0dee6b387496fc95d6083a4db819bd80c2bfc098",
+      "byte_identical": true,
+      "plucks": 1552
+    },
+    {
+      "song": "song01",
+      "model": "neon",
+      "guitar_sha256": "6a65e297cdd9cbbf09f44ae52a29002706e353ce833513c6957faf8899bc3951",
+      "byte_identical": true,
+      "plucks": 2635
+    },
+    {
+      "song": "song01",
+      "model": "argon",
+      "guitar_sha256": "8bb5daf82a66521f1f9708348537c518a0c13095bf3bff54f46378c2e494f3eb",
+      "byte_identical": true,
+      "plucks": 1757
+    },
+    {
+      "song": "song02",
+      "model": "astra",
+      "guitar_sha256": "559999d1ceb059f8c2bdb7a5739ab34c476d46f242a0ce583e1a7086e861ca6e",
+      "byte_identical": true,
+      "plucks": 1717
+    },
+    {
+      "song": "song02",
+      "model": "neon",
+      "guitar_sha256": "224c9e48666bab0d726a033ef8017a8adba793b8ab801969c577ef5658d95eb0",
+      "byte_identical": true,
+      "plucks": 2589
+    },
+    {
+      "song": "song02",
+      "model": "argon",
+      "guitar_sha256": "90eae95e0c43951759a47648ac3256b446ef6564904c8b444392652cf23f0b36",
+      "byte_identical": true,
+      "plucks": 2289
+    }
+  ]
+}

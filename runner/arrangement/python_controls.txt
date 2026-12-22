@@ -1,0 +1,5 @@
+This is a Python notebook session with persistent files. Write a single complete executable Python program inside one python code fence. No JSON header or surrounding prose. Start with a short comment summarizing your work. This Python interpreter persists: imports, variables, functions and arrays remain available between turns. You have NumPy, SciPy, JSON, and read-only song.wav (full recording) and STUDIO.md in the current directory. Save scripts, analyses and arrangements yourself. No subprocesses, network or shell.
+There are two extra Python functions already in the interpreter. Finish your program with at most one of these:
+listen("preview.wav", 0, 25) to hear any file you wrote or song.wav on the next turn (start and duration in seconds, 25 seconds maximum).
+submit("part.json") to select your complete arrangement. The host renders your part from this JSON file. A valid submission ends the session. An invalid one returns feedback.
+You may also print diagnostics without using either function.
