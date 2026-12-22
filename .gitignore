@@ -19,6 +19,8 @@ node_modules/
 
 # Local secrets; sanitized templates may be committed
 .env
+.envrc
+.modal.toml
 .env.*
 !.env.example
 !.env.sample
@@ -41,6 +43,7 @@ tmp/
 
 # Recordings, rendered audio/video, and model weights
 *.wav
+*.wav.js
 *.mp3
 *.m4a
 *.flac
