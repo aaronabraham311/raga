@@ -547,32 +547,32 @@ version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
     { name = "modal" },
+    { name = "numpy" },
     { name = "pydantic" },
+    { name = "scipy" },
 ]
 
 [package.dev-dependencies]
 dev = [
     { name = "mir-eval" },
-    { name = "numpy" },
     { name = "pytest" },
     { name = "ruff" },
-    { name = "scipy" },
     { name = "ty" },
 ]
 
 [package.metadata]
 requires-dist = [
     { name = "modal", specifier = "==1.7.0" },
+    { name = "numpy", specifier = ">=2.5.5" },
     { name = "pydantic", specifier = ">=2.14,<3" },
+    { name = "scipy", specifier = ">=1.18.1" },
 ]
 
 [package.metadata.requires-dev]
 dev = [
     { name = "mir-eval", specifier = "==0.8.2" },
-    { name = "numpy", specifier = ">=2.5.5" },
     { name = "pytest", specifier = ">=9.2.0" },
     { name = "ruff", specifier = ">=0.17.8" },
-    { name = "scipy", specifier = ">=1.18.1" },
     { name = "ty", specifier = ">=1.5.0" },
 ]
 
