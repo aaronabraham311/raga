@@ -1,8 +1,6 @@
 import io
-import json
 import os
 import stat
-import tempfile
 import wave
 from contextlib import contextmanager
 from pathlib import Path
@@ -10,7 +8,6 @@ from pathlib import Path
 import numpy as np
 from scipy.signal import resample_poly
 
-from .free_render import render
 from .picked_guitar import RATE
 
 MAX_WAV_BYTES = 320 * 1024**2
@@ -116,90 +113,6 @@ def listen_bytes(data: bytes, start: float, duration: float) -> bytes:
     if len(data) > MAX_WAV_BYTES:
         raise ValueError("WAV too large")
     return _packet(io.BytesIO(data), start, duration)
-
-
-def _reach(events, capo, duration):
-    # The renderer damps the old note on each new pluck of the same string.
-    changes = []
-    last = {}
-    for i, (t, string, fret, length, velocity) in enumerate(events):
-        if fret < capo:
-            raise ValueError(
-                f"Fret {fret} below capo {capo} at {t:.4f}s. Use absolute frets."
-            )
-        if string in last and t - last[string] < 0.005 - 1e-8:
-            raise ValueError(f"String {string} struck twice within 5 ms at {t:.4f}s")
-        last[string] = t
-        changes.append((t, 1, i, string, fret if velocity else capo))
-        changes.append((min(duration, t + length), 0, i, string, fret))
-    active = {}
-    widest = 0
-    previous = 0
-    wide_duration = 0
-    for t, on, i, string, fret in sorted(changes):
-        if t - previous > 1e-7:
-            frets = [f for _, f in active.values() if f > capo]
-            span = max(frets) - min(frets) if frets else 0
-            widest = max(widest, span)
-            wide_duration = wide_duration + (t - previous) if span > 4 else 0
-            if wide_duration > 0.25 + 1e-8:
-                raise ValueError(
-                    f"Fretted span exceeds four frets for >250 ms from {t - wide_duration:.3f}s. Shorten ringing notes or revoice."
-                )
-        if on:
-            active[string] = i, fret
-        elif active.get(string, (None,))[0] == i:
-            del active[string]
-        previous = t
-    return widest
-
-
-def _event_score(score):
-    if not isinstance(score, dict):
-        raise ValueError("Expected a score object")
-    if "events" not in score:
-        raise ValueError("Supply timed guitar events")
-    if score.keys() - {"events", "capo", "guide"}:
-        raise ValueError("Event scores take only events, capo and guide")
-    events = score.pop("events")
-    capo = score.setdefault("capo", 0)
-    if type(capo) is not int or not 0 <= capo <= 7:
-        raise ValueError("Expected integer capo 0..7")
-    if not isinstance(score.get("guide"), str) or not score["guide"].strip():
-        raise ValueError("Supply a short playing guide")
-    return events
-
-
-def submit_bytes(data: bytes, duration: float, destination: Path) -> dict:
-    """Validate a score and publish its deterministic render only on success."""
-    if len(data) > MAX_SCORE_BYTES:
-        raise ValueError("Score too large")
-    try:
-        score = json.loads(data)
-        events = _event_score(score)
-    except (RecursionError, TypeError, OverflowError) as exc:
-        raise ValueError("Malformed score. Check JSON types and nesting.") from exc
-    destination = Path(destination)
-    destination.parent.mkdir(exist_ok=True, parents=True)
-    with tempfile.TemporaryDirectory(dir=destination.parent) as tmp:
-        output = Path(tmp) / "guitar.wav"
-        metrics = render(events, duration, output)
-        if metrics["invalid_notes"]:
-            raise ValueError(
-                f"Invalid zero-based event indices {metrics['invalid_indices']}. Check start, string 1..6, absolute fret 0..24, length .005..30, velocity 0..1."
-            )
-        if metrics["rms"] < 0.0001:
-            raise ValueError("Empty or silent guitar")
-        events.sort()
-        diag = {"relative_max_fret_span": _reach(events, score["capo"], duration)}
-        output.replace(destination)
-    return dict(score=score, events=events, diagnostics=diag, metrics=metrics)
-
-
-def submit(workspace: Path, path: str, duration: float, destination: Path) -> dict:
-    """Read a sandbox JSON file and render to a trusted host destination."""
-    with _workspace_file(workspace, path, MAX_SCORE_BYTES) as source:
-        return submit_bytes(source.read(MAX_SCORE_BYTES + 1), duration, destination)
 
 
 def _with_controls(code, path):

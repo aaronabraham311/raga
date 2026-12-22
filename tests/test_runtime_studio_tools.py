@@ -8,7 +8,8 @@ import pytest
 from scipy.io import wavfile
 
 from runner.arrangement.free_render import render
-from runner.arrangement.studio_tools import listen, listen_bytes, submit, submit_bytes
+from runner.arrangement.performance import submit, submit_bytes
+from runner.arrangement.studio_tools import listen, listen_bytes
 
 
 def wav_bytes(samples, rate=22050):
@@ -101,11 +102,13 @@ def test_event_score_replay_and_capo(tmp_path):
     (tmp_path / "score.json").write_bytes(events_bytes(events, 3))
     target = tmp_path / "render.wav"
     doc = submit(tmp_path, "score.json", 3, target)
-    assert doc["diagnostics"]["relative_max_fret_span"] == 0
-    assert doc["score"]["capo"] == 3 and doc["events"] == sorted(events)
-    assert doc["metrics"]["rms"] > 0
+    assert doc.diagnostics.relative_max_fret_span == 0
+    assert doc.score.capo == 3 and doc.model_dump(mode="json")["events"] == sorted(
+        events
+    )
+    assert doc.metrics.rms > 0
     replay = tmp_path / "replay.wav"
-    render(doc["events"], 3, replay)
+    render(doc.events, 3, replay)
     assert target.read_bytes() == replay.read_bytes()
 
 
@@ -117,8 +120,8 @@ def test_event_score_replay_and_capo(tmp_path):
         ([[0, 2, 1, 0.2, 0.7]], "below capo"),
         ([[0, 1, 2, 0.2, 0.7], [0.004, 1, 4, 0.2, 0.6]], "struck twice"),
         ([[0, 1, 3, 0.4, 0.7], [0, 2, 8, 0.4, 0.6]], "four frets"),
-        ([[0, 9, 2, 0.4, 0.7]], "indices"),
-        ([[0, 1, float("nan"), 0.4, 0.7]], "indices"),
+        ([[0, 9, 2, 0.4, 0.7]], r"events\[0\]"),
+        ([[0, 1, float("nan"), 0.4, 0.7]], r"events\[0\]"),
     ],
 )
 def test_failed_submit_preserves_previous_render(tmp_path, events, reason):

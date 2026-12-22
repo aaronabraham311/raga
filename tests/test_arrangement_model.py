@@ -229,7 +229,7 @@ def test_application_job_composes_adapter_and_engine(tmp_path, monkeypatch):
     )
     assert status["status"] == "complete" and status["actions"] == 1
     assert sandbox.terminated and budget.total() == 0.02
-    assert (tmp_path / "attempt/guitar.wav").read_bytes().startswith(b"RIFF")
+    assert (tmp_path / "attempt/result/guitar.wav").read_bytes().startswith(b"RIFF")
 
 
 def test_request_prefix_cannot_escape_trusted_attempt(tmp_path):
