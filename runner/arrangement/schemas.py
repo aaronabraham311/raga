@@ -1,8 +1,9 @@
+from dataclasses import dataclass
 from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from runner.enums import PerformanceArtifact
+from runner.enums import AudioFormat, PerformanceArtifact
 
 
 class ArrangementConfig(BaseModel):
@@ -92,3 +93,22 @@ class AcceptedPerformance(BaseModel):
     events: list[GuitarEvent] = Field(max_length=30000)
     diagnostics: PerformanceDiagnostics
     metrics: RenderMetrics
+
+
+@dataclass(frozen=True, slots=True)
+class AudioMetadata:
+    sha256: str
+    sample_rate: int
+    channels: int
+    frame_count: int
+    duration_seconds: float
+
+
+@dataclass(frozen=True, slots=True)
+class PreparedAudio:
+    source_sha256: str
+    source_format: AudioFormat
+    source_sample_rate: int
+    source_channels: int
+    wav: bytes
+    metadata: AudioMetadata
