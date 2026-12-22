@@ -1,0 +1,243 @@
+import base64
+import io
+import json
+import urllib.error
+from email.message import Message
+
+import pytest
+
+from runner import arranger
+from runner.arrangement.model import Budget, OpenRouterPythonModel
+from runner.arrangement.schemas import ArrangementConfig, ModelConfig
+from scripts.sandbox_smoke import synthetic_wav
+
+INFO = {
+    "pricing": {"prompt": "0.000001", "completion": "0.000002", "audio": "0.000003"}
+}
+
+
+def response(*, status="completed", cost=0.02, generation="fake-generation"):
+    return dict(
+        id=generation,
+        model="test/selected",
+        status=status,
+        usage=dict(cost=cost),
+        output=[
+            dict(
+                type="message",
+                content=[dict(type="output_text", text="```python\npass\n```")],
+            )
+        ],
+    )
+
+
+class Transport:
+    def __init__(self, response_value):
+        self.response_value = response_value
+        self.calls = []
+        self.before_dispatch = lambda: None
+
+    def __call__(self, path, body=None, **kwargs):
+        self.calls.append((path, body))
+        if path in ("credits", "auth/key"):
+            return dict(
+                data=dict(total_credits=100, total_usage=0, limit_remaining=100)
+            )
+        if path.startswith("generation?"):
+            return dict(data=dict(total_cost=0.02))
+        assert path == "responses"
+        self.before_dispatch()
+        kwargs["progress"]("header-generation")
+        kwargs["response_path"].write_text("synthetic-envelope")
+        if isinstance(self.response_value, BaseException):
+            raise self.response_value
+        return self.response_value
+
+
+def model(tmp_path, transport, **kwargs):
+    budget = Budget(tmp_path, 1, transport=transport)
+    adapter = OpenRouterPythonModel(
+        config=ModelConfig(model_id="test/selected", **kwargs),
+        request_prefix="job-test",
+        folder=tmp_path / "attempt",
+        budget=budget,
+        catalog_entry=INFO,
+        transport=transport,
+    )
+    return budget, adapter
+
+
+def test_single_model_request_and_recording(tmp_path):
+    transport = Transport(response())
+    budget, adapter = model(tmp_path, transport, provider="test-provider")
+    assert transport.calls == []
+
+    def reserved_first():
+        rows = json.loads((tmp_path / "ledger.json").read_text())
+        assert rows["job-test-00"]["state"] == "pending"
+
+    transport.before_dispatch = reserved_first
+    audio = synthetic_wav()
+    reply, receipt = adapter("Synthetic prompt", audio, 16384)
+    assert reply == "```python\npass\n```" and receipt == "job-test-00"
+    body = next(body for path, body in transport.calls if path == "responses")
+    assert body == dict(
+        model="test/selected",
+        input=[
+            dict(
+                role="user",
+                content=[
+                    dict(
+                        type="input_audio",
+                        audio_url="data:audio/wav;base64,"
+                        + base64.b64encode(audio).decode(),
+                    ),
+                    dict(type="input_text", text="Synthetic prompt"),
+                ],
+            )
+        ],
+        max_output_tokens=16384,
+        reasoning={"effort": "low"},
+        store=False,
+        provider=dict(
+            require_parameters=True,
+            allow_fallbacks=False,
+            data_collection="deny",
+            only=["test-provider"],
+            max_price=dict(prompt=3.0 * 1.12, completion=2.0 * 1.12, request=0),
+        ),
+    )
+    record = json.loads((tmp_path / "attempt/requests/job-test-00.json").read_text())
+    assert record["reply"] == reply and record["cost"] == 0.02
+    assert record["audio_sha256"] == arranger.digest(audio)
+    assert budget.rows[receipt]["state"] == "settled" and budget.total() == 0.02
+    assert (
+        tmp_path / "attempt/requests/job-test-00.response"
+    ).read_text() == "synthetic-envelope"
+
+
+def test_configured_effort_tokens_and_text_only_input(tmp_path):
+    transport = Transport(response())
+    _, adapter = model(tmp_path, transport, reasoning_effort="medium")
+    adapter("Synthetic", None, 123)
+    body = transport.calls[-1][1]
+    assert body["max_output_tokens"] == 123 and body["reasoning"] == {
+        "effort": "medium"
+    }
+    assert body["input"][0]["content"] == [dict(type="input_text", text="Synthetic")]
+    assert "only" not in body["provider"]
+
+
+def test_incomplete_is_charged_but_not_executable(tmp_path):
+    transport = Transport(response(status="incomplete"))
+    budget, adapter = model(tmp_path, transport)
+    assert adapter("Synthetic", None, 16384) == ("", "job-test-00")
+    assert budget.total() == 0.02
+    record = json.loads((tmp_path / "attempt/requests/job-test-00.json").read_text())
+    assert record["response_status"] == "incomplete" and record["reply"].startswith(
+        "```python"
+    )
+
+
+def test_missing_cost_uses_generation_receipt(tmp_path):
+    transport = Transport(response(cost=None))
+    budget, adapter = model(tmp_path, transport)
+    adapter("Synthetic", None, 100)
+    assert transport.calls[-1][0] == "generation?id=fake-generation"
+    assert budget.total() == 0.02
+
+
+def test_missing_billing_stops_next_dispatch(tmp_path):
+    transport = Transport(response(cost=None, generation=None))
+    budget, adapter = model(tmp_path, transport)
+    with pytest.raises(RuntimeError, match="omitted billing"):
+        adapter("Synthetic", None, 100)
+    assert budget.rows["job-test-00"]["state"] == "unknown"
+    with pytest.raises(RuntimeError, match="Unknown billing"):
+        adapter("Synthetic", None, 100)
+    assert sum(path == "responses" for path, _ in transport.calls) == 1
+
+
+def test_transport_failure_preserves_early_generation_receipt(tmp_path):
+    transport = Transport(TimeoutError("synthetic timeout"))
+    budget, adapter = model(tmp_path, transport)
+    with pytest.raises(TimeoutError):
+        adapter("Synthetic", None, 100)
+    assert transport.calls[-1][0] == "generation?id=header-generation"
+    assert budget.total() == 0.02
+    record = json.loads((tmp_path / "attempt/requests/job-test-00.json").read_text())
+    assert record["state"] == "failed" and record["generation"] == "header-generation"
+
+
+def test_provider_rejection_retains_record(tmp_path):
+    error = urllib.error.HTTPError(
+        "https://example.invalid", 400, "Synthetic", Message(), io.BytesIO(b"rejected")
+    )
+    transport = Transport(error)
+    budget, adapter = model(tmp_path, transport)
+    with pytest.raises(RuntimeError, match="HTTP 400"):
+        adapter("Synthetic", None, 100)
+    assert budget.total() == 0
+    record = json.loads((tmp_path / "attempt/requests/job-test-00.json").read_text())
+    assert record["http"] == 400 and record["state"] == "rejected"
+
+
+def test_application_job_composes_adapter_and_engine(tmp_path, monkeypatch):
+    transport = Transport(response())
+    budget, adapter = model(tmp_path, transport)
+    score = dict(
+        capo=0,
+        guide="Synthetic",
+        events=[[i * 0.09, 1, 0, 0.05, 0.5] for i in range(10)],
+    )
+
+    class Sandbox:
+        sandbox_id = "synthetic"
+        image_revision = "synthetic-image"
+        terminated = False
+
+        def upload(self, *args):
+            pass
+
+        def terminate(self):
+            self.terminated = True
+
+    sandbox = Sandbox()
+
+    class Studio:
+        def __init__(self, remote):
+            assert remote is sandbox
+
+        def prepare(self):
+            pass
+
+        def execute(self, code):
+            assert code == "pass"
+            return 0, "", dict(submit="part.json")
+
+        def artifact(self, path):
+            return json.dumps(score).encode()
+
+    monkeypatch.setattr(arranger, "ModalStudio", Studio)
+    status = arranger.run_arrangement(
+        synthetic_wav(),
+        "test/selected",
+        tmp_path / "attempt",
+        adapter,
+        config=ArrangementConfig(),
+        create_sandbox=lambda: sandbox,
+    )
+    assert status["status"] == "complete" and status["actions"] == 1
+    assert sandbox.terminated and budget.total() == 0.02
+    assert (tmp_path / "attempt/guitar.wav").read_bytes().startswith(b"RIFF")
+
+
+def test_request_prefix_cannot_escape_trusted_attempt(tmp_path):
+    with pytest.raises(ValueError, match="safe request prefix"):
+        OpenRouterPythonModel(
+            config=ModelConfig(model_id="test/selected"),
+            request_prefix="../escape",
+            folder=tmp_path,
+            budget=None,
+            catalog_entry=INFO,
+        )

@@ -13,6 +13,6 @@ Start with short local audio → timed chords → playable voicings. Distinguish
 
 Proceed with authorized local implementation and verification. If a musical choice or missing clip blocks evaluation, request that input and continue independent setup. Historical budget suggestions do not authorize spending.
 
-Verify changed behavior with actual output; report what ran and what remains untested. Read neighboring `raga-evaluate/SKILL.md` for comparisons or improvement claims.
+Use neighboring `raga-verify/SKILL.md` to select checks for the changed behavior and prepare reviewable PR evidence. Read `raga-evaluate/SKILL.md` for comparisons or improvement claims.
 
 Report artifacts, checks, results, blockers, and next action in the task, PR, or session response. Documentation or architecture alone cannot complete an implementation milestone.

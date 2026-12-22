@@ -1,3 +1,5 @@
+from pathlib import Path
+
 import modal
 from modal.exception import TimeoutError as ModalTimeoutError
 from modal.stream_type import StreamType
@@ -8,12 +10,22 @@ CPU_LIMIT = 2.0
 MEMORY_LIMIT_MIB = 2048
 LIFETIME_SECONDS = 300
 COMMAND_TIMEOUT_SECONDS = 60
+KERNEL_SOCKET = "/tmp/raga-python.sock"
 
 
 class ModalSandbox:
-    def __init__(self, sandbox: modal.Sandbox, image_revision: str) -> None:
+    def __init__(
+        self,
+        sandbox: modal.Sandbox,
+        image_revision: str,
+        *,
+        persistent_python: bool = False,
+        command_timeout_seconds: int = COMMAND_TIMEOUT_SECONDS,
+    ) -> None:
         self._sandbox = sandbox
         self._image_revision = image_revision
+        self.persistent_python = persistent_python
+        self.command_timeout_seconds = command_timeout_seconds
 
     @property
     def sandbox_id(self) -> str:
@@ -24,26 +36,74 @@ class ModalSandbox:
         return self._image_revision
 
     @classmethod
-    def create(cls) -> ModalSandbox:
+    def create(
+        cls,
+        *,
+        persistent_python: bool = False,
+        command_timeout_seconds: int = COMMAND_TIMEOUT_SECONDS,
+        memory_limit_mib: int = MEMORY_LIMIT_MIB,
+        single_threaded: bool = False,
+        lifetime_seconds: int = LIFETIME_SECONDS,
+        cpu_limit: float = CPU_LIMIT,
+    ) -> ModalSandbox:
         app = modal.App.lookup("raga-sandboxes", create_if_missing=True)
         image = modal.Image.debian_slim(python_version="3.15.3").uv_pip_install(
             "numpy==2.5.5", "scipy==1.18.1"
         )
         image.build(app)
         revision = image.object_id
+        entrypoint = ["sleep", "infinity"]
+        if persistent_python:
+            driver = Path(__file__).with_name("python_kernel.py").read_text()
+            entrypoint = [
+                "python",
+                "-I",
+                "-u",
+                "-c",
+                driver,
+                KERNEL_SOCKET,
+                "/tmp/raga",
+            ]
+        numerical_environment: dict = (
+            {
+                "env": {
+                    "OPENBLAS_NUM_THREADS": "1",
+                    "VECLIB_MAXIMUM_THREADS": "1",
+                    "OMP_NUM_THREADS": "1",
+                }
+            }
+            if single_threaded
+            else {}
+        )
         sandbox = modal.Sandbox.create(
-            "sleep",
-            "infinity",
+            *entrypoint,
             app=app,
             image=image,
-            cpu=(CPU_LIMIT, CPU_LIMIT),
-            memory=(MEMORY_LIMIT_MIB, MEMORY_LIMIT_MIB),
-            timeout=LIFETIME_SECONDS,
+            cpu=(cpu_limit, cpu_limit),
+            memory=(memory_limit_mib, memory_limit_mib),
+            timeout=lifetime_seconds,
             block_network=True,
             include_oidc_identity_token=False,
             workdir="/tmp",
+            **numerical_environment,
         )
-        return cls(sandbox, revision)
+        return cls(
+            sandbox,
+            revision,
+            persistent_python=persistent_python,
+            command_timeout_seconds=command_timeout_seconds,
+        )
+
+    def run_cell(self, code: str, output: str, limit: int) -> int:
+        if not self.persistent_python:
+            raise RuntimeError("No persistent Python session")
+        client = Path(__file__).with_name("python_cell.py").read_text()
+        status = self.run(
+            "python", "-I", "-c", client, KERNEL_SOCKET, code, output, str(limit)
+        )
+        if status not in (0, 1):
+            raise RuntimeError("Persistent Python worker disconnected")
+        return status
 
     def upload(self, path: str, data: bytes) -> None:
         self._sandbox.filesystem.write_bytes(data, path)
@@ -55,7 +115,7 @@ class ModalSandbox:
                 *command,
                 stdout=StreamType.DEVNULL,
                 stderr=StreamType.DEVNULL,
-                timeout=COMMAND_TIMEOUT_SECONDS,
+                timeout=self.command_timeout_seconds,
             )
             return process.wait()
         except ModalTimeoutError as exc:
@@ -74,7 +134,7 @@ class ModalSandbox:
                 "--",
                 path,
                 stderr=StreamType.DEVNULL,
-                timeout=COMMAND_TIMEOUT_SECONDS,
+                timeout=self.command_timeout_seconds,
                 text=False,
             )
             data = bytearray()
