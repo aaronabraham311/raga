@@ -47,3 +47,8 @@ class RunEnvironment(StrEnum):
 
 class PerformanceArtifact(StrEnum):
     GUITAR = "guitar.wav"
+
+
+class AudioFormat(StrEnum):
+    WAV = "wav"
+    MP3 = "mp3"
