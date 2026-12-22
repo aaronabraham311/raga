@@ -122,7 +122,7 @@ def test_loop_feedback_submission_and_teardown(tmp_path, monkeypatch):
     )
     assert all(call[2] == 16384 for call in calls)
     assert "NameError" in calls[1][0]
-    assert (tmp_path / "attempt/guitar.wav").is_file()
+    assert (tmp_path / "attempt/result/guitar.wav").is_file()
     with pytest.raises(ValueError, match="fresh attempt"):
         arranger.run_arrangement(synthetic_wav(), "test", tmp_path / "attempt", request)
 
@@ -299,8 +299,8 @@ def test_valid_event_submission_has_no_note_count_or_coverage_threshold(
         synthetic_wav(), "test", folder, request, create_sandbox=lambda: sandbox
     )
     assert result["status"] == "complete" and result["actions"] == len(calls) == 1
-    assert sandbox.terminated and (folder / "guitar.wav").is_file()
-    part = json.loads((folder / "part.json").read_text())
+    assert sandbox.terminated and (folder / "result/guitar.wav").is_file()
+    part = json.loads((folder / "result/part.json").read_text())
     assert part["events"] == events
 
 
@@ -364,4 +364,56 @@ def test_recovery_replays_current_feedback_and_preserves_original_records(
     assert "feedback_filter" not in result
     history = json.loads((folder / "history.json").read_text())
     assert all("feedback_filter" not in row for row in history)
+    assert sandbox.terminated
+
+
+def test_failed_publication_does_not_end_model_session(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from runner.arrangement.performance import load_result
+
+    sandbox = Sandbox()
+    folder = tmp_path / "attempt"
+    calls = []
+    document = dict(capo=0, guide="Test", events=[[0, 1, 0, 0.2, 0.5]])
+
+    class Studio:
+        def __init__(self, remote):
+            assert remote is sandbox
+
+        def prepare(self):
+            pass
+
+        def execute(self, code):
+            return 0, "", {"submit": "part.json"}
+
+        def artifact(self, path):
+            return json.dumps(document).encode()
+
+    original_write = Path.write_text
+    failures = 0
+
+    def fail_once(path, *args, **kwargs):
+        nonlocal failures
+        if path.name == "part.json" and failures == 0:
+            failures += 1
+            raise OSError("injected manifest write failure")
+        return original_write(path, *args, **kwargs)
+
+    def request(text, audio, limit):
+        assert not (folder / "result").exists()
+        calls.append(text)
+        return "pass", "fixture"
+
+    monkeypatch.setattr(Path, "write_text", fail_once)
+    monkeypatch.setattr(arranger, "ModalStudio", Studio)
+    status = arranger.run_arrangement(
+        synthetic_wav(), "test", folder, request, create_sandbox=lambda: sandbox
+    )
+    assert failures == 1 and len(calls) == 2
+    assert "injected manifest write failure" in calls[1]
+    assert status["status"] == "complete" and status["result_dir"] == "result"
+    history = json.loads((folder / "history.json").read_text())
+    assert "submitted" not in history[0] and history[1]["submitted"] == "part.json"
+    assert load_result(folder / status["result_dir"]).score.guide == "Test"
     assert sandbox.terminated

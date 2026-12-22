@@ -43,3 +43,7 @@ class TraceEventKind(StrEnum):
 class RunEnvironment(StrEnum):
     DEVELOPMENT = "development"
     PRODUCTION = "production"
+
+
+class PerformanceArtifact(StrEnum):
+    GUITAR = "guitar.wav"

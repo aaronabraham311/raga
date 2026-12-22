@@ -2,7 +2,7 @@ import json
 
 import pytest
 
-from runner.arrangement.studio_tools import submit_bytes
+from runner.arrangement.performance import submit_bytes
 from runner.arranger import digest
 from scripts.verify_arrangement_extraction import fingerprint, verify
 
@@ -19,7 +19,7 @@ def test_saved_submission_verification_is_read_only_and_detects_drift(tmp_path):
         attempt / "guitar.wav",
     )
     part = attempt / "part.json"
-    part.write_text(json.dumps(document))
+    part.write_text(document.model_dump_json())
     manifest = tmp_path / "baseline.json"
     manifest.write_text(
         json.dumps(

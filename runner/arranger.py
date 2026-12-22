@@ -9,12 +9,12 @@ import zipfile
 from pathlib import Path
 
 from runner.arrangement.parsers import python_program
+from runner.arrangement.performance import publish_result
 from runner.arrangement.prompts import clean, prompt
 from runner.arrangement.schemas import ArrangementConfig
 from runner.arrangement.studio_tools import (
     MAX_SCORE_BYTES,
     _with_controls,
-    submit_bytes,
 )
 from runner.modal_sandbox import ModalSandbox
 from runner.sandbox import MAX_READ_BYTES, open_clip
@@ -284,11 +284,9 @@ def run_arrangement(
                         )
                     elif control and "submit" in control:
                         submitted = studio.artifact(control["submit"])
-                        # Render before publishing so failed validation preserves prior drafts.
-                        candidate = folder / "candidate.wav"
-                        accepted = submit_bytes(submitted, duration, candidate)
-                        candidate.replace(folder / "guitar.wav")
-                        save(folder / "part.json", accepted)
+                        accepted = publish_result(
+                            submitted, duration, folder / "result"
+                        )
                         record["submitted"] = control["submit"]
                 except (
                     ValueError,
@@ -303,7 +301,7 @@ def run_arrangement(
                 history.append(record)
                 save(folder / "history.json", history)
                 if accepted is not None:
-                    status["status"] = "complete"
+                    status.update(status="complete", result_dir="result")
                     break
             else:
                 raise RuntimeError("Action limit reached without a valid arrangement")
