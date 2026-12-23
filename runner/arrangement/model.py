@@ -10,8 +10,11 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from runner.arrangement.schemas import ModelConfig
+from pydantic import JsonValue
+
+from runner.arrangement.schemas import ModelConfig, RequestReceipt
 from runner.arranger import digest, save
+from runner.enums import RequestState
 from runner.tracing import redact
 
 
@@ -152,7 +155,7 @@ class OpenRouterPythonModel:
             (len(prompt.encode()) + (25000 if audio else 2048)) * prompt_rate
             + limit * completion_rate
         )
-        provider: dict = dict(
+        provider: dict[str, JsonValue] = dict(
             require_parameters=True,
             allow_fallbacks=False,
             data_collection="deny",
@@ -182,37 +185,48 @@ class OpenRouterPythonModel:
             provider=provider,
             store=False,
         )
-        self.budget.reserve(key, reservation)
-        record: dict = dict(
+        receipt = RequestReceipt(
             id=key,
             model=self.config.model_id,
-            config=self.config.model_dump(),
+            config=self.config,
             prompt=prompt,
             audio_sha256=digest(audio) if audio else None,
             provider_rule=provider,
             max_output_tokens=limit,
-            state="pending",
+            state=RequestState.PENDING,
             cost=None,
         )
+        self.budget.reserve(key, reservation)
         path = self.folder / "requests" / (key + ".json")
-        save(path, record)
+
+        def save_receipt():
+            # Omit only unset top-level fields; retain the complete model config.
+            save(
+                path,
+                receipt.model_dump(
+                    mode="json",
+                    exclude=set(RequestReceipt.model_fields) - receipt.model_fields_set,
+                ),
+            )
+
+        save_receipt()
         started = time.monotonic()
 
         def progress(generation):
             if generation:
-                record["generation"] = generation
-                save(path, record)
+                receipt.generation = generation
+                save_receipt()
 
-        def check_receipt(record):
-            if record["cost"] is not None or not record.get("generation"):
+        def lookup_billing(receipt: RequestReceipt):
+            if receipt.cost is not None or not receipt.generation:
                 return
             try:
-                receipt = self.transport(
-                    "generation?id=" + urllib.parse.quote(record["generation"])
+                billing = self.transport(
+                    "generation?id=" + urllib.parse.quote(receipt.generation)
                 )["data"]
-                record["cost"] = reported_cost(receipt.get("total_cost"))
+                receipt.cost = reported_cost(billing.get("total_cost"))
             except Exception as exc:
-                record["receipt_error"] = redact(str(exc))[:700]
+                receipt.receipt_error = redact(str(exc))[:700]
 
         try:
             try:
@@ -226,13 +240,12 @@ class OpenRouterPythonModel:
                 cost = reported_cost(usage.get("cost"))
                 if "cost" in usage:
                     usage["cost"] = cost
-                record.update(
-                    generation=response.get("id") or record.get("generation"),
-                    response_status=response.get("status"),
-                    usage=usage,
-                    actual_model=response.get("model"),
-                    cost=cost,
-                )
+                # Record known billing before validating optional provider metadata.
+                receipt.cost = cost
+                receipt.generation = response.get("id") or receipt.generation
+                receipt.response_status = response.get("status")
+                receipt.usage = usage
+                receipt.actual_model = response.get("model")
                 reply = "".join(
                     item.get("text", "")
                     for output in response.get("output", [])
@@ -240,14 +253,12 @@ class OpenRouterPythonModel:
                     for item in output.get("content", [])
                     if item.get("type") == "output_text"
                 )
-                record["reply"] = reply
+                receipt.reply = reply
             except urllib.error.HTTPError as exc:
-                record.update(
-                    state="rejected",
-                    http=exc.code,
-                    error=redact(exc.read(4096).decode(errors="replace")),
-                )
-                if not record.get("generation") and exc.code in (
+                receipt.state = RequestState.REJECTED
+                receipt.http = exc.code
+                receipt.error = redact(exc.read(4096).decode(errors="replace"))
+                if not receipt.generation and exc.code in (
                     400,
                     401,
                     402,
@@ -256,33 +267,35 @@ class OpenRouterPythonModel:
                     422,
                     429,
                 ):
-                    record["cost"] = 0.0
-                check_receipt(record)
+                    receipt.cost = 0.0
+                lookup_billing(receipt)
                 raise RuntimeError(
                     f"OpenRouter rejected request: HTTP {exc.code}"
                 ) from None
             except KeyboardInterrupt:
                 raise
             except BaseException:
-                check_receipt(record)
+                lookup_billing(receipt)
                 raise
             else:
-                check_receipt(record)
-                if record["cost"] is None:
+                lookup_billing(receipt)
+                if receipt.cost is None:
                     raise RuntimeError(
                         "Provider omitted billing; pause for reconciliation"
                     )
                 # Incomplete responses are retained and charged, but never executed.
-                record["state"] = "completed"
+                receipt.state = RequestState.COMPLETED
                 return (reply if response.get("status") == "completed" else ""), key
         except KeyboardInterrupt:
-            record.update(state="cancelled", error="Cancelled by user")
+            receipt.state = RequestState.CANCELLED
+            receipt.error = "Cancelled by user"
             raise
         except BaseException as exc:
-            if record["state"] != "rejected":
-                record.update(state="failed", error=redact(str(exc)))
+            if receipt.state != RequestState.REJECTED:
+                receipt.state = RequestState.FAILED
+                receipt.error = redact(str(exc))
             raise
         finally:
-            record["seconds"] = time.monotonic() - started
-            save(path, record)
-            self.budget.settle(key, record["cost"])
+            receipt.seconds = time.monotonic() - started
+            save_receipt()
+            self.budget.settle(key, receipt.cost)
