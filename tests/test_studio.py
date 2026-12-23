@@ -767,7 +767,7 @@ def test_delete_cleanup_survives_file_failure_and_retries(
     from sqlalchemy import select
     from sqlalchemy.orm import Session
 
-    from studio.models import SongDeletionRecord
+    from studio.models import SongRecord, SongVersionRecord
 
     source, bundle = saved
     library = Library(tmp_path / "library")
@@ -786,7 +786,16 @@ def test_delete_cleanup_survives_file_failure_and_retries(
         assert library.list_songs() == []
         assert version.is_dir()
         with Session(library.engine) as session:
-            assert session.get(SongDeletionRecord, receipt.song_id) is not None
+            song = session.get(SongRecord, receipt.song_id)
+            assert song is not None and song.deleted_at is not None
+            assert session.get(SongVersionRecord, receipt.song_version_id) is not None
+            assert session.get(SongVersionRecord, second.song_version_id) is not None
+        with pytest.raises(NotFound):
+            library.get_song(receipt.song_id)
+        with pytest.raises(NotFound):
+            library.source_audio(receipt.song_id)
+        with pytest.raises(NotFound):
+            library.get_song_version(receipt.song_version_id)
     if restart:
         library.close()
         library = Library(tmp_path / "library")
@@ -796,7 +805,8 @@ def test_delete_cleanup_survives_file_failure_and_retries(
     assert not (library.root / "song_versions" / second.song_version_id).exists()
     assert not list((library.root / "audio").iterdir())
     with Session(library.engine) as session:
-        assert session.scalar(select(SongDeletionRecord)) is None
+        assert session.scalar(select(SongRecord)) is None
+        assert session.scalar(select(SongVersionRecord)) is None
 
 
 def test_pending_deletion_preserves_reimported_audio(tmp_path, saved, monkeypatch):
@@ -816,6 +826,69 @@ def test_pending_deletion_preserves_reimported_audio(tmp_path, saved, monkeypatc
     assert library.get_song(replacement.song_id).version_count == 1
     assert library.source_audio(replacement.song_id).read_bytes() == source.read_bytes()
     assert library.get_song_version(replacement.song_version_id)
+
+
+@pytest.mark.parametrize("crash_point", ["directory", "commit"])
+def test_process_crash_during_cleanup_resumes_with_related_rows(
+    tmp_path, saved, crash_point
+):
+    from sqlalchemy.orm import Session
+
+    from studio.models import SongRecord, SongVersionRecord
+
+    source, bundle = saved
+    library = Library(tmp_path / "library")
+    first = library.import_song_version(source, bundle, "Crash study")
+    second = library.import_song_version(
+        source, bundle, "Crash study", new_version=True
+    )
+    program = """
+import os
+import shutil
+import sys
+from pathlib import Path
+from sqlalchemy import event
+from sqlalchemy.orm import Session
+from studio.models import SongRecord
+from studio.store import Library
+
+library = Library(Path(sys.argv[1]))
+original = shutil.rmtree
+def crash_after_directory(path):
+    original(path)
+    os._exit(91)
+def crash_before_commit(session):
+    if session.get(SongRecord, sys.argv[2]) is None:
+        os._exit(91)
+if sys.argv[3] == "directory":
+    shutil.rmtree = crash_after_directory
+else:
+    event.listen(Session, "before_commit", crash_before_commit)
+library.delete_song(sys.argv[2])
+"""
+    completed = subprocess.run(
+        [sys.executable, "-c", program, str(library.root), first.song_id, crash_point],
+        capture_output=True,
+        text=True,
+        timeout=20,
+    )
+    assert completed.returncode == 91, completed.stderr
+    remaining = list((library.root / "song_versions").iterdir())
+    assert len(remaining) == (1 if crash_point == "directory" else 0)
+    with Session(library.engine) as session:
+        song = session.get(SongRecord, first.song_id)
+        assert song is not None and song.deleted_at is not None
+        assert session.get(SongVersionRecord, first.song_version_id) is not None
+        assert session.get(SongVersionRecord, second.song_version_id) is not None
+    assert library.list_songs() == []
+    library.close()
+    library = Library(tmp_path / "library")
+    assert not list((library.root / "song_versions").iterdir())
+    assert not list((library.root / "audio").iterdir())
+    with Session(library.engine) as session:
+        assert session.get(SongRecord, first.song_id) is None
+        assert session.get(SongVersionRecord, first.song_version_id) is None
+        assert session.get(SongVersionRecord, second.song_version_id) is None
 
 
 def test_http_delete_origin_read_only_and_pending_cleanup(tmp_path, saved, monkeypatch):

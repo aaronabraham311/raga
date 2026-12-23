@@ -52,7 +52,11 @@ class Jobs:
 
     def get(self, job_id: str) -> StoredJob:
         with Session(self.library.engine) as session:
-            row = session.get(JobRecord, _id(job_id))
+            row = session.scalar(
+                select(JobRecord)
+                .join(SongRecord, JobRecord.song_id == SongRecord.id)
+                .where(JobRecord.id == _id(job_id), SongRecord.deleted_at.is_(None))
+            )
             if row is None:
                 raise NotFound("Unknown job")
             return _stored(row)
@@ -64,6 +68,7 @@ class Jobs:
             rows = session.execute(
                 select(JobRecord, SongRecord.title)
                 .join(SongRecord, JobRecord.song_id == SongRecord.id)
+                .where(SongRecord.deleted_at.is_(None))
                 .order_by(
                     JobRecord.status.in_(ACTIVE).desc(),
                     JobRecord.created_at.desc(),
@@ -85,6 +90,9 @@ class Jobs:
         self, song_id: str, request: JobRequest, configuration: GenerationConfiguration
     ) -> Job:
         with self.library._write() as session:
+            song = session.get(SongRecord, _id(song_id))
+            if song is None or song.deleted_at is not None:
+                raise NotFound("Unknown song")
             previous = session.scalar(
                 select(JobRecord).where(JobRecord.request_id == request.request_id)
             )
@@ -93,9 +101,6 @@ class Jobs:
                 if job.song_id != song_id or job.submission != request:
                     raise Conflict("Request ID was already used for different work")
                 return public_job(job)
-            song = session.get(SongRecord, _id(song_id))
-            if song is None:
-                raise NotFound("Unknown song")
             if session.scalar(
                 select(JobRecord.id)
                 .where(JobRecord.billing_status == BillingStatus.UNKNOWN)
@@ -162,7 +167,11 @@ class Jobs:
                 return None
             row = session.scalar(
                 select(JobRecord)
-                .where(JobRecord.status == JobStatus.QUEUED)
+                .join(SongRecord, JobRecord.song_id == SongRecord.id)
+                .where(
+                    JobRecord.status == JobStatus.QUEUED,
+                    SongRecord.deleted_at.is_(None),
+                )
                 .order_by(JobRecord.created_at, JobRecord.id)
                 .limit(1)
             )
@@ -174,7 +183,11 @@ class Jobs:
 
     def cancel(self, job_id: str) -> Job:
         with self.library._write() as session:
-            row = session.get(JobRecord, _id(job_id))
+            row = session.scalar(
+                select(JobRecord)
+                .join(SongRecord, JobRecord.song_id == SongRecord.id)
+                .where(JobRecord.id == _id(job_id), SongRecord.deleted_at.is_(None))
+            )
             if row is None:
                 raise NotFound("Unknown job")
             if row.status in ACTIVE:
@@ -262,7 +275,12 @@ class Jobs:
         with Session(self.library.engine) as session:
             ids = list(
                 session.scalars(
-                    select(JobRecord.id).where(JobRecord.status == JobStatus.RUNNING)
+                    select(JobRecord.id)
+                    .join(SongRecord, JobRecord.song_id == SongRecord.id)
+                    .where(
+                        JobRecord.status == JobStatus.RUNNING,
+                        SongRecord.deleted_at.is_(None),
+                    )
                 )
             )
         for job_id in ids:
