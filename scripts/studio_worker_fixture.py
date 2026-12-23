@@ -4,6 +4,7 @@ from unittest.mock import patch
 
 from runner import arranger
 from runner.arrangement.audio import prepared_metadata
+from runner.arrangement.studio_tools import listen_bytes
 from studio.worker import execute_job
 
 MODELS = ("fixture/acoustic", "fixture/slow")
@@ -34,7 +35,7 @@ class FixtureStudio:
         raise NotImplementedError
 
 
-def fixture_job(library, job, cancelled):
+def fixture_job(library, job, cancelled, progress=None, *, walkthrough=False):
     if job.configuration.model.model_id == MODELS[1]:
         for _ in range(400):
             if cancelled():
@@ -53,8 +54,27 @@ def fixture_job(library, job, cancelled):
         ],
     )
 
+    def pause(seconds):
+        if walkthrough:
+            time.sleep(seconds)
+
     class Studio(FixtureStudio):
+        requested_clip = False
+
+        def prepare(self):
+            pause(1.4)
+
+        def execute(self, code):
+            pause(1.2)
+            if walkthrough and not self.requested_clip:
+                self.requested_clip = True
+                return 0, "", {"listen": ["song.wav", 0, 6]}
+            return super().execute(code)
+
         def artifact(self, path, *, playback=None):
+            pause(1.5)
+            if playback:
+                return listen_bytes(audio, *playback)
             return json.dumps(submission).encode()
 
     def transport(path, body=None, **kwargs):
@@ -75,6 +95,7 @@ def fixture_job(library, job, cancelled):
             }
         if path != "responses":
             raise AssertionError(path)
+        pause(2.5)
         response = {
             "id": "offline-fixture",
             "model": job.configuration.model.model_id,
@@ -99,4 +120,4 @@ def fixture_job(library, job, cancelled):
         patch.object(arranger, "ModalStudio", Studio),
         patch("runner.arranger.ModalSandbox.create", return_value=FixtureSandbox()),
     ):
-        execute_job(library, job, cancelled)
+        execute_job(library, job, cancelled, progress)

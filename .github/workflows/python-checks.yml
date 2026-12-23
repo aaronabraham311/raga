@@ -114,6 +114,14 @@ jobs:
       - name: Install locked dependencies
         run: uv sync --locked
 
+      - name: Cache npm downloads
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: ${{ runner.os }}-${{ runner.arch }}-npm-${{ hashFiles('client/package-lock.json') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ runner.arch }}-npm-
+
       - name: Check generated API types and TypeScript
         run: |
           uv run --locked python -m scripts.export_openapi
@@ -121,9 +129,6 @@ jobs:
           npm --prefix client run generate
           npm --prefix client run check
           git diff --exit-code -- client/openapi.json client/schema.d.ts
-
-      - name: Install audio decoder
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
 
       - name: Studio browser flows
         working-directory: client

@@ -699,6 +699,7 @@ def test_studio_web_import_is_local_opt_in_and_validated(tmp_path, saved):
         assert client.get("/api/v1/capabilities").json() == {
             "imports": True,
             "models": [],
+            "offline_fixture": False,
         }
         for bad in (
             {},

@@ -5,6 +5,7 @@ from pydantic import BaseModel, ConfigDict, Field, RootModel
 from runner.arrangement.schemas import (
     AcceptedPerformance,
     ArrangementConfig,
+    ArrangementStep,
     ModelConfig,
 )
 
@@ -87,6 +88,7 @@ class SongVersionImportReceipt(Schema):
 
 
 class StudioCapabilities(Schema):
+    offline_fixture: bool = False
     imports: bool
     models: list[ModelConfig]
 
@@ -102,6 +104,7 @@ class Job(Schema):
     id: str = Field(pattern=r"^[0-9a-f]{32}$")
     song_id: str = Field(pattern=r"^[0-9a-f]{32}$")
     status: JobStatus
+    activity: list[ArrangementStep] = Field(default_factory=list)
     song_version_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
     cost_usd: float | None = Field(default=None, ge=0)
     billing_status: BillingStatus = BillingStatus.NOT_STARTED
