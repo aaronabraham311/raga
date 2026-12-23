@@ -26,7 +26,7 @@ MANIFEST = json.loads((FIXTURES / "manifest.json").read_text())
 @pytest.mark.parametrize(
     "case", MANIFEST["prompt_cases"], ids=lambda case: case["name"]
 )
-def test_captured_prompts_change_only_removed_chart_offer(case, tmp_path):
+def test_captured_prompts_preserve_history_with_required_measures(case, tmp_path):
     if "packet_hex" in case:
         (tmp_path / "0.wav").write_bytes(bytes.fromhex(case["packet_hex"]))
     text, packet = prompt(
@@ -41,7 +41,16 @@ def test_captured_prompts_change_only_removed_chart_offer(case, tmp_path):
         " You may instead submit a chart using arrangement.score_render if preferred."
     )
     assert expected.count(removed_offer) == 1
-    assert text == expected.replace(removed_offer, "", 1)
+    before, addition = text.split("\nInclude measures:", 1)
+    measure_brief, after = addition.split("\n\nRecording ", 1)
+    assert '"start": 1.2, "end": 3.2, "numerator": 4, "denominator": 4' in measure_brief
+    assert (
+        "Every accepted performance requires at least one timed measure"
+        in measure_brief
+    )
+    assert "ordered, non-overlapping and within the recording" in measure_brief
+    assert "do not substitute an arbitrary constant-tempo grid" in measure_brief
+    assert before + "\nRecording " + after == expected.replace(removed_offer, "", 1)
     assert (hashlib.sha256(packet).hexdigest() if packet else None) == case[
         "attached_sha256"
     ]
@@ -250,7 +259,7 @@ assert {"Guitar", "pluck"} <= definitions
 assert inspect.getsource(picked_guitar.Guitar.render)
 events = [[0, 1, 0, .2, .5]]
 render(events, 1, 'sandbox.wav')
-submit_bytes(json.dumps(dict(capo=0,guide='Synthetic',events=events)).encode(), 1, Path('host.wav'))
+submit_bytes(json.dumps(dict(capo=0,guide='Synthetic',events=events,measures=[dict(start=0,end=1,numerator=4,denominator=4)])).encode(), 1, Path('host.wav'))
 assert Path('host.wav').read_bytes() == Path('sandbox.wav').read_bytes()
 print('independent imports, inspectable synthesis source and staged render match')
 """

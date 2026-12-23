@@ -8,7 +8,12 @@ from runner.arrangement.performance import load_result, publish_result
 
 def payload(events=None):
     return json.dumps(
-        dict(capo=2, guide="Let ring", events=events or [[0.1, 1, 2, 0.2, 0.5]])
+        dict(
+            measures=[dict(start=0, end=1, numerator=4, denominator=4)],
+            capo=2,
+            guide="Let ring",
+            events=events or [[0.1, 1, 2, 0.2, 0.5]],
+        )
     ).encode()
 
 
@@ -17,7 +22,7 @@ def test_standalone_result_and_immutable_publication(tmp_path):
     accepted = publish_result(payload(), 1, directory)
     assert {file.name for file in directory.iterdir()} == {"part.json", "guitar.wav"}
     assert accepted == load_result(directory)
-    assert accepted.schema_version == 1
+    assert accepted.schema_version == 2
     assert accepted.audio_file == "guitar.wav"
     original = {file.name: file.read_bytes() for file in directory.iterdir()}
     with pytest.raises(FileExistsError, match="already exists"):
@@ -28,7 +33,7 @@ def test_standalone_result_and_immutable_publication(tmp_path):
         load_result(directory)
 
 
-@pytest.mark.parametrize("version", [2, True, 1.0, "1", None])
+@pytest.mark.parametrize("version", [1, True, 2.0, "2", None])
 def test_unknown_version_is_not_silently_interpreted(tmp_path, version):
     directory = tmp_path / "result"
     publish_result(payload(), 1, directory)

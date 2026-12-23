@@ -386,6 +386,45 @@ header {
   position: relative;
   margin-top: 14px;
 }
+.measure-position {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-bottom: 22px;
+  font: 500 13px var(--mono);
+}
+.measure-position .picker {
+  border: 1px solid #ffffff80;
+  padding: 8px 12px;
+  border-radius: 6px;
+}
+.measure-position option {
+  background: var(--blue);
+  color: white;
+}
+.lanes.metered {
+  margin-top: 42px;
+}
+.measure-lines {
+  position: absolute;
+  inset: 0 0 0 var(--head);
+  pointer-events: none;
+}
+.measure-lines i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid #ffffff85;
+}
+.measure-lines span {
+  position: absolute;
+  top: -26px;
+  left: 6px;
+  font: 600 12px var(--mono);
+  color: #ecedff;
+}
 .lanes:after {
   content: "";
   position: absolute;

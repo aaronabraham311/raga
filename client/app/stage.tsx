@@ -16,8 +16,21 @@ function strings(events: Event[]) {
   return rows;
 }
 
-export function Stage({ version, now }: { version: Version; now: number }) {
+export function Stage({
+  version,
+  now,
+  ready,
+  seek,
+}: {
+  version: Version;
+  now: number;
+  ready: boolean;
+  seek: (time: number) => void;
+}) {
   const { events, score, metrics } = version.performance;
+  const measures = score.measures;
+  const measureIndex = measures.findIndex((m) => m.start <= now && now < m.end);
+  const currentMeasure = measures[measureIndex];
   const rows = useMemo(() => strings(events), [events]);
   let sounding = false;
   const lanes = rows.map((notes, i) => {
@@ -69,12 +82,63 @@ export function Stage({ version, now }: { version: Version; now: number }) {
   return (
     <section className="stage" aria-label="Live guitar part">
       <div className="wrap">
+        <div className="measure-position">
+          <span data-testid="measure-position">
+            {currentMeasure
+              ? `Measure ${measureIndex + 1} of ${measures.length} · ${currentMeasure.numerator}/${currentMeasure.denominator}`
+              : now < measures[0].start
+                ? "Before first measure"
+                : now >= measures.at(-1)!.end
+                  ? "After last measure"
+                  : "Between measures"}
+          </span>
+          <label className="picker">
+            Jump to measure
+            <select
+              aria-label="Jump to measure"
+              disabled={!ready}
+              value={measureIndex < 0 ? "" : measureIndex}
+              onChange={(e) => seek(measures[+e.target.value].start)}
+            >
+              <option value="" disabled>
+                Choose measure
+              </option>
+              {measures.map((m, i) => (
+                <option value={i} key={m.start}>
+                  {i + 1} · {m.numerator}/{m.denominator}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
         <div className="stage-head">
           <span>String</span>
           <span>Now</span>
           <span>Upcoming frets</span>
         </div>
-        <div className="lanes">{lanes}</div>
+        <div className="lanes metered">
+          <div className="measure-lines" aria-hidden="true">
+            {measures.flatMap((m, i) => [
+              m.start >= now && m.start < now + 4 && (
+                <i
+                  key={"start" + i}
+                  style={{ left: (m.start - now) * 25 + "%" }}
+                >
+                  <span>{i + 1}</span>
+                </i>
+              ),
+              m.end !== measures[i + 1]?.start &&
+                m.end >= now &&
+                m.end < now + 4 && (
+                  <i
+                    key={"end" + i}
+                    style={{ left: (m.end - now) * 25 + "%" }}
+                  />
+                ),
+            ])}
+          </div>
+          {lanes}
+        </div>
         <div className="stage-foot">
           <span>{sounding ? "Active frets" : "Rest"}</span>
           <span>

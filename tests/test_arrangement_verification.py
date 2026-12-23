@@ -13,7 +13,12 @@ def test_saved_submission_verification_is_read_only_and_detects_drift(tmp_path):
     attempt.mkdir(parents=True)
     document = submit_bytes(
         json.dumps(
-            dict(capo=0, guide="Synthetic", events=[[0, 1, 0, 0.2, 0.5]])
+            dict(
+                measures=[dict(start=0, end=1, numerator=4, denominator=4)],
+                capo=0,
+                guide="Synthetic",
+                events=[[0, 1, 0, 0.2, 0.5]],
+            )
         ).encode(),
         1,
         attempt / "guitar.wav",
