@@ -3,6 +3,7 @@ from .schemas import (
     GenerationConfiguration,
     JobLedger,
     JobRequest,
+    ProgressLog,
     SongVersionProvenance,
     WorkerSettings,
 )
@@ -30,3 +31,7 @@ def parse_job_ledger(data: bytes) -> JobLedger:
 
 def parse_attempt_summary(data: bytes) -> AttemptSummary:
     return AttemptSummary.model_validate_json(data)
+
+
+def parse_progress_log(data: bytes) -> ProgressLog:
+    return ProgressLog.model_validate_json(data)

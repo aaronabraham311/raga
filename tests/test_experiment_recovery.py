@@ -413,3 +413,46 @@ def test_interrupted_agent_is_not_replayed(transcription_plan, tmp_path):
         == ExperimentStop.RECONCILIATION_REQUIRED
     )
     assert len(calls) == 2 and len(sandbox.commands) == 1 and sandbox.terminated
+
+
+@pytest.mark.parametrize("point", ["after-intent", "after-send", "after-turn"])
+def test_multiturn_process_death_rebuilds_resources_without_resending(
+    transcription_plan, tmp_path, point
+):
+    plan = _single(transcription_plan, mode=TranscriptionMode.DIRECT_MULTITURN)
+    saved = tmp_path / "plan.json"
+    saved.write_text(plan.model_dump_json())
+    root = tmp_path / "run"
+    calls = tmp_path / "calls.jsonl"
+    result = subprocess.run(
+        [
+            sys.executable,
+            "tests/experiment_worker.py",
+            str(saved),
+            str(root),
+            str(calls),
+            point,
+        ],
+        capture_output=True,
+        text=True,
+        timeout=30,
+        env=os.environ.copy(),
+    )
+    assert result.returncode == 81, result.stdout + result.stderr
+    assert not list(root.glob("attempts/*/*/resources.json"))
+    before = calls.read_bytes() if calls.exists() else b""
+    transport = RecordingTransport()
+    report = execute(root, plan, TranscriptionExecutor(transport=transport))
+    assert not transport.bodies and report.complete == 0
+    assert (calls.read_bytes() if calls.exists() else b"") == before
+    resources = report.trials[0].attempts[0].resources
+    assert (
+        resources is not None
+        and resources.interrupted
+        and not resources.elapsed_complete
+    )
+    assert resources.model_requests == 1
+    assert resources.unanswered_requests == (0 if point == "after-turn" else 1)
+    assert resources.usage.output_tokens == (16 if point == "after-turn" else None)
+    assert resources.usage.cost_usd == (0.001 if point == "after-turn" else None)
+    assert report.unresolved == (0 if point == "after-turn" else 1)

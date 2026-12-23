@@ -85,3 +85,4 @@ checkpoints/
 /client/*.tsbuildinfo
 /client/test-results/
 /client/playwright-report/
+/client/public/notation/

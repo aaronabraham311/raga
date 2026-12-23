@@ -43,3 +43,16 @@ class ExperimentStop(StrEnum):
     RECONCILIATION_REQUIRED = "reconciliation_required"
     TRIAL_LIMIT = "trial_limit"
     ROUTE_CHANGED = "route_changed"
+
+
+class InferenceBudgetLevel(StrEnum):
+    LOW = "low"
+    MIDDLE = "middle"
+    HIGH = "high"
+
+
+class InferenceLimit(StrEnum):
+    OUTPUT_TOKENS = "output_tokens"
+    TURNS = "turns"
+    TOOL_CALLS = "tool_calls"
+    WALL_TIME = "wall_time"

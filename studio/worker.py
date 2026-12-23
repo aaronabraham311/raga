@@ -2,6 +2,7 @@ import asyncio
 import fcntl
 import hashlib
 import json
+import logging
 import os
 import threading
 from collections.abc import Callable, Generator
@@ -14,16 +15,25 @@ from runner.arrangement.model import (
     Budget,
     OpenRouterPythonModel,
     ProviderRejected,
+    RequestNotDispatched,
     api,
 )
-from runner.arrangement.schemas import ArrangementStep
-from runner.arranger import run_arrangement
+from runner.arrangement.narration import Narrator
+from runner.arrangement.schemas import ArrangementStep, ModelConfig, ProgressMessage
+from runner.arranger import run_arrangement, save
 from runner.tracing import redact
 
 from .enums import JobStatus
 from .files import read_regular
 from .jobs import Jobs, public_job
-from .schemas import GenerationConfiguration, Job, JobRequest, StoredJob, WorkerSettings
+from .schemas import (
+    GenerationConfiguration,
+    Job,
+    JobRequest,
+    ProgressLog,
+    StoredJob,
+    WorkerSettings,
+)
 from .store import Conflict, CorruptLibrary, Library
 
 
@@ -41,11 +51,81 @@ def runtime_revision() -> str:
     return identity.hexdigest()[:40]
 
 
+def _publish_progress(
+    library: Library,
+    job_id: str,
+    notify: Callable[[], None] | None,
+    message: ProgressMessage,
+) -> None:
+    jobs = Jobs(library)
+    messages = {item.turn: item for item in jobs.get(job_id).narration}
+    if previous := messages.get(message.turn):
+        message = message.model_copy(update={"created_at": previous.created_at})
+    messages[message.turn] = message
+    log = ProgressLog(
+        messages=sorted(messages.values(), key=lambda item: item.turn)[-64:]
+    )
+    save(jobs.directory(job_id) / "progress.json", log.model_dump(mode="json"))
+    if notify:
+        notify()
+
+
+def _narration_api(
+    stopped: threading.Event, cancelled: Callable[[], bool], path, body=None, **kwargs
+):
+    if body is not None and (stopped.is_set() or cancelled()):
+        raise RequestNotDispatched
+    return api(path, body, timeout=8, **kwargs)
+
+
+def _create_narrator(
+    library: Library, job: StoredJob, catalog: list, cancelled, notify
+):
+    configuration = job.configuration.narration
+    if configuration is None:
+        return None, 0.0
+    try:
+        entry = next(row for row in catalog if row["id"] == configuration.model_id)
+        rates = entry["pricing"]
+        if not (
+            0 <= float(rates["prompt"]) <= 1e-7
+            and 0 <= float(rates["completion"]) <= 5e-7
+        ):
+            return None, 0.0
+        directory = library.root / "jobs" / job.id / "narration"
+        directory.mkdir(mode=0o700, exist_ok=True)
+        allocation = min(configuration.budget_usd, job.submission.budget_usd / 10)
+        stopped = threading.Event()
+        transport = partial(_narration_api, stopped, cancelled)
+        request = OpenRouterPythonModel(
+            config=ModelConfig(
+                model_id=configuration.model_id, reasoning_effort="none"
+            ),
+            request_prefix=job.id + "-narration",
+            folder=directory,
+            budget=Budget(directory, allocation, transport=transport),
+            catalog_entry=entry,
+            transport=transport,
+        )
+        return Narrator(
+            request,
+            partial(_publish_progress, library, job.id, notify),
+            cancelled,
+            stopped,
+        ), allocation
+    except Exception as exc:
+        logging.getLogger(__name__).warning(
+            "Narration unavailable: %s", type(exc).__name__
+        )
+        return None, 0.0
+
+
 def execute_job(
     library: Library,
     job: StoredJob,
     cancelled: Callable[[], bool],
     progress: Callable[[ArrangementStep], None] | None = None,
+    notify: Callable[[], None] | None = None,
 ) -> None:
     if job.configuration.runtime_revision != runtime_revision():
         raise RuntimeError("Runtime changed after this job was queued")
@@ -67,22 +147,28 @@ def execute_job(
             "Choose a model with native audio input for the arrangement studio"
         )
     (directory / "catalog.json").write_text(json.dumps(entry, indent=2))
+    narrator, allocation = _create_narrator(library, job, catalog, cancelled, notify)
     request = OpenRouterPythonModel(
         config=job.configuration.model,
         request_prefix=job.id,
         folder=directory / "attempt",
-        budget=Budget(directory, job.submission.budget_usd),
+        budget=Budget(directory, job.submission.budget_usd - allocation),
         catalog_entry=entry,
     )
-    run_arrangement(
-        source,
-        job.configuration.model.model_id,
-        directory / "attempt",
-        request,
-        config=job.configuration.arrangement,
-        cancelled=cancelled,
-        progress=progress,
-    )
+    try:
+        run_arrangement(
+            source,
+            job.configuration.model.model_id,
+            directory / "attempt",
+            request,
+            config=job.configuration.arrangement,
+            cancelled=cancelled,
+            progress=progress,
+            observe=narrator.submit if narrator else None,
+        )
+    finally:
+        if narrator:
+            narrator.close()
 
 
 class GenerationWorker:
@@ -94,7 +180,13 @@ class GenerationWorker:
         settings: WorkerSettings,
         *,
         execute: Callable[
-            [Library, StoredJob, Callable[[], bool], Callable[[ArrangementStep], None]],
+            [
+                Library,
+                StoredJob,
+                Callable[[], bool],
+                Callable[[ArrangementStep], None],
+                Callable[[], None],
+            ],
             None,
         ] = execute_job,
     ):
@@ -148,6 +240,7 @@ class GenerationWorker:
         configuration = GenerationConfiguration(
             model=submission.model,
             arrangement=self.settings.arrangement,
+            narration=self.settings.narration,
             runtime_revision=self.revision,
         )
         job = self.jobs.submit(song_id, submission, configuration)
@@ -211,6 +304,7 @@ class GenerationWorker:
                 job,
                 partial(self._cancelled, job.id),
                 partial(self._report, job.id),
+                partial(self._notify, job.id),
             )
         except KeyboardInterrupt:
             outcome = JobStatus.CANCELLED
