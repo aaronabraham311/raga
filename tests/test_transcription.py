@@ -899,8 +899,13 @@ AUTONOMOUS_CELLS = (
     "from pathlib import Path\n"
     "assert not Path('/tmp/raga/prediction.json').exists()\n"
     "from scipy.io import wavfile\n"
+    "import soundfile as sf\n"
     "import numpy as np\n"
     "rate, samples = wavfile.read('/tmp/raga/clip.wav')\n"
+    "audio, sr = sf.read('/tmp/raga/clip.wav')\n"
+    "assert sr == rate and audio.shape == samples.shape\n"
+    "sf.write('copy.wav', audio, sr, subtype='FLOAT')\n"
+    "assert np.allclose(sf.read('copy.wav')[0], audio)\n"
     "energy = float(np.mean(samples.astype(float) ** 2))\n"
     "print(energy)\n",
     "import json\n"
@@ -1031,6 +1036,7 @@ def test_autonomous_cells_replay_and_cross_clip_isolation(transcription_plan, tm
         program = TranscriptionProgram.model_validate_json(
             (path / "program.json").read_bytes()
         )
+        assert program.include_soundfile
         assert len(program.cells) == 2
         assert len(program.observations) == len(program.model_usage) == 3
         assert program.result == read_attempt(archive)[2]
@@ -1043,6 +1049,15 @@ def test_autonomous_cells_replay_and_cross_clip_isolation(transcription_plan, tm
         assert all(file.stat().st_mode & 0o077 == 0 for file in path.iterdir())
         shared = (archive / "shareable.json").read_text()
         assert "wavfile" not in shared and "samples" not in shared
+        assert (
+            "copy.wav" not in shared
+            and "copy.wav" not in (archive / "events.jsonl").read_text()
+        )
+        assert [
+            event.tool
+            for event in SharedTrialTrace.model_validate_json(shared).events
+            if event.tool
+        ] == [AgentTool.RUN_PYTHON, AgentTool.RUN_PYTHON, AgentTool.SUBMIT]
         corrupt = tmp_path / f"corrupt-{trial.trial.id}"
         shutil.copytree(path, corrupt)
         (corrupt / "cell-0001.py").write_text("changed")
@@ -1053,6 +1068,31 @@ def test_autonomous_cells_replay_and_cross_clip_isolation(transcription_plan, tm
     assert observed_energy[0] != observed_energy[1]
     assert all(s.terminated for s in sandboxes)
     assert run_experiment(root, plan, mode=ExperimentMode.REPLAY).dispatched == 0
+
+
+@pytest.mark.parametrize("legacy", [True, False])
+def test_replay_uses_recorded_soundfile_environment(
+    transcription_plan, tmp_path, monkeypatch, legacy
+):
+    from evals.transcription_program import replay_program
+
+    plan = _single(transcription_plan, mode=TranscriptionMode.AUTONOMOUS)
+    transport = RecordingTransport(replies=[_reply(action={"name": "submit"})])
+    report = _run(
+        tmp_path,
+        plan,
+        TranscriptionExecutor(transport=transport, create_sandbox=FixtureSandbox),
+    )
+    path = tmp_path / report.trials[0].attempts[0].archive / "program"
+    if legacy:
+        path = shutil.copytree(path, tmp_path / "legacy")
+        raw = json.loads((path / "program.json").read_bytes())
+        assert raw.pop("include_soundfile") is True
+        (path / "program.json").write_text(json.dumps(raw))
+    create = MagicMock(return_value=FixtureSandbox())
+    monkeypatch.setattr("evals.transcription_program.ModalSandbox.create", create)
+    replay_program(path)
+    assert create.call_args.kwargs["include_soundfile"] is not legacy
 
 
 def test_autonomous_submission_and_repair(transcription_plan, tmp_path):
@@ -1144,6 +1184,7 @@ def test_autonomous_default_factory_uses_clean_persistent_modal(transcription_pl
     assert isinstance(factory, partial)
     assert factory.keywords == {
         "persistent_python": True,
+        "include_soundfile": True,
         "lifetime_seconds": 300,
         "command_timeout_seconds": 60,
     }
@@ -1154,9 +1195,18 @@ def test_autonomous_default_factory_uses_clean_persistent_modal(transcription_pl
         "3000",
         "8 model turns",
         "8 tool calls",
+        "Python, NumPy, SciPy and SoundFile",
     ):
         assert value in text
-    for hint in ("FFT", "chroma", "onset", "render", "revision"):
+    for hint in (
+        "FFT",
+        "chroma",
+        "onset",
+        "render",
+        "revision",
+        "import soundfile",
+        "sf.read",
+    ):
         assert hint not in text
 
 
@@ -1261,6 +1311,59 @@ def _revision_reply(*, final=True, chords=CORRECT):
     )
     raw["usage"]["output_tokens_details"] = {"reasoning_tokens": 4}
     return json.dumps(raw).encode()
+
+
+@pytest.mark.parametrize(
+    "mode", [TranscriptionMode.DIRECT_MULTITURN, TranscriptionMode.AUTONOMOUS]
+)
+def test_remaining_budget_at_each_request(
+    transcription_plan, tmp_path, monkeypatch, mode
+):
+    plan = _single(transcription_plan, mode=mode)
+    autonomous = mode == TranscriptionMode.AUTONOMOUS
+    route = plan.routes[0].model_copy(
+        update={
+            "max_turns": 4 if autonomous else 2,
+            "max_tool_calls": 2 if autonomous else 1,
+            "wall_time_s": 75.0,
+        }
+    )
+    plan = plan.model_copy(update={"routes": (route,)})
+    clock = MagicMock()
+    clock.monotonic.return_value = 100
+    monkeypatch.setattr("evals.transcription.time", clock)
+    sandbox = FixtureSandbox()
+    sandbox.files[OUTPUT_PATH] = b"failed import"
+    sandbox.run_cell = MagicMock(return_value=1)
+    sandbox.submissions = [_json_prediction().encode()]
+    replies = (
+        [
+            _reply(action={"name": "run_python", "code": "pass"}),
+            _reply(action={"name": "submit"}),
+        ]
+        if autonomous
+        else [_revision_reply(final=False), _revision_reply()]
+    )
+    transport = RecordingTransport(replies=replies)
+
+    def respond(body, timeout):
+        clock.monotonic.return_value += 12.5
+        return transport(body, timeout)
+
+    report = _run(
+        tmp_path / "run",
+        plan,
+        TranscriptionExecutor(transport=respond, create_sandbox=lambda: sandbox),
+    )
+    assert report.complete == 1
+    first, last = [body["instructions"] for body in transport.bodies]
+    assert "turns=2, output tokens=3000, seconds=75.00" in first
+    assert "turns=1, output tokens=2984, seconds=62.50" in last
+    if autonomous:
+        assert "Write prediction.json now" in first
+        assert "Use submit now" in last
+    else:
+        assert "submit" not in last and "final=true" in last
 
 
 @pytest.mark.parametrize(

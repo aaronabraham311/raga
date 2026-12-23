@@ -91,7 +91,8 @@ def test_failed_teardown_is_reported(caplog):
     assert "image=fake-image teardown=failed" in caplog.text
 
 
-def test_modal_sandbox_uses_hard_limits_and_isolation():
+@pytest.mark.parametrize("include_soundfile", [False, True])
+def test_modal_sandbox_uses_hard_limits_and_isolation(include_soundfile):
     with (
         patch("runner.modal_sandbox.modal.App.lookup") as lookup,
         patch("runner.modal_sandbox.modal.Image.debian_slim") as image,
@@ -100,10 +101,12 @@ def test_modal_sandbox_uses_hard_limits_and_isolation():
         built_image = image.return_value.uv_pip_install.return_value
         built_image.object_id = "im-test"
         create.return_value.object_id = "sb-test"
-        sandbox = ModalSandbox.create()
+        sandbox = ModalSandbox.create(include_soundfile=include_soundfile)
         image.assert_called_once_with(python_version="3.15.3")
         image.return_value.uv_pip_install.assert_called_once_with(
-            "numpy==2.5.5", "scipy==1.18.1"
+            "numpy==2.5.5",
+            "scipy==1.18.1",
+            *(["soundfile==0.14.0"] if include_soundfile else []),
         )
         built_image.build.assert_called_once_with(lookup.return_value)
         create.assert_called_once_with(

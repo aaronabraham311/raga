@@ -43,12 +43,16 @@ class ModalSandbox:
         command_timeout_seconds: int = COMMAND_TIMEOUT_SECONDS,
         memory_limit_mib: int = MEMORY_LIMIT_MIB,
         single_threaded: bool = False,
+        include_soundfile: bool = False,
         lifetime_seconds: int = LIFETIME_SECONDS,
         cpu_limit: float = CPU_LIMIT,
     ) -> ModalSandbox:
         app = modal.App.lookup("raga-sandboxes", create_if_missing=True)
+        packages = ["numpy==2.5.5", "scipy==1.18.1"]
+        if include_soundfile:
+            packages.append("soundfile==0.14.0")
         image = modal.Image.debian_slim(python_version="3.15.3").uv_pip_install(
-            "numpy==2.5.5", "scipy==1.18.1"
+            *packages
         )
         image.build(app)
         revision = image.object_id

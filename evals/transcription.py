@@ -83,10 +83,11 @@ def instructions(request: TrialRequest) -> str:
             f"Transcribe {request.job.task.value} from the {request.job.duration_s}-second recording at {CLIP_PATH}. "
             "Use clip-relative seconds and concert pitch. "
             f"{task_format}"
-            "You have Python, NumPy and SciPy in a network-blocked sandbox. "
+            "The network-blocked sandbox has Python, NumPy, SciPy and SoundFile. "
             "Python variables and files persist within this trial. "
             f"Write JSON to {PREDICTION_PATH} and call submit when finished. "
-            "Return one tool call per turn. The first valid submission ends the trial. "
+            "Each turn allows one tool call. Reserve the last call for submit. "
+            "Writing the file alone does not submit it. The first valid submission ends the trial. "
             f"Schema: {json.dumps(schema.model_json_schema())}. "
             f"Limits: {request.route.max_turns} model turns, "
             f"{request.route.max_tool_calls} tool calls, "
@@ -118,6 +119,32 @@ def instructions(request: TrialRequest) -> str:
             "listen accepts source original or candidate and start/end in clip-relative seconds, at most 25 seconds. "
         )
     return base
+
+
+def _turn_instructions(
+    request: TrialRequest, turn: int, output_tokens: int, seconds: float
+) -> str:
+    text = instructions(request)
+    if request.mode not in (
+        TranscriptionMode.AUTONOMOUS,
+        TranscriptionMode.DIRECT_MULTITURN,
+    ):
+        return text
+    turns = request.route.max_turns - turn + 1
+    if request.mode == TranscriptionMode.AUTONOMOUS:
+        turns = min(turns, request.route.max_tool_calls - turn + 1)
+    text += (
+        "\nRemaining when preparing this request, including the current turn: "
+        f"turns={turns}, output tokens={output_tokens}, seconds={seconds:.2f}."
+    )
+    if request.mode == TranscriptionMode.AUTONOMOUS:
+        if turns == 2:
+            text += " Write prediction.json now if needed so you can submit next turn."
+        elif turns == 1:
+            text += " Last call. Use submit now."
+    elif turns == 1:
+        text += " Last turn. Return the prediction with final=true."
+    return text
 
 
 def _prediction(request: TrialRequest, raw: str | bytes) -> CompletedResult:
@@ -376,7 +403,7 @@ class TranscriptionExecutor:
     @staticmethod
     def _sandbox_factory(request: TrialRequest) -> Callable[[], Sandbox]:
         options = (
-            {"persistent_python": True}
+            {"persistent_python": True, "include_soundfile": True}
             if request.mode == TranscriptionMode.AUTONOMOUS
             else {}
         )
@@ -411,15 +438,16 @@ class TranscriptionExecutor:
         tool_calls = 0
         direct = request.mode == TranscriptionMode.DIRECT
         for turn in range(1, (1 if direct else request.route.max_turns) + 1):
+            seconds = deadline - time.monotonic()
             if (
                 remaining < 16
-                or time.monotonic() >= deadline
+                or seconds <= 0
                 or (not direct and tool_calls >= request.route.max_tool_calls)
             ):
                 break
             body = provider_request(
                 request,
-                instructions(request),
+                _turn_instructions(request, turn, remaining, seconds),
                 ("" if program is not None or no_code else request.prompt)
                 + "\n"
                 + json.dumps(
@@ -572,8 +600,15 @@ class TranscriptionExecutor:
             assert sandbox is not None
             tool_calls += 1
             tool_id = f"tool-{turn}"
+            trace_action = (
+                action.model_copy(update={"code": redact(action.code)})
+                if isinstance(action, RunPython)
+                else action
+            )
             trace.record(
-                TraceEventKind.TOOL_CALL, call_id=tool_id, text=action.model_dump_json()
+                TraceEventKind.TOOL_CALL,
+                call_id=tool_id,
+                text=trace_action.model_dump_json(),
             )
             result = None
             output = ""
