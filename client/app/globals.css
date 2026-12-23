@@ -456,6 +456,28 @@ header {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 40px 24px;
 }
+.record-item {
+  position: relative;
+  min-width: 0;
+}
+.library-delete {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 44px;
+  height: 44px;
+  color: #a32232;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.rows .library-delete {
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+}
+.rows .record-item:has(.library-delete) .record {
+  padding-right: 56px;
+}
 .record {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;

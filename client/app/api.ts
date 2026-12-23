@@ -165,7 +165,7 @@ export function useLoad<T>(load: (signal: AbortSignal) => Promise<T>) {
       });
     return () => controller.abort();
   }, [load, attempt]);
-  return { data, error, retry: () => retry((n) => n + 1) };
+  return { data, error, update: setData, retry: () => retry((n) => n + 1) };
 }
 
 export function watchJob(

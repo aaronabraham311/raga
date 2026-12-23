@@ -296,3 +296,149 @@ test("delete a source-only song without submitting generation", async ({
   ).toBe(404);
   expect(writes).toEqual([]);
 });
+
+test("library deletion preserves search and view, supports keyboard and narrow layouts", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "List view", exact: true }).click();
+  await page.getByRole("searchbox", { name: "Search songs" }).fill("malabar");
+  const removeRain = page.getByRole("button", {
+    name: "Delete Malabar Rain",
+    exact: true,
+  });
+  await removeRain.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: "Delete song?" });
+  await expect(dialog).toContainText("Malabar Rain");
+  await dialog.getByRole("button", { name: "Keep song", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Library", exact: true }),
+  ).toBeVisible();
+  await expect(removeRain).toBeFocused();
+  await removeRain.click();
+  await page.route("**/api/v1/songs/*", (route) =>
+    route.request().method() === "DELETE"
+      ? route.fulfill({
+          status: 503,
+          json: { detail: "File cleanup is pending. Retry deletion." },
+        })
+      : route.continue(),
+  );
+  await dialog
+    .getByRole("button", { name: "Delete song", exact: true })
+    .click();
+  await expect(dialog.getByRole("alert")).toContainText(
+    "File cleanup is pending",
+  );
+  await page.unroute("**/api/v1/songs/*");
+  await dialog
+    .getByRole("button", { name: "Delete song", exact: true })
+    .click();
+  await expect(dialog).toHaveCount(0);
+  await expect(removeRain).toHaveCount(0);
+  await expect(page.getByRole("searchbox")).toHaveValue("malabar");
+  await expect(
+    page.getByRole("button", { name: "List view", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await expect(
+    page.getByText("No songs match your search.", { exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Clear search", exact: true }).click();
+  await page.getByRole("button", { name: "Grid view", exact: true }).click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  const removeLight = page.getByRole("button", {
+    name: "Delete First Light",
+    exact: true,
+  });
+  await removeLight.focus();
+  await page.keyboard.press("Enter");
+  await expect(dialog).toContainText("First Light");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
+  await dialog
+    .getByRole("button", { name: "Delete song", exact: true })
+    .click();
+  await expect(removeLight).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Grid view", exact: true }),
+  ).toHaveAttribute("aria-pressed", "true");
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Library", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Delete First Light", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Delete Malabar Rain", exact: true }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Delete Paper Boats", exact: true }),
+  ).toBeVisible();
+  await page.route("**/api/v1/capabilities", async (route) => {
+    const response = await route.fetch();
+    const config: Capabilities = await response.json();
+    await route.fulfill({ json: { ...config, imports: false } });
+  });
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Library", exact: true }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: /^Delete / })).toHaveCount(0);
+});
+
+test("library deletion cancels and waits without opening the song page", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const config: Capabilities = await (
+    await request.get(baseURL + "/api/v1/capabilities")
+  ).json();
+  const songs = await (await request.get(baseURL + "/api/v1/songs")).json();
+  const song = songs.find(
+    (song: Detail) => song.title === "Dusk on the Ghats",
+  )!;
+  const response = await request.post(
+    baseURL + `/api/v1/songs/${song.id}/jobs`,
+    {
+      headers: { Origin: baseURL!, "X-Raga-Studio": "1" },
+      data: {
+        request_id: crypto.randomUUID(),
+        model: config.models[1],
+        budget_usd: 1,
+        regenerate: true,
+      },
+    },
+  );
+  expect(response.ok()).toBe(true);
+  const job: Job = await response.json();
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Delete Dusk on the Ghats", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog", { name: "Delete song?" });
+  const remove = dialog.getByRole("button", {
+    name: "Delete song",
+    exact: true,
+  });
+  await expect(remove).toBeDisabled();
+  await expect(page).toHaveURL(baseURL + "/");
+  await dialog.getByRole("button", { name: "Cancel job", exact: true }).click();
+  await expect(remove).toBeEnabled();
+  expect((await request.get(baseURL + "/api/v1/songs/" + song.id)).ok()).toBe(
+    true,
+  );
+  await remove.click();
+  await expect(
+    page.getByRole("heading", { name: "Library", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Delete Dusk on the Ghats", exact: true }),
+  ).toHaveCount(0);
+  expect((await request.get(baseURL + "/api/v1/jobs/" + job.id)).status()).toBe(
+    404,
+  );
+});
