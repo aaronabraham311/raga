@@ -138,7 +138,7 @@ export function Player({
       <Stage version={version} now={now} />
       {audio.error ? (
         <div className="empty" role="alert">
-          Could not decode both tracks. Check the saved audio.
+          Could not play both tracks. Check the saved audio or try again.
           <button className="outline-btn" onClick={audio.retry}>
             Try again
           </button>
@@ -205,7 +205,7 @@ export function Player({
                 >
                   {[0.5, 0.75, 0.9, 1].map((v) => (
                     <option value={v} key={v}>
-                      {v}× {v < 1 ? "(lower pitch)" : ""}
+                      {v}×
                     </option>
                   ))}
                 </select>
@@ -257,7 +257,7 @@ export function Player({
             {!ready
               ? "Loading audio…"
               : audio.speed < 1
-                ? "Slower playback lowers pitch."
+                ? "Original pitch at a slower tempo."
                 : null}
             {loop &&
               " Loop " + time(loop.start, true) + " – " + time(loop.end, true)}

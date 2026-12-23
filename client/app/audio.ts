@@ -2,8 +2,6 @@ import { useEffect, useState } from "react";
 import type { Version } from "./api";
 
 async function loadAudio(version: Version, signal: AbortSignal) {
-  // One stereo transport makes drift between tracks impossible. Decode at the
-  // prepared sample rate to avoid keeping two 48 kHz copies of a 15 min song.
   const decoder = new OfflineAudioContext(1, 1, 22050);
   const [source, guitar] = await Promise.all(
     ["source", "guitar"].map(async (kind) => {
@@ -15,23 +13,34 @@ async function loadAudio(version: Version, signal: AbortSignal) {
   signal.throwIfAborted();
   if (Math.abs(source.length - guitar.length) > 1)
     throw new Error("Mismatched tracks");
-  const buffer = decoder.createBuffer(2, source.length, source.sampleRate);
-  buffer.copyToChannel(source.getChannelData(0), 0);
-  buffer.copyToChannel(guitar.getChannelData(0), 1);
-  const pcm = source.getChannelData(0);
+  const pcm = new DataView(new ArrayBuffer(source.length * 4));
+  for (const [channel, buffer] of [source, guitar].entries()) {
+    const samples = buffer.getChannelData(0);
+    for (let i = 0; i < source.length; i++)
+      pcm.setInt16(
+        i * 4 + channel * 2,
+        Math.round(
+          Math.max(-1, Math.min(32767 / 32768, samples[i] ?? 0)) * 32768,
+        ),
+        true,
+      );
+  }
+  const samples = source.getChannelData(0);
   const peaks = Array.from({ length: 360 }, (_, i) => {
     let peak = 0;
     for (
-      let j = Math.floor((i * pcm.length) / 360);
-      j < ((i + 1) * pcm.length) / 360;
+      let j = Math.floor((i * samples.length) / 360);
+      j < ((i + 1) * samples.length) / 360;
       j++
     )
-      peak = Math.max(peak, Math.abs(pcm[j]));
+      peak = Math.max(peak, Math.abs(samples[j]));
     return peak;
   });
   const max = Math.max(...peaks, 0.001);
   return {
-    buffer,
+    pcm: new Blob([pcm]),
+    sampleRate: source.sampleRate,
+    duration: source.duration,
     wave: peaks
       .map(
         (v, i) =>
@@ -46,9 +55,37 @@ async function loadAudio(version: Version, signal: AbortSignal) {
   };
 }
 
+type LoadedAudio = Awaited<ReturnType<typeof loadAudio>>;
 export type Passage = { start: number; end: number };
+
+function playbackBlob(audio: LoadedAudio, passage?: Passage) {
+  const first = Math.round((passage?.start ?? 0) * audio.sampleRate);
+  const last = Math.round((passage?.end ?? audio.duration) * audio.sampleRate);
+  const pcm = audio.pcm.slice(first * 4, last * 4);
+  const header = new DataView(new ArrayBuffer(44));
+  for (const [offset, text] of [
+    [0, "RIFF"],
+    [8, "WAVEfmt "],
+    [36, "data"],
+  ] as const)
+    for (let i = 0; i < text.length; i++)
+      header.setUint8(offset + i, text.charCodeAt(i));
+  header.setUint32(4, pcm.size + 36, true);
+  header.setUint32(16, 16, true);
+  header.setUint16(20, 1, true);
+  header.setUint16(22, 2, true);
+  header.setUint32(24, audio.sampleRate, true);
+  header.setUint32(28, audio.sampleRate * 4, true);
+  header.setUint16(32, 4, true);
+  header.setUint16(34, 16, true);
+  header.setUint32(40, pcm.size, true);
+  return new Blob([header, pcm], { type: "audio/wav" });
+}
+
 class Transport {
   private context = new AudioContext();
+  private media = new Audio();
+  private source = this.context.createMediaElementSource(this.media);
   private splitter = this.context.createChannelSplitter(2);
   private gains = [0, 1].map((_, i) => {
     const gain = this.context.createGain();
@@ -57,15 +94,20 @@ class Transport {
     gain.connect(this.context.destination);
     return gain;
   });
-  private node?: AudioBufferSourceNode;
-  private when = 0;
-  private offset = 0;
-  private speed = 1;
+  private url?: string;
   private loop?: Passage;
+  private revision = 0;
   constructor(
-    private buffer: AudioBuffer,
-    private ended: () => void,
-  ) {}
+    private audio: LoadedAudio,
+    ended: () => void,
+    private failed: () => void,
+  ) {
+    this.media.preservesPitch = true;
+    this.media.preload = "auto";
+    this.media.onended = ended;
+    this.media.onerror = failed;
+    this.source.connect(this.splitter);
+  }
   level(channel: number, volume: number) {
     this.gains[channel].gain.setTargetAtTime(
       volume,
@@ -74,49 +116,51 @@ class Transport {
     );
   }
   position() {
-    const elapsed =
-      Math.max(0, this.context.currentTime - this.when) * this.speed;
-    const t = this.offset + elapsed;
-    if (this.loop && t >= this.loop.end) {
-      const { start, end } = this.loop;
-      return start + ((t - start) % (end - start));
-    }
-    return Math.min(t, this.buffer.duration);
+    return Math.min(
+      (this.loop?.start ?? 0) + this.media.currentTime,
+      this.loop?.end ?? this.audio.duration,
+    );
   }
   start(offset: number, speed: number, loop?: Passage) {
     this.stop();
-    void this.context.resume();
-    this.speed = speed;
-    this.offset = offset;
-    this.loop = loop;
-    const node = (this.node = this.context.createBufferSource());
-    node.buffer = this.buffer;
-    node.playbackRate.value = speed;
-    if (loop) {
-      node.loopStart = loop.start;
-      node.loopEnd = loop.end;
-      node.loop = true;
+    const revision = this.revision;
+    if (
+      !this.url ||
+      loop?.start !== this.loop?.start ||
+      loop?.end !== this.loop?.end
+    ) {
+      if (this.url) URL.revokeObjectURL(this.url);
+      this.url = URL.createObjectURL(playbackBlob(this.audio, loop));
+      this.media.src = this.url;
+      this.loop = loop;
     }
-    node.connect(this.splitter);
-    node.onended = this.ended;
-    this.when = this.context.currentTime;
-    node.start(this.when, offset);
+    this.media.loop = !!loop;
+    this.media.playbackRate = speed;
+    this.media.currentTime = offset - (loop?.start ?? 0);
+    void Promise.all([this.context.resume(), this.media.play()]).catch(() => {
+      if (revision === this.revision) {
+        this.stop();
+        this.failed();
+      }
+    });
   }
   stop() {
-    if (!this.node) return;
-    this.node.onended = null;
-    this.node.stop();
-    this.node.disconnect();
-    this.node = undefined;
+    this.revision++;
+    this.media.pause();
   }
   dispose() {
     this.stop();
+    this.media.onended = this.media.onerror = null;
+    this.media.removeAttribute("src");
+    this.media.load();
+    if (this.url) URL.revokeObjectURL(this.url);
+    this.source.disconnect();
     void this.context.close();
   }
 }
 
 export function useAudio(version: Version) {
-  const [audio, setAudio] = useState<Awaited<ReturnType<typeof loadAudio>>>();
+  const [audio, setAudio] = useState<LoadedAudio>();
   const [error, fail] = useState(false);
   const [attempt, retry] = useState(0);
   const [playing, play] = useState(false);
@@ -125,8 +169,7 @@ export function useAudio(version: Version) {
   const [loop, repeat] = useState<Passage>();
   const [mix, levels] = useState([0.65, 0.9]);
   const [transport, connect] = useState<Transport>();
-  const duration =
-    audio?.buffer.duration ?? version.performance.metrics.duration;
+  const duration = audio?.duration ?? version.performance.metrics.duration;
   useEffect(() => {
     const controller = new AbortController();
     loadAudio(version, controller.signal)
@@ -160,10 +203,17 @@ export function useAudio(version: Version) {
     if (run) {
       const engine =
         transport ??
-        new Transport(audio.buffer, () => {
-          display(duration);
-          play(false);
-        });
+        new Transport(
+          audio,
+          () => {
+            display(duration);
+            play(false);
+          },
+          () => {
+            play(false);
+            fail(true);
+          },
+        );
       if (!transport) {
         connect(engine);
         mix.forEach((v, i) => engine.level(i, v));
@@ -180,6 +230,8 @@ export function useAudio(version: Version) {
     ready: !!audio,
     error,
     retry: () => {
+      connect(undefined);
+      setAudio(undefined);
       fail(false);
       retry((n) => n + 1);
     },
