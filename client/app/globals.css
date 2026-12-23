@@ -345,6 +345,36 @@ header {
 .primary:hover {
   background: #1626a5;
 }
+.outline-btn.danger {
+  color: #a32232;
+}
+.primary.danger {
+  background: #a32232;
+}
+.primary.danger:hover {
+  background: #811b28;
+}
+.deletion-actions,
+.song-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.deletion-actions {
+  justify-content: flex-end;
+  margin-top: 24px;
+}
+.deletion-blocker {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 12px;
+}
+.deletion-blocker a {
+  display: inline-block;
+  text-decoration: underline;
+  margin-right: 16px;
+}
 .primary svg,
 .outline-btn svg,
 .switch svg,
@@ -425,6 +455,28 @@ header {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 40px 24px;
+}
+.record-item {
+  position: relative;
+  min-width: 0;
+}
+.library-delete {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 44px;
+  height: 44px;
+  color: #a32232;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+.rows .library-delete {
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+}
+.rows .record-item:has(.library-delete) .record {
+  padding-right: 56px;
 }
 .record {
   display: grid;
