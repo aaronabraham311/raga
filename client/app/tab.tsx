@@ -63,50 +63,13 @@ export function DownloadTab({
 
 type Engraving = { api: AlphaTabApi; starts: number[][] };
 
-function Targets({
-  rendered,
-  measure,
-  now,
-}: {
-  rendered: Engraving;
-  measure: number;
-  now: number;
-}) {
-  const { api, starts } = rendered;
-  const staff = api.score?.tracks[0].staves[0];
-  if (!staff || measure < 0) return null;
-  const dots = [];
-  for (let m = measure; m <= measure + 1 && m < starts.length; m++) {
-    const beats = staff.bars[m]?.voices[0].beats;
-    for (let j = 0; j < starts[m].length; j++) {
-      const delta = starts[m][j] - now;
-      if (delta > 0.85) break;
-      if (delta < -0.16 || !beats?.[j]) continue;
-      const beat = api.boundsLookup?.findBeat(beats[j]);
-      for (const { noteHeadBounds: b, note } of beat?.notes ?? []) {
-        const progress = Math.max(0, delta) / 0.85;
-        dots.push(
-          <i
-            className="fret-target"
-            key={m + "-" + j + "-" + note.string}
-            data-hit={delta <= 0}
-            style={{
-              left: b.x + b.w / 2,
-              top: b.y + b.h / 2,
-              opacity: delta < 0 ? 1 + delta / 0.16 : 1 - progress,
-              transform:
-                "translate(-50%,-50%) scale(" + (1 + progress * 1.3) + ")",
-            }}
-          />,
-        );
-      }
-    }
-  }
-  return (
-    <div className="targets" aria-hidden="true">
-      {dots}
-    </div>
-  );
+function followCursor(panel: HTMLElement, line: HTMLElement) {
+  if (line.hidden) return;
+  if (
+    line.offsetTop < panel.scrollTop ||
+    line.offsetTop + line.offsetHeight > panel.scrollTop + panel.clientHeight
+  )
+    panel.scrollTop = Math.max(0, line.offsetTop - 34);
 }
 
 export function Tab({
@@ -140,7 +103,6 @@ export function Tab({
         const { text, starts } = notation(part, chart);
         const settings = new at.Settings();
         settings.core.useWorkers = false;
-        settings.core.includeNoteBounds = true;
         settings.display.barsPerRow =
           node.clientWidth < 520 ? 1 : node.clientWidth < 800 ? 2 : 4;
         settings.core.enableLazyLoading = false;
@@ -175,6 +137,14 @@ export function Tab({
     };
   }, [part, chart]);
   useEffect(() => {
+    const panel = host.current!.parentElement!;
+    const observer = new ResizeObserver(() =>
+      followCursor(panel, cursor.current!),
+    );
+    observer.observe(panel);
+    return () => observer.disconnect();
+  }, []);
+  useEffect(() => {
     const line = cursor.current!;
     line.hidden = true;
     if (!rendered || measure < 0) return;
@@ -208,12 +178,7 @@ export function Tab({
       "--travel",
       (next ? next.onNotesX - x : box.w * 0.6) * fraction + "px",
     );
-    const panel = host.current!.parentElement!;
-    if (
-      box.y < panel.scrollTop ||
-      box.y + box.h > panel.scrollTop + panel.clientHeight
-    )
-      panel.scrollTop = Math.max(0, box.y - 38);
+    followCursor(host.current!.parentElement!, line);
   }, [now, rendered, measure, part]);
   return (
     <div className="tab-panel" aria-label="Guitar tablature">
@@ -226,7 +191,6 @@ export function Tab({
       )}
       <div ref={host} className="tab-paper" />
       <div className="beat-cursor" ref={cursor} hidden />
-      {rendered && <Targets rendered={rendered} measure={measure} now={now} />}
     </div>
   );
 }

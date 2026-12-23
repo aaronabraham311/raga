@@ -1,3 +1,4 @@
+import { Maximize2, Minimize2 } from "lucide-react";
 import { ChordSheet, Cue } from "./chords";
 import { chartFor, indexAt } from "./harmony";
 import { Tab } from "./tab";
@@ -37,6 +38,20 @@ export function Stage({
     [score, metrics.duration],
   );
   const [mode, select] = useState(chart.chords.length ? "Chords" : "Tab");
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    if (!expanded) return;
+    function restore(event: KeyboardEvent) {
+      if (
+        event.key === "Escape" &&
+        !event.defaultPrevented &&
+        !document.querySelector("dialog[open]")
+      )
+        setExpanded(false);
+    }
+    window.addEventListener("keydown", restore);
+    return () => window.removeEventListener("keydown", restore);
+  }, [expanded]);
   const row = chart.rows[indexAt(chart.rows, now)];
   const selected = row?.cells[indexAt(row.cells, now)]?.start ?? -1;
   const section = chart.sections[indexAt(chart.sections, now)];
@@ -117,7 +132,11 @@ export function Stage({
     );
   });
   return (
-    <section className="stage" aria-label="Live guitar part">
+    <section
+      className="stage"
+      data-expanded={expanded}
+      aria-label="Live guitar part"
+    >
       <div className="wrap">
         <div className="measure-position">
           <div className="view-select" role="group" aria-label="Practice view">
@@ -125,7 +144,10 @@ export function Stage({
               <button
                 key={name}
                 aria-pressed={mode === name}
-                onClick={() => select(name)}
+                onClick={() => {
+                  select(name);
+                  if (name !== "Tab") setExpanded(false);
+                }}
               >
                 {name}
               </button>
@@ -140,6 +162,16 @@ export function Stage({
                   ? "After last measure"
                   : "Between measures"}
           </span>
+          {mode === "Tab" && (
+            <button
+              className="tab-size"
+              aria-expanded={expanded}
+              onClick={() => setExpanded(!expanded)}
+            >
+              {expanded ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+              {expanded ? "Restore tab" : "Expand tab"}
+            </button>
+          )}
           {mode === "Chords" && chart.chords.length > 0 && (
             <button className="print-chart" onClick={() => window.print()}>
               Print chart

@@ -281,14 +281,18 @@ test("capo shapes, chord changes and engraved tab follow one playback position",
   await expect(page.locator(".tab-paper svg").first()).toBeVisible();
   await expect(cursor).toHaveAttribute("data-bar", "2");
   expect(await clock(page)).toBe(3);
-  await expect(page.locator('.fret-target[data-hit="true"]')).toHaveCount(2);
-  const upcoming = page.locator('.fret-target[data-hit="false"]');
-  await expect(upcoming).toHaveCount(0);
+  await expect(page.locator(".fret-target")).toHaveCount(0);
   const x = (await cursor.boundingBox())!.x;
   await seek(page).fill("2.5");
   await expect(page.getByTestId("shape")).toHaveText("C");
-  await expect(upcoming).toHaveCount(2);
-  await expect(upcoming.first()).toBeVisible();
+  await expect(page.locator(".fret-target")).toHaveCount(0);
+  const barOffset = () =>
+    cursor.evaluate(
+      (el) => new DOMMatrix(getComputedStyle(el, "::after").transform).m41,
+    );
+  const offset = await barOffset();
+  await seek(page).fill("2.55");
+  await expect.poll(barOffset).toBeGreaterThan(offset);
   await expect
     .poll(async () => (await cursor.boundingBox())!.x)
     .toBeLessThan(x);
@@ -304,9 +308,16 @@ test("capo shapes, chord changes and engraved tab follow one playback position",
   await page.setViewportSize({ width: 375, height: 760 });
   await button(page, "Tab").click();
   await expect(cursor).toBeVisible();
+  const panel = page.locator(".tab-panel");
+  const height = (await panel.boundingBox())!.height;
+  await button(page, "Expand tab").click();
+  await expect
+    .poll(async () => (await panel.boundingBox())!.height)
+    .toBeGreaterThan(height);
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(375);
+  await button(page, "Restore tab").click();
   await button(page, "Export").click();
   const pending = page.waitForEvent("download");
   await button(page, "Guitar Pro").click();
@@ -339,8 +350,28 @@ test("an older arrangement opens on tab without inferred chords or motion", asyn
   await expect(button(page, "Tab")).toHaveAttribute("aria-pressed", "true");
   await expect(page.getByText(/No chord labels saved/)).toBeVisible();
   await seek(page).fill("2");
-  await expect(page.locator(".beat-cursor")).toBeVisible();
-  await expect(page.locator(".targets")).toBeHidden();
+  const cursor = page.locator(".beat-cursor");
+  await expect(cursor).toBeVisible();
+  expect(
+    await cursor.evaluate((el) => getComputedStyle(el, "::after").display),
+  ).toBe("none");
+
+  const height = async () =>
+    (await page.locator(".tab-panel").boundingBox())!.height;
+  const initial = await height();
+  await page.setViewportSize({ width: 1360, height: 1180 });
+  await expect.poll(height).toBeGreaterThan(initial + 100);
+  const tall = await height();
+  await button(page, "Expand tab").click();
+  await expect.poll(height).toBeGreaterThan(tall + 100);
+  await expect(cursor).toBeInViewport({ ratio: 1 });
+  await expect(button(page, "Play")).toBeInViewport({ ratio: 1 });
+  expect(await clock(page)).toBe(2);
+  await page.keyboard.press("Escape");
+  await expect.poll(height).toBe(tall);
+  await button(page, "Expand tab").click();
+  await button(page, "Restore tab").click();
+  await expect.poll(height).toBe(tall);
   await button(page, "Live").click();
   await expect(page.getByText("Upcoming frets")).toBeVisible();
   expect(await clock(page)).toBe(2);
