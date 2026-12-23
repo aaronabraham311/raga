@@ -73,3 +73,11 @@ jobs:
 
       - name: Tests
         run: uv run --locked pytest -q
+
+      - name: Studio browser flows
+        working-directory: client
+        env:
+          NEXT_TELEMETRY_DISABLED: "1"
+        run: |
+          npx playwright install --with-deps --only-shell chromium
+          npm run test:e2e

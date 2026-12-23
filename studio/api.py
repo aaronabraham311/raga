@@ -5,22 +5,31 @@ from typing import Annotated
 from fastapi import FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
+
+from runner.arrangement.audio import MAX_UPLOAD_BYTES
 
 from .enums import ArtifactKind
 from .schemas import ApiError, SongDetail, SongSummary, SongVersion
 from .store import CorruptLibrary, Library, NotFound
+from .web import JobService, web_router
 
 UI_ORIGINS = (
     "http://127.0.0.1:3000",
     "http://localhost:3000",
-    "http://127.0.0.1:8000",
-    "http://localhost:8000",
 )
 
 
-def create_app(directory: Path | None = None) -> FastAPI:
+def create_app(
+    directory: Path | None = None,
+    *,
+    allow_imports: bool = False,
+    jobs: JobService | None = None,
+    web: bool = False,
+    port: int = 8000,
+) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.library = Library(directory)
@@ -38,9 +47,10 @@ def create_app(directory: Path | None = None) -> FastAPI:
         lifespan=lifespan,
         responses={code: {"model": ApiError} for code in (403, 404, 409, 422)},
     )
+    origins = (*UI_ORIGINS, f"http://localhost:{port}", f"http://127.0.0.1:{port}")
     app.add_middleware(
         CORSMiddleware,
-        allow_origins=list(UI_ORIGINS),
+        allow_origins=list(origins),
         allow_methods=["GET", "HEAD"],
         allow_headers=["Range", "If-Range"],
         expose_headers=["Accept-Ranges", "Content-Range", "Content-Length", "ETag"],
@@ -57,11 +67,30 @@ def create_app(directory: Path | None = None) -> FastAPI:
                 and "origin" not in request.headers
             )
             or (
-                "origin" in request.headers
-                and request.headers["origin"] not in UI_ORIGINS
+                "origin" in request.headers and request.headers["origin"] not in origins
             )
         ):
             return JSONResponse({"detail": "Local access only"}, status_code=403)
+        if request.method == "POST":
+            upload = request.url.path.rstrip("/") == "/api/v1/songs"
+            if (upload and not allow_imports) or (not upload and jobs is None):
+                return JSONResponse({"detail": "Operation disabled"}, status_code=405)
+            if (
+                request.headers.get("origin") not in origins
+                or request.headers.get("x-raga-studio") != "1"
+                or request.headers.get("sec-fetch-site") == "cross-site"
+            ):
+                return JSONResponse({"detail": "Studio only"}, status_code=403)
+            # Reject unbounded bodies before multipart parsing or disk spooling.
+            limit = MAX_UPLOAD_BYTES + 48 * 1024**2 if upload else 16384
+            size = request.headers.get("content-length", "")
+            if (
+                not size.isdecimal()
+                or len(size) > 10
+                or int(size) > limit
+                or "transfer-encoding" in request.headers
+            ):
+                return JSONResponse({"detail": "Invalid upload size"}, status_code=413)
         response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
         response.headers["X-Content-Type-Options"] = "nosniff"
@@ -130,4 +159,8 @@ def create_app(directory: Path | None = None) -> FastAPI:
             path, media_type="audio/wav" if audio else "application/json"
         )
 
+    app.include_router(web_router(allow_imports, jobs))
+    if web:
+        directory_path = Path(__file__).resolve().parents[1] / "client" / "out"
+        app.mount("/", StaticFiles(directory=directory_path, html=True))
     return app

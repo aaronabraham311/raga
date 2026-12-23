@@ -14,7 +14,7 @@ from sqlalchemy.orm import Session
 
 from runner.arrangement.audio import MAX_UPLOAD_BYTES, prepare_audio
 from runner.arrangement.performance import load_result
-from runner.arrangement.schemas import AcceptedPerformance
+from runner.arrangement.schemas import AcceptedPerformance, PreparedAudio
 from runner.arrangement.studio_tools import MAX_SCORE_BYTES
 
 from .database import CorruptLibrary, data_directory, database_engine, upgrade_database
@@ -113,6 +113,66 @@ class Library:
                 session.rollback()
                 raise
 
+    def _save_recording(
+        self,
+        session: Session,
+        prepared: PreparedAudio,
+        source: Path,
+        song_id: str,
+        title: str,
+    ) -> None:
+        metadata = prepared.metadata
+        source_path = self.root / "audio" / f"{metadata.sha256}.wav"
+        if source_path.exists() or source_path.is_symlink():
+            checked = confined_file(
+                self.root, f"audio/{metadata.sha256}.wav", MAX_UPLOAD_BYTES
+            )
+            if digest(read_regular(checked, MAX_UPLOAD_BYTES)) != metadata.sha256:
+                raise CorruptLibrary("Stored recording checksum mismatch")
+        else:
+            source.rename(source_path)
+        if session.get(AudioRecord, metadata.sha256) is None:
+            session.add(
+                AudioRecord(
+                    sha256=metadata.sha256,
+                    sample_rate=metadata.sample_rate,
+                    frame_count=metadata.frame_count,
+                    byte_count=len(prepared.wav),
+                )
+            )
+            session.flush()
+        created_at = datetime.now(UTC).isoformat()
+        if session.get(SongRecord, song_id) is None:
+            session.add(
+                SongRecord(
+                    id=song_id,
+                    audio_sha256=metadata.sha256,
+                    title=title,
+                    created_at=created_at,
+                )
+            )
+            session.flush()
+
+    def import_audio(self, audio: Path, title: str) -> SongDetail:
+        title = title.strip()
+        if not title or len(title) > 200:
+            raise ValueError("Title must contain 1–200 characters")
+        prepared = prepare_audio(read_regular(audio, MAX_UPLOAD_BYTES))
+        with tempfile.TemporaryDirectory(dir=self.root / ".staging") as temporary:
+            source = Path(temporary) / "source.wav"
+            source.write_bytes(prepared.wav)
+            with self._write() as session:
+                song_id = (
+                    session.scalar(
+                        select(SongRecord.id).where(
+                            SongRecord.audio_sha256 == prepared.metadata.sha256
+                        )
+                    )
+                    or uuid4().hex
+                )
+                self._save_recording(session, prepared, source, song_id, title)
+        return self.get_song(song_id)
+
     def import_song_version(
         self,
         audio: Path,
@@ -171,39 +231,8 @@ class Library:
                     return SongVersionImportReceipt(
                         song_id=song_id, song_version_id=prior.id, reused=True
                     )
-                source_path = self.root / "audio" / f"{metadata.sha256}.wav"
-                if source_path.exists() or source_path.is_symlink():
-                    checked = confined_file(
-                        self.root, f"audio/{metadata.sha256}.wav", MAX_UPLOAD_BYTES
-                    )
-                    if (
-                        digest(read_regular(checked, MAX_UPLOAD_BYTES))
-                        != metadata.sha256
-                    ):
-                        raise CorruptLibrary("Stored recording checksum mismatch")
-                else:
-                    source.rename(source_path)
-                if session.get(AudioRecord, metadata.sha256) is None:
-                    session.add(
-                        AudioRecord(
-                            sha256=metadata.sha256,
-                            sample_rate=metadata.sample_rate,
-                            frame_count=metadata.frame_count,
-                            byte_count=len(prepared.wav),
-                        )
-                    )
-                    session.flush()
+                self._save_recording(session, prepared, source, song_id, title)
                 created_at = datetime.now(UTC).isoformat()
-                if song is None:
-                    session.add(
-                        SongRecord(
-                            id=song_id,
-                            audio_sha256=metadata.sha256,
-                            title=title,
-                            created_at=created_at,
-                        )
-                    )
-                    session.flush()
                 song_version_id = uuid4().hex
                 published = self.root / "song_versions" / song_version_id
                 try:
