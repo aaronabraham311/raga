@@ -10,11 +10,15 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from pydantic import JsonValue
-
-from runner.arrangement.schemas import ModelConfig, RequestReceipt
+from runner.arrangement.schemas import (
+    MaxPrice,
+    ModelConfig,
+    ProviderRule,
+    RequestReceipt,
+    RequestUsage,
+)
 from runner.arranger import digest, save
-from runner.enums import RequestState
+from runner.enums import ProviderDataCollection, RequestState
 from runner.tracing import redact
 
 
@@ -155,18 +159,17 @@ class OpenRouterPythonModel:
             (len(prompt.encode()) + (25000 if audio else 2048)) * prompt_rate
             + limit * completion_rate
         )
-        provider: dict[str, JsonValue] = dict(
+        provider = ProviderRule(
             require_parameters=True,
             allow_fallbacks=False,
-            data_collection="deny",
-            max_price=dict(
+            data_collection=ProviderDataCollection.DENY,
+            max_price=MaxPrice(
                 prompt=prompt_rate * 1e6 * 1.12,
                 completion=completion_rate * 1e6 * 1.12,
                 request=0,
             ),
+            only=[self.config.provider] if self.config.provider is not None else None,
         )
-        if self.config.provider is not None:
-            provider["only"] = [self.config.provider]
         content = [{"type": "input_text", "text": prompt}]
         if audio:
             content.insert(
@@ -182,7 +185,7 @@ class OpenRouterPythonModel:
             input=[dict(role="user", content=content)],
             max_output_tokens=limit,
             reasoning={"effort": self.config.reasoning_effort},
-            provider=provider,
+            provider=provider.model_dump(mode="json"),
             store=False,
         )
         receipt = RequestReceipt(
@@ -200,14 +203,10 @@ class OpenRouterPythonModel:
         path = self.folder / "requests" / (key + ".json")
 
         def save_receipt():
-            # Omit only unset top-level fields; retain the complete model config.
-            save(
-                path,
-                receipt.model_dump(
-                    mode="json",
-                    exclude=set(RequestReceipt.model_fields) - receipt.model_fields_set,
-                ),
-            )
+            # Retain the complete model config, but never invent absent usage fields.
+            document = receipt.model_dump(mode="json", exclude_unset=True)
+            document["config"] = receipt.config.model_dump(mode="json")
+            save(path, document)
 
         save_receipt()
         started = time.monotonic()
@@ -244,7 +243,7 @@ class OpenRouterPythonModel:
                 receipt.cost = cost
                 receipt.generation = response.get("id") or receipt.generation
                 receipt.response_status = response.get("status")
-                receipt.usage = usage
+                receipt.usage = RequestUsage.model_validate(usage)
                 receipt.actual_model = response.get("model")
                 reply = "".join(
                     item.get("text", "")
