@@ -62,6 +62,23 @@
           "sha256": "e46e18ff3f2b3f8bef8446b744f4b544d4e6d98cf937ae2b98d42bb22b3da906"
         }
       ]
+    },
+    {
+      "kind": "basic_pitch",
+      "repository": "https://github.com/spotify/basic-pitch",
+      "revision": "9991303bba609a3b93089d13ec80d1d495083596",
+      "directory": "basic-pitch",
+      "patch": "basic_pitch.patch",
+      "patch_sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "requirements": "basic_pitch.requirements.lock",
+      "requirements_sha256": "872ea7c0ec972448501832f329e4ad29b6c2229e4afdabce76bdb0fa019b7e4d",
+      "checkpoints": [
+        {
+          "path": "basic_pitch/saved_models/icassp_2022/nmp.onnx",
+          "sha256": "2c3c1d144bfa61ad236e92e169c13535c880469a12a047d4e73451f2c059a0ec",
+          "bytes": 230444
+        }
+      ]
     }
   ],
   "local_weights": [

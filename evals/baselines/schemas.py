@@ -1,10 +1,43 @@
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import Field
 
-from evals.baselines.enums import BaselineKind
+from evals.baselines.enums import BaselineDevice, BaselineKind, NoteSerialization
 from evals.schemas import SHA256, FrozenFile
-from runner.schemas import ChordPrediction, SchemaModel, VersionedModel
+from runner.schemas import (
+    ChordPrediction,
+    NotesPrediction,
+    SchemaModel,
+    TimedEvent,
+    VersionedModel,
+)
+
+type BaselinePrediction = Annotated[
+    ChordPrediction | NotesPrediction, Field(discriminator="task")
+]
+
+
+class BasicPitchSettings(SchemaModel):
+    checkpoint: str = Field(min_length=1)
+    onset_threshold: float = Field(default=0.5, ge=0, le=1)
+    frame_threshold: float = Field(default=0.3, ge=0, le=1)
+    minimum_note_length_ms: float = Field(default=127.70, gt=0)
+    melodia_trick: bool = True
+
+
+class NativeNoteEvent(TimedEvent):
+    midi: float = Field(ge=0, le=127)
+    amplitude: float = Field(ge=0, le=1)
+    pitch_bends: tuple[int, ...] | None = None
+
+
+class NoteRuntime(SchemaModel):
+    serialization: Literal[NoteSerialization.ONNX] = NoteSerialization.ONNX
+    device: Literal[BaselineDevice.CPU] = BaselineDevice.CPU
+    engine_version: str = Field(min_length=1)
+    package_version: str = Field(min_length=1)
+    platform: str = Field(min_length=1)
+    machine: str = Field(min_length=1)
 
 
 class BaselineConfig(SchemaModel):
@@ -19,6 +52,7 @@ class BaselineConfig(SchemaModel):
     assets: tuple[FrozenFile, ...] = ()
     revision: str | None = None
     environment: str | None = None
+    basic_pitch: BasicPitchSettings | None = None
 
 
 class BaselineSet(VersionedModel):
@@ -27,7 +61,7 @@ class BaselineSet(VersionedModel):
 
 class ArchivedPrediction(SchemaModel):
     audio_sha256: SHA256
-    prediction: ChordPrediction
+    prediction: BaselinePrediction
 
 
 class PredictionArchive(VersionedModel):
@@ -44,8 +78,14 @@ class WorkerResponse(SchemaModel):
     lab: str | None = None
     error: str | None = None
     initialization_s: float = Field(default=0, ge=0)
-    preprocessing_s: float = Field(default=0, ge=0)
+    preprocessing_s: float | None = Field(default=0, ge=0)
     inference_s: float = Field(default=0, ge=0)
+    decoding_s: float = Field(default=0, ge=0)
+    inference_includes_preprocessing: bool = False
+    notes: tuple[NativeNoteEvent, ...] | None = None
+    native_output: FrozenFile | None = None
+    runtime: NoteRuntime | None = None
+    raw_response: str | None = None
 
 
 class BaselineReceipt(SchemaModel):
@@ -54,10 +94,17 @@ class BaselineReceipt(SchemaModel):
     audio_sha256: SHA256
     latency_s: float = Field(ge=0)
     initialization_s: float = Field(ge=0)
-    preprocessing_s: float = Field(ge=0)
+    preprocessing_s: float | None = Field(ge=0)
     inference_s: float = Field(ge=0)
-    prediction: ChordPrediction | None = None
+    decoding_s: float = Field(default=0, ge=0)
+    inference_includes_preprocessing: bool = False
+    prediction: BaselinePrediction | None = None
     raw_lab: str | None = None
+    raw_worker_json: str | None = None
+    native_notes: tuple[NativeNoteEvent, ...] | None = None
+    native_output: FrozenFile | None = None
+    runtime: NoteRuntime | None = None
+    basic_pitch: BasicPitchSettings | None = None
     error: str | None = None
 
 
@@ -124,3 +171,4 @@ class SetupReceipt(VersionedModel):
     baselines: BaselineSet
     local_weights_available: bool
     chordformer_diagnostic_only: bool
+    notes_only: bool = False

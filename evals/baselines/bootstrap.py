@@ -11,6 +11,7 @@ from evals.baselines.planning import freeze_baselines
 from evals.baselines.schemas import (
     BaselineConfig,
     BaselineSet,
+    BasicPitchSettings,
     SetupReceipt,
     SetupSource,
 )
@@ -53,7 +54,7 @@ def _specialist(root: Path, source: SetupSource, python_version: str) -> Baselin
             "existing baseline checkout differs; choose a new setup directory"
         )
     diff = subprocess.check_output(["git", "diff", "--binary"], cwd=checkout)
-    if not diff:
+    if not diff and patch.read_bytes():
         _command(["git", "apply", "--check", str(patch)], checkout)
         _command(["git", "apply", str(patch)], checkout)
     elif diff != patch.read_bytes():
@@ -95,12 +96,25 @@ def _specialist(root: Path, source: SetupSource, python_version: str) -> Baselin
         checkout=str(checkout),
         python=str(python),
         requirements=str(saved_lock),
+        basic_pitch=BasicPitchSettings(
+            checkpoint=str(checkout / source.checkpoints[0].path)
+        )
+        if source.kind == BaselineKind.BASIC_PITCH
+        else None,
     )
 
 
 def setup_baselines(
-    root: Path, *, with_chordformer: bool = False, local_weights: Path | None = None
+    root: Path,
+    *,
+    with_chordformer: bool = False,
+    local_weights: Path | None = None,
+    notes_only: bool = False,
 ) -> SetupReceipt:
+    if notes_only and (with_chordformer or local_weights is not None):
+        raise ValueError(
+            "note-only setup cannot select chord baselines or local weights"
+        )
     manifest = parse_setup_manifest((ASSETS / "manifest.json").read_bytes())
     if platform.system() != manifest.platform or platform.machine() != manifest.machine:
         raise ValueError("the pinned setup currently supports macOS arm64 only")
@@ -120,13 +134,20 @@ def setup_baselines(
             previous.root != str(root)
             or previous.local_weights_available != (local_weights is not None)
             or previous.chordformer_diagnostic_only != with_chordformer
+            or previous.notes_only != notes_only
         ):
             raise ValueError("existing setup selection differs; choose a new directory")
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
     with (root / ".setup.lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        systems = [BaselineConfig(name="signal", kind=BaselineKind.SIGNAL)]
+        systems = (
+            []
+            if notes_only
+            else [BaselineConfig(name="signal", kind=BaselineKind.SIGNAL)]
+        )
         for source in manifest.systems:
+            if (source.kind == BaselineKind.BASIC_PITCH) != notes_only:
+                continue
             if source.kind == BaselineKind.CHORDFORMER and not with_chordformer:
                 continue
             systems.append(_specialist(root, source, manifest.python))
@@ -189,6 +210,7 @@ def setup_baselines(
             baselines=pinned,
             local_weights_available=local_weights is not None,
             chordformer_diagnostic_only=with_chordformer,
+            notes_only=notes_only,
         )
         replace_private(root / "setup.json", receipt.model_dump_json(indent=2))
         return receipt
