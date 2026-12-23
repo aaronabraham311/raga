@@ -26,6 +26,7 @@ class ExperimentMode(StrEnum):
 class ExecutionKind(StrEnum):
     PROVIDER = "provider"
     OFFLINE_MOCK = "offline_mock"
+    LOCAL_BASELINE = "local_baseline"
 
 
 class TrialStatus(StrEnum):
