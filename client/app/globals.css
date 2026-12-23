@@ -188,14 +188,6 @@ header {
   letter-spacing: -0.064em;
   line-height: 1.12;
 }
-.library h1 span {
-  vertical-align: top;
-  font: 500 18px var(--mono);
-  color: var(--blue);
-  letter-spacing: -0.04em;
-  margin: 0.5em 0 0 12px;
-  display: inline-block;
-}
 .tools {
   gap: 16px;
   align-self: flex-end;
