@@ -1,5 +1,5 @@
 import { useState } from "react";
-import type { Job, JobSummary, useJobs } from "./api";
+import { time, type Job, type JobSummary, type useJobs } from "./api";
 import { Loading } from "./components";
 import { description, guidance } from "./job";
 
@@ -34,6 +34,20 @@ export function JobsTable({
             <th scope="col">Song</th>
             <th scope="col">Status</th>
             <th scope="col">Progress</th>
+            <th
+              scope="col"
+              className="job-metric"
+              title="Recorded model cost in USD"
+            >
+              Cost
+            </th>
+            <th
+              scope="col"
+              className="job-metric"
+              title="Recorded arrangement runtime"
+            >
+              Duration
+            </th>
             <th scope="col">Submitted</th>
           </tr>
         </thead>
@@ -58,6 +72,22 @@ export function JobsTable({
                       ? description(step)
                       : guidance[job.status]}
                 </td>
+                <td className="job-metric">
+                  {job.billing_status === "unknown"
+                    ? "Unknown"
+                    : job.cost_usd != null
+                      ? "$" + job.cost_usd.toFixed(4)
+                      : active
+                        ? "Pending"
+                        : "—"}
+                </td>
+                <td className="job-metric">
+                  {active
+                    ? "Pending"
+                    : job.duration_seconds > 0 && job.duration_seconds < 1
+                      ? "<1s"
+                      : time(job.duration_seconds)}
+                </td>
                 <td>
                   <time dateTime={job.created_at}>
                     {new Date(job.created_at).toLocaleString()}
@@ -68,7 +98,7 @@ export function JobsTable({
           })}
           {!jobs.length && (
             <tr>
-              <td colSpan={4} className="jobs-table-empty">
+              <td colSpan={6} className="jobs-table-empty">
                 {empty}
               </td>
             </tr>
