@@ -3,10 +3,38 @@ import platform
 import subprocess
 from pathlib import Path
 
-from evals.baselines.enums import BaselineKind
-from evals.baselines.parsers import parse_baselines
+from evals.baselines.enums import NOTE_KINDS, RILEY_KINDS, BaselineKind
+from evals.baselines.parsers import parse_baselines, parse_setup_manifest
 from evals.baselines.schemas import BaselineConfig, BaselineSet
-from evals.experiment_plan import frozen_file
+from evals.experiment_plan import frozen_file, sha256
+
+ASSETS = Path(__file__).with_name("setup")
+NOTE_WORKER = Path(__file__).with_name("basic_pitch_worker.py")
+
+
+def riley_diff(checkout: Path) -> bytes:
+    return subprocess.check_output(
+        ["git", "-c", "diff.suppressBlankEmpty=true", "diff", "HEAD", "--binary"],
+        cwd=checkout,
+    )
+
+
+def riley_checkpoint(config: BaselineConfig) -> Path:
+    if not config.checkout or not config.requirements or config.basic_pitch is not None:
+        raise ValueError("Riley requires a dedicated checkout and dependency lock")
+    checkout = Path(config.checkout)
+    manifest = parse_setup_manifest((ASSETS / "manifest.json").read_bytes())
+    source = next(s for s in manifest.systems if s.kind == config.kind)
+    (checkpoint,) = source.checkpoints
+    path = checkout / checkpoint.path
+    if sha256(path.read_bytes()) != checkpoint.sha256:
+        raise ValueError(f"wrong checkpoint for {config.kind}")
+    if sha256(Path(config.requirements).read_bytes()) != source.requirements_sha256:
+        raise ValueError("unexpected Riley dependency lock")
+    diff = riley_diff(checkout)
+    if config.revision != source.revision or sha256(diff) != source.patch_sha256:
+        raise ValueError("unexpected Riley inference source")
+    return path
 
 
 def _absolute(value: str | None, base: Path) -> str | None:
@@ -70,7 +98,7 @@ def freeze_baselines(config_path: Path) -> BaselineSet:
         elif config.kind in (
             BaselineKind.BTC,
             BaselineKind.CHORDFORMER,
-            BaselineKind.BASIC_PITCH,
+            *NOTE_KINDS,
         ):
             if not config.checkout or not config.python or not config.requirements:
                 raise ValueError(
@@ -103,6 +131,11 @@ def freeze_baselines(config_path: Path) -> BaselineSet:
             if installed != lock.read_text():
                 raise ValueError("specialist dependencies differ from the saved lock")
             files.add(lock)
+            if config.kind in RILEY_KINDS:
+                files.add(
+                    riley_checkpoint(config.model_copy(update={"revision": revision}))
+                )
+                files.add(NOTE_WORKER)
             if config.kind == BaselineKind.BASIC_PITCH:
                 assert config.basic_pitch is not None
                 checkpoint = Path(config.basic_pitch.checkpoint)

@@ -10,13 +10,19 @@ from pathlib import Path
 from uuid import uuid4
 
 from evals.baselines import fitted, signal_model, sparse
-from evals.baselines.enums import BaselineKind
+from evals.baselines.enums import (
+    NOTE_KINDS,
+    RILEY_KINDS,
+    BaselineKind,
+    NoteSerialization,
+)
 from evals.baselines.parsers import (
     parse_archive,
     parse_lab,
     parse_note_events,
     parse_worker_response,
 )
+from evals.baselines.planning import NOTE_WORKER, riley_checkpoint
 from evals.baselines.schemas import (
     BaselineConfig,
     BaselinePrediction,
@@ -43,7 +49,6 @@ from runner.schemas import (
 from runner.tracing import write_private_file
 
 WORKER = Path(__file__).with_name("specialist_worker.py")
-NOTE_WORKER = Path(__file__).with_name("basic_pitch_worker.py")
 
 
 def validate_assets(config: BaselineConfig) -> None:
@@ -69,6 +74,7 @@ class Specialist:
         if not config.python or not config.checkout:
             raise ValueError("specialist requires its own Python and checkout")
         validate_assets(config)
+        checkpoint = riley_checkpoint(config) if config.kind in RILEY_KINDS else None
         self.config = config
         self.last_response: bytes | None = None
         root = root.resolve()
@@ -85,7 +91,18 @@ class Specialist:
             }
         )
         command = [config.python, "-u", str(WORKER), config.kind.value]
-        if config.kind == BaselineKind.BASIC_PITCH:
+        if checkpoint is not None:
+            command = [
+                config.python,
+                "-u",
+                str(NOTE_WORKER),
+                "--riley",
+                "--checkpoint",
+                str(checkpoint),
+                "--output-root",
+                str(root / "outputs"),
+            ]
+        elif config.kind == BaselineKind.BASIC_PITCH:
             settings = config.basic_pitch
             if settings is None:
                 self.log.close()
@@ -228,11 +245,11 @@ class BaselineExecutor:
             elif config.kind in (
                 BaselineKind.BTC,
                 BaselineKind.CHORDFORMER,
-                BaselineKind.BASIC_PITCH,
+                *NOTE_KINDS,
             ):
                 expected_task = (
                     TranscriptionTask.NOTES
-                    if config.kind == BaselineKind.BASIC_PITCH
+                    if config.kind in NOTE_KINDS
                     else TranscriptionTask.CHORDS
                 )
                 if request.job.task != expected_task:
@@ -252,8 +269,20 @@ class BaselineExecutor:
                     details = worker.predict(path)
                 if details.error is not None:
                     raise ValueError(details.error)
-                if config.kind == BaselineKind.BASIC_PITCH:
-                    assert details.native_output is not None
+                if config.kind in NOTE_KINDS:
+                    expected = (
+                        NoteSerialization.PYTORCH
+                        if config.kind in RILEY_KINDS
+                        else NoteSerialization.ONNX
+                    )
+                    if (
+                        details.native_output is None
+                        or details.runtime is None
+                        or details.runtime.serialization != expected
+                    ):
+                        raise ValueError(
+                            "note worker returned unexpected runtime or missing activations"
+                        )
                     output = Path(details.native_output.path).resolve()
                     if (
                         not output.is_relative_to((self.root / "workers").resolve())
