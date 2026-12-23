@@ -1,4 +1,4 @@
-import { ArrowRight, AudioLines, Check, CircleAlert } from "lucide-react";
+import { useState } from "react";
 import type { Job, JobSummary, useJobs } from "./api";
 import { Loading } from "./components";
 import { description, guidance } from "./job";
@@ -6,43 +6,76 @@ import { description, guidance } from "./job";
 export const isActive = (job: Job) =>
   job.status === "queued" || job.status === "running";
 
-export function JobList({ jobs }: { jobs: JobSummary[] }) {
+const filters: { label: string; statuses: Job["status"][] }[] = [
+  { label: "In progress", statuses: ["queued", "running"] },
+  { label: "Completed", statuses: ["completed"] },
+  { label: "Failed", statuses: ["failed"] },
+  { label: "Interrupted", statuses: ["interrupted"] },
+  { label: "Cancelled", statuses: ["cancelled"] },
+];
+
+export function JobsTable({
+  jobs,
+  empty = "No jobs yet. Start an arrangement from your library.",
+}: {
+  jobs: JobSummary[];
+  empty?: string;
+}) {
   return (
-    <ul className="jobs-list">
-      {jobs.map((job) => {
-        const active = isActive(job);
-        const step = job.activity?.at(-1);
-        const Icon = active
-          ? AudioLines
-          : job.status === "completed"
-            ? Check
-            : CircleAlert;
-        return (
-          <li key={job.id}>
-            <a href={"#job/" + job.id} className="job-row">
-              <span className={"job-marker" + (active ? " active" : "")}>
-                <Icon size={20} />
-              </span>
-              <div className="job-row-info">
-                <h3>{job.song_title}</h3>
-                <p>
+    <div
+      className="jobs-table-scroll"
+      role="region"
+      aria-label="Jobs table"
+      tabIndex={0}
+    >
+      <table className="jobs-table" aria-label="Jobs">
+        <thead>
+          <tr>
+            <th scope="col">Song</th>
+            <th scope="col">Status</th>
+            <th scope="col">Progress</th>
+            <th scope="col">Submitted</th>
+          </tr>
+        </thead>
+        <tbody>
+          {jobs.map((job) => {
+            const active = isActive(job);
+            const step = job.activity?.at(-1);
+            return (
+              <tr key={job.id}>
+                <th scope="row">
+                  <a href={"#job/" + job.id}>{job.song_title}</a>
+                </th>
+                <td>
+                  <span className="job-badge" data-status={job.status}>
+                    {job.status}
+                  </span>
+                </td>
+                <td>
                   {active && job.cancel_requested
                     ? "Stopping at the next safe point"
                     : active && step
                       ? description(step)
                       : guidance[job.status]}
-                </p>
-                <time dateTime={job.created_at}>
-                  {new Date(job.created_at).toLocaleString()}
-                </time>
-              </div>
-              <span className="job-row-status">{job.status}</span>
-              <ArrowRight size={19} aria-hidden="true" />
-            </a>
-          </li>
-        );
-      })}
-    </ul>
+                </td>
+                <td>
+                  <time dateTime={job.created_at}>
+                    {new Date(job.created_at).toLocaleString()}
+                  </time>
+                </td>
+              </tr>
+            );
+          })}
+          {!jobs.length && (
+            <tr>
+              <td colSpan={4} className="jobs-table-empty">
+                {empty}
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -59,8 +92,17 @@ export function JobsError({ retry }: { retry: () => void }) {
 
 export function JobsView({ request }: { request: ReturnType<typeof useJobs> }) {
   const jobs = request.data;
-  const active = jobs?.filter(isActive) ?? [];
-  const history = jobs?.filter((job) => !isActive(job)) ?? [];
+  const [selected, select] = useState<string[]>([]);
+  const filtered =
+    jobs?.filter(
+      (job) =>
+        !selected.length ||
+        filters.some(
+          (filter) =>
+            selected.includes(filter.label) &&
+            filter.statuses.includes(job.status),
+        ),
+    ) ?? [];
   return (
     <main className="jobs-page wrap">
       <div className="jobs-heading">
@@ -72,26 +114,40 @@ export function JobsView({ request }: { request: ReturnType<typeof useJobs> }) {
       ) : (
         <>
           {request.error && <JobsError retry={request.retry} />}
-          <section aria-labelledby="active-jobs">
-            <h2 id="active-jobs">In progress</h2>
-            {active.length ? (
-              <JobList jobs={active} />
-            ) : (
-              <div className="jobs-empty">
-                <AudioLines size={28} />
-                <p>No arrangements in progress.</p>
-                <a href="#" className="outline-btn">
-                  Open library <ArrowRight size={18} />
-                </a>
-              </div>
-            )}
-          </section>
-          {history.length > 0 && (
-            <section aria-labelledby="recent-jobs">
-              <h2 id="recent-jobs">Past jobs</h2>
-              <JobList jobs={history} />
-            </section>
-          )}
+          <fieldset className="job-filters">
+            <legend>Status</legend>
+            <div>
+              <button
+                type="button"
+                aria-pressed={!selected.length}
+                onClick={() => select([])}
+              >
+                All statuses
+              </button>
+              {filters.map((filter) => (
+                <label key={filter.label}>
+                  <input
+                    type="checkbox"
+                    checked={selected.includes(filter.label)}
+                    onChange={(event) =>
+                      select(
+                        event.target.checked
+                          ? [...selected, filter.label]
+                          : selected.filter((value) => value !== filter.label),
+                      )
+                    }
+                  />
+                  {filter.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <JobsTable
+            jobs={filtered}
+            empty={
+              selected.length ? "No jobs match these statuses." : undefined
+            }
+          />
         </>
       )}
     </main>
