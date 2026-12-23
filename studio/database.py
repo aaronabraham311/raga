@@ -41,7 +41,14 @@ def database_engine(directory: Path) -> Engine:
     directory.mkdir(mode=0o700, parents=True, exist_ok=True)
     if (directory / "library.sqlite3").is_symlink():
         raise CorruptLibrary("Symlink library database")
-    for name in ("audio", "results", "song_versions", ".staging"):
+    for name in (
+        "audio",
+        "results",
+        "song_versions",
+        "jobs",
+        ".staging",
+        ".worker.lock",
+    ):
         if (directory / name).is_symlink():
             raise CorruptLibrary("Symlink in library storage")
     engine = sa.create_engine(

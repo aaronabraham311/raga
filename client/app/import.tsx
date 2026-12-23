@@ -263,13 +263,20 @@ export function JobView({ id }: { id: string }) {
       {job && (
         <>
           <p>{guidance[job.status]}</p>
+          {job.message && <p>{job.message}</p>}
+          {job.billing_status === "unknown" && (
+            <p role="alert">Model billing is unresolved. Further generation is paused until the charge is verified.</p>
+          )}
+          {job.cleanup_confirmed === false && (
+            <p role="alert">Sandbox cleanup was not confirmed. Check the local run record.</p>
+          )}
           {job.cost_usd != null && (
             <p>Recorded model cost ${job.cost_usd.toFixed(4)}</p>
           )}
           {["queued", "running"].includes(job.status) && (
             <button
               className="outline-btn"
-              disabled={stopping}
+              disabled={stopping || job.cancel_requested}
               onClick={async () => {
                 stop(true);
                 fail("");
@@ -282,7 +289,7 @@ export function JobView({ id }: { id: string }) {
                 }
               }}
             >
-              {stopping ? "Requesting cancellation…" : "Cancel job"}
+              {stopping || job.cancel_requested ? "Cancellation requested…" : "Cancel job"}
             </button>
           )}
           <a

@@ -119,7 +119,8 @@ export interface paths {
         get: operations["getSong"];
         put?: never;
         post?: never;
-        delete?: never;
+        /** Delete Song */
+        delete: operations["deleteSong"];
         options?: never;
         head?: never;
         patch?: never;
@@ -211,6 +212,11 @@ export interface components {
          * @enum {string}
          */
         ArtifactKind: "source" | "part" | "guitar" | "provenance";
+        /**
+         * BillingStatus
+         * @enum {string}
+         */
+        BillingStatus: "not_started" | "known" | "unknown";
         /** Body_uploadSong */
         Body_uploadSong: {
             /**
@@ -241,10 +247,21 @@ export interface components {
         ];
         /** Job */
         Job: {
+            /** @default not_started */
+            billing_status: components["schemas"]["BillingStatus"];
+            /**
+             * Cancel Requested
+             * @default false
+             */
+            cancel_requested: boolean;
+            /** Cleanup Confirmed */
+            cleanup_confirmed?: boolean | null;
             /** Cost Usd */
             cost_usd?: number | null;
             /** Id */
             id: string;
+            /** Message */
+            message?: string | null;
             /** Song Id */
             song_id: string;
             /** Song Version Id */
@@ -379,9 +396,9 @@ export interface components {
             /**
              * Origin
              * @default saved_import
-             * @constant
+             * @enum {string}
              */
-            origin: "saved_import";
+            origin: "saved_import" | "generated";
             /** Prepared Sha256 */
             prepared_sha256: string;
             /**
@@ -392,9 +409,9 @@ export interface components {
             /**
              * Source Association
              * @default operator_paired
-             * @constant
+             * @enum {string}
              */
-            source_association: "operator_paired";
+            source_association: "operator_paired" | "prepared_recording";
             /** Source Sha256 */
             source_sha256: string;
         };
@@ -933,6 +950,62 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["SongDetail"];
                 };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    deleteSong: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                song_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
             /** @description Forbidden */
             403: {

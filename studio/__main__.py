@@ -1,5 +1,6 @@
 import argparse
 import json
+import os
 from pathlib import Path
 
 import uvicorn
@@ -7,8 +8,9 @@ import uvicorn
 from .api import create_app
 from .database import check_database
 from .files import read_regular
-from .parsers import parse_configuration
-from .store import CorruptLibrary, Library, NotFound
+from .jobs import Jobs
+from .parsers import parse_configuration, parse_worker_settings
+from .store import Conflict, CorruptLibrary, Library, NotFound
 
 
 def main() -> None:
@@ -28,6 +30,11 @@ def main() -> None:
     )
     serve.add_argument(
         "--web", action="store_true", help="Serve the built client/out app"
+    )
+    serve.add_argument(
+        "--generation-config",
+        type=Path,
+        help="Enable one local worker using a JSON model allowlist; remote processing starts only on explicit job submission",
     )
     import_song_version = commands.add_parser(
         "import-song-version", help="Import a RAG-30 accepted bundle"
@@ -49,17 +56,31 @@ def main() -> None:
     commands.add_parser("list", help="List local library songs")
     commands.add_parser("migrate", help="Apply committed Alembic migrations")
     commands.add_parser("db-check", help="Check schema against the ORM models")
+    reconcile = commands.add_parser(
+        "reconcile-job",
+        help="Record a model charge verified by the operator; never reruns a job",
+    )
+    reconcile.add_argument("job_id")
+    reconcile.add_argument("--cost-usd", type=float, required=True)
     arguments = parser.parse_args()
     try:
         if arguments.command == "serve":
             if not 1 <= arguments.port <= 65535:
                 parser.error("Port must be between 1 and 65535")
+            generation = (
+                parse_worker_settings(read_regular(arguments.generation_config, 16384))
+                if arguments.generation_config
+                else None
+            )
+            if generation is not None and not os.environ.get("OPENROUTER_API_KEY"):
+                parser.error("Set OPENROUTER_API_KEY before enabling remote generation")
             uvicorn.run(
                 create_app(
                     arguments.data_dir,
                     allow_imports=arguments.allow_imports,
                     web=arguments.web,
                     port=arguments.port,
+                    generation=generation,
                 ),
                 host="127.0.0.1",
                 port=arguments.port,
@@ -67,7 +88,10 @@ def main() -> None:
             )
             return
         library = Library(arguments.data_dir)
-        if arguments.command == "migrate":
+        if arguments.command == "reconcile-job":
+            Jobs(library).reconcile(arguments.job_id, arguments.cost_usd)
+            print("Recorded verified model charge; job was not restarted")
+        elif arguments.command == "migrate":
             print("Library migrations applied")
         elif arguments.command == "db-check":
             check_database(library.engine)
@@ -98,7 +122,7 @@ def main() -> None:
                     [song.model_dump() for song in library.list_songs()], indent=2
                 )
             )
-    except (OSError, ValueError, NotFound, CorruptLibrary) as exc:
+    except (OSError, ValueError, NotFound, CorruptLibrary, Conflict) as exc:
         parser.exit(1, f"Library operation failed: {exc}\n")
 
 
