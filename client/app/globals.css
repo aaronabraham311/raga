@@ -1266,8 +1266,15 @@ form input::file-selector-button {
   color: var(--blue);
   margin: 6px 0 16px;
 }
-.job-status [role="timer"] {
-  margin-left: auto;
+.job-timers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 16px;
+  color: var(--blue);
+  font: 600 12px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.075em;
 }
 .job-status span + span:not([role="timer"]) {
   border-left: 1px solid var(--line);

@@ -25,6 +25,7 @@ test("progress keeps controls stable and respects reduced motion", async ({
   const songs: Song[] = await (await request.get("/api/v1/songs")).json();
   const song = songs.find((song) => song.title === "Dusk on the Ghats")!;
   const job: Job = {
+    created_at: "2026-12-23T00:00:00Z",
     id: "0".repeat(32),
     song_id: song.id,
     status: "running",
@@ -136,4 +137,59 @@ test("saved narration arrives over SSE, survives reload and remains after cancel
   await page.getByRole("button", { name: "Cancel job" }).click();
   await expect(heading).toHaveText("Arrangement cancelled", { timeout: 10000 });
   await expect(page.getByLabel("Recent activity")).toContainText(text);
+});
+
+test("total time spans steps and reloads then freezes at the saved finish", async ({
+  page,
+  request,
+}) => {
+  await page.clock.install({ time: new Date("2026-12-23T00:02:00Z") });
+  const songs: Song[] = await (await request.get("/api/v1/songs")).json();
+  const job: Job = {
+    id: "1".repeat(32),
+    song_id: songs[0].id,
+    created_at: "2026-12-23T00:00:00Z",
+    status: "running",
+    billing_status: "not_started",
+    duration_seconds: 0,
+    cancel_requested: false,
+    activity: [
+      { stage: "arranging", turn: 10, started_at: "2026-12-23T00:01:53Z" },
+    ],
+  };
+  await page.route("**/api/v1/jobs/" + job.id + "/events", (route) =>
+    route.fulfill({
+      contentType: "text/event-stream",
+      body: "data: " + JSON.stringify(job) + "\n\n",
+    }),
+  );
+  await page.route("**/api/v1/jobs/" + job.id, (route) =>
+    route.fulfill({ json: job }),
+  );
+  await page.setViewportSize({ width: 320, height: 844 });
+  await page.goto("/#job/" + job.id);
+  const total = page.getByRole("timer", { name: "Total job time" });
+  const step = page.getByRole("timer", { name: "Time on this step" });
+  await expect(total).toHaveText("Total 2:00");
+  await expect(step).toHaveText("Step 0:07");
+  await page.clock.runFor(3000);
+  await expect(total).toHaveText("Total 2:03");
+  job.activity!.push({
+    stage: "listening",
+    turn: 11,
+    started_at: "2026-12-23T00:02:03Z",
+  });
+  await page.reload();
+  await expect(step).toHaveText("Step 0:00");
+  await expect(total).toHaveText("Total 2:03");
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(320);
+  job.status = "cancelled";
+  job.finished_at = "2026-12-23T00:02:04Z";
+  await page.reload();
+  await expect(total).toHaveText("Total 2:04");
+  await expect(step).toHaveCount(0);
+  await page.clock.runFor(5000);
+  await expect(total).toHaveText("Total 2:04");
 });

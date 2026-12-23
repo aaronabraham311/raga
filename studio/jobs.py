@@ -24,6 +24,8 @@ ACTIVE = (JobStatus.QUEUED, JobStatus.RUNNING)
 
 def _stored(row: JobRecord) -> StoredJob:
     return StoredJob(
+        created_at=row.created_at,
+        finished_at=row.finished_at,
         id=row.id,
         song_id=row.song_id,
         status=JobStatus(row.status),
@@ -94,7 +96,6 @@ class Jobs:
                 JobSummary(
                     **public_job(self._with_progress(_stored(row))).model_dump(),
                     song_title=title,
-                    created_at=row.created_at,
                 )
                 for row, title in rows
             ]
@@ -207,6 +208,7 @@ class Jobs:
             if row.status in ACTIVE:
                 row.cancel_requested = True
                 if row.status == JobStatus.QUEUED:
+                    row.finished_at = datetime.now(UTC).isoformat()
                     row.status = JobStatus.CANCELLED
                     row.cost_usd = 0.0
                 row.message = (
@@ -270,8 +272,9 @@ class Jobs:
             row = session.get(JobRecord, _id(job_id))
             if row is None:
                 raise NotFound("Unknown job")
-            if row.status == JobStatus.COMPLETED:
+            if row.status not in ACTIVE:
                 return
+            row.finished_at = datetime.now(UTC).isoformat()
             row.status = JobStatus.CANCELLED if row.cancel_requested else status
             row.message = message
 
