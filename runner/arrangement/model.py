@@ -60,6 +60,10 @@ def api(path, body=None, *, progress=None, response_path=None, timeout=None):
     return json.loads(raw)
 
 
+class RequestNotDispatched(RuntimeError):
+    pass
+
+
 def reported_cost(value):
     # A malformed or missing provider charge is unresolved, never free.
     if type(value) in (int, float):
@@ -260,6 +264,11 @@ class OpenRouterPythonModel:
                     if item.get("type") == "output_text"
                 )
                 receipt.reply = reply
+            except RequestNotDispatched:
+                receipt.state = RequestState.CANCELLED
+                receipt.cost = 0.0
+                receipt.error = "Cancelled before provider dispatch"
+                raise
             except urllib.error.HTTPError as exc:
                 receipt.state = RequestState.REJECTED
                 receipt.http = exc.code
@@ -295,7 +304,7 @@ class OpenRouterPythonModel:
             receipt.error = "Cancelled by user"
             raise
         except BaseException as exc:
-            if receipt.state != RequestState.REJECTED:
+            if receipt.state not in (RequestState.REJECTED, RequestState.CANCELLED):
                 receipt.state = RequestState.FAILED
                 receipt.error = redact(str(exc))
             raise

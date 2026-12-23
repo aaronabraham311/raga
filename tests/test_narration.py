@@ -1,11 +1,14 @@
 import json
 import threading
+from functools import partial
 from uuid import uuid4
 
 import numpy as np
+import pytest
 from fastapi.testclient import TestClient
 from scipy.io import wavfile
 
+from runner.arrangement.model import Budget, OpenRouterPythonModel, RequestNotDispatched
 from runner.arrangement.narration import Narrator
 from runner.arrangement.schemas import (
     ActionObservation,
@@ -18,7 +21,7 @@ from studio.enums import BillingStatus
 from studio.jobs import Jobs
 from studio.schemas import GenerationConfiguration, JobRequest
 from studio.store import Library
-from studio.worker import _publish_progress, runtime_revision
+from studio.worker import _narration_api, _publish_progress, runtime_revision
 
 
 def test_background_requests_are_text_only_redacted_and_chronological(monkeypatch):
@@ -152,6 +155,38 @@ def test_cancellation_discards_inflight_reply_and_queued_work():
     finally:
         release.set()
         narrator.close()
+
+
+def test_stop_during_credit_checks_cannot_dispatch_paid_narration(
+    tmp_path, monkeypatch
+):
+    stopped = threading.Event()
+    calls = []
+
+    def transport(path, body=None, **kwargs):
+        calls.append(path)
+        if path == "credits":
+            return {"data": {"total_credits": 100, "total_usage": 0}}
+        assert path == "auth/key"
+        stopped.set()
+        return {"data": {"limit_remaining": 100}}
+
+    monkeypatch.setattr("studio.worker.api", transport)
+    guarded = partial(_narration_api, stopped, lambda: False)
+    budget = Budget(tmp_path, 0.05, transport=guarded)
+    model = OpenRouterPythonModel(
+        config=ModelConfig(model_id="fixture/narrator", reasoning_effort="none"),
+        request_prefix="cancelled-narration",
+        folder=tmp_path,
+        budget=budget,
+        catalog_entry={"pricing": {"prompt": "0.0000001", "completion": "0.0000005"}},
+        transport=guarded,
+    )
+    with pytest.raises(RequestNotDispatched):
+        model("Synthetic progress evidence", None, 100)
+    assert calls == ["credits", "auth/key"]
+    assert budget.total() == 0
+    assert next(iter(budget.rows.values()))["state"] == "settled"
 
 
 def test_persisted_narration_and_both_ledgers_survive_read_only_restart(tmp_path):
