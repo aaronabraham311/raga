@@ -85,14 +85,34 @@ export function JobView({ id, offline }: { id: string; offline?: boolean }) {
   const cancelling = stopping || job?.cancel_requested;
   const live = active && !cancelling && !error;
   const [current, ...previous] = job?.activity?.slice().reverse() ?? [];
+  const [narration, ...earlierNarration] =
+    job?.narration?.slice().reverse() ?? [];
+  const narrating =
+    narration && current?.turn != null && narration.turn >= current.turn - 1;
+  const entries = narration
+    ? (active && narrating
+        ? earlierNarration
+        : [narration, ...earlierNarration]
+      ).map((item) => ({
+        at: item.created_at,
+        turn: item.turn,
+        text: item.text,
+      }))
+    : previous.map((item) => ({
+        at: item.started_at,
+        turn: item.turn,
+        text: description(item),
+      }));
   const headline =
     active && cancelling
       ? "Stopping at the next safe point"
       : active && error
         ? "Updates paused"
-        : active && current
-          ? description(current)
-          : job && guidance[job.status];
+        : active && narrating
+          ? narration.text
+          : active && current
+            ? description(current)
+            : job && guidance[job.status];
   const history = useRef<HTMLOListElement>(null);
   const lastTop = useRef<number | undefined>(undefined);
   useLayoutEffect(() => {
@@ -143,20 +163,20 @@ export function JobView({ id, offline }: { id: string; offline?: boolean }) {
                 />
               )}
             </div>
-            <div className="job-summary">
+            <div className={"job-summary" + (narration ? " narrated" : "")}>
               <h2 aria-live="polite" aria-atomic="true">
                 <span key={headline}>{headline}</span>
               </h2>
-              {live && (
+              {(live || narration) && (
                 <ol
                   ref={history}
                   className="job-history"
                   aria-label="Recent activity"
                 >
-                  {previous.map((step) => (
-                    <li key={step.started_at}>
+                  {entries.map((step) => (
+                    <li key={step.at}>
                       <div>
-                        <span>{description(step)}</span>
+                        <span>{step.text}</span>
                         <small>
                           {step.turn ? "Pass " + step.turn : "Setup"}
                         </small>

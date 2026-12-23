@@ -7,6 +7,8 @@ from runner.arrangement.schemas import (
     ArrangementConfig,
     ArrangementStep,
     ModelConfig,
+    NarrationConfig,
+    ProgressMessage,
 )
 
 from .enums import (
@@ -32,6 +34,7 @@ class ApiError(Schema):
 class GenerationConfiguration(Schema):
     model: ModelConfig
     arrangement: ArrangementConfig
+    narration: NarrationConfig | None = None
     # Unknown runtime revisions/configurations must not become cache hits.
     runtime_revision: str = Field(pattern=r"^[0-9a-f]{40}$")
 
@@ -105,6 +108,7 @@ class Job(Schema):
     song_id: str = Field(pattern=r"^[0-9a-f]{32}$")
     status: JobStatus
     activity: list[ArrangementStep] = Field(default_factory=list)
+    narration: list[ProgressMessage] = Field(default_factory=list, max_length=64)
     song_version_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
     cost_usd: float | None = Field(default=None, ge=0)
     billing_status: BillingStatus = BillingStatus.NOT_STARTED
@@ -127,6 +131,11 @@ class StoredJob(Job):
 class WorkerSettings(Schema):
     models: list[ModelConfig] = Field(min_length=1, max_length=32)
     arrangement: ArrangementConfig = ArrangementConfig()
+    narration: NarrationConfig | None = NarrationConfig()
+
+
+class ProgressLog(Schema):
+    messages: list[ProgressMessage] = Field(default_factory=list, max_length=64)
 
 
 class LedgerEntry(Schema):

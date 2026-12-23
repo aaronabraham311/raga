@@ -23,6 +23,43 @@ class ArrangementStep(BaseModel):
     started_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
 
 
+class ActionPlayback(BaseModel):
+    model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
+
+    source_recording: bool
+    start_seconds: float = Field(ge=0)
+    duration_seconds: float = Field(gt=0, le=25.001)
+
+
+class ActionObservation(BaseModel):
+    model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
+
+    turn: int = Field(ge=1)
+    code: str
+    output: str
+    error: str = ""
+    playback: ActionPlayback | None = None
+    submitted: bool = False
+
+
+class ProgressMessage(BaseModel):
+    model_config = ConfigDict(frozen=True, strict=True, extra="forbid")
+
+    turn: int = Field(ge=1)
+    text: str = Field(min_length=1, max_length=300, pattern=r"\S")
+    error: bool = False
+    created_at: datetime = Field(default_factory=lambda: datetime.now(UTC))
+
+
+class NarrationConfig(BaseModel):
+    model_config = ConfigDict(
+        frozen=True, strict=True, extra="forbid", allow_inf_nan=False
+    )
+
+    model_id: str = Field(default="openai/gpt-6-luna", min_length=1)
+    budget_usd: float = Field(default=0.05, gt=0, le=0.05)
+
+
 class ArrangementConfig(BaseModel):
     model_config = ConfigDict(
         strict=True, extra="forbid", frozen=True, allow_inf_nan=False
