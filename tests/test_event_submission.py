@@ -147,7 +147,13 @@ def test_measures_survive_publication_without_changing_audio(tmp_path):
         dict(start=3.75, end=4, numerator=4, denominator=4),
     ]
     score["chords"] = [
-        dict(start=0, end=1, chord="Am"),
+        dict(
+            start=0,
+            end=1,
+            chord="Am",
+            frets=[-1, 0, 2, 2, 1, 0],
+            fingers=[0, 0, 2, 3, 1, 0],
+        ),
         dict(start=1, end=2, chord="C/G"),
         dict(start=3, end=4, chord="N"),
     ]
@@ -245,3 +251,28 @@ def test_annotation_bounds_on_submission_and_reload(tmp_path, field, span):
             submit_bytes(json.dumps(data).encode(), 1, tmp_path / "new.wav")
         with pytest.raises(ValueError):
             parse_accepted_result(json.dumps(saved).encode())
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        dict(frets=[0, 1, 2]),
+        dict(frets=[-1] * 6),
+        dict(frets=[-2, 0, 2, 2, 1, 0]),
+        dict(frets=[-1, 0, 2, 2, 1, 24]),
+        dict(chord="N", frets=[-1, 0, 2, 2, 1, 0]),
+        dict(fingers=[0, 0, 2, 3, 1, 0]),
+        dict(frets=[-1, 0, 2, 2, 1, 0], fingers=[0, 0, 1, 3, 1, 0]),
+        dict(frets=[-1, 0, 2, 2, 1, 0], fingers=[0, 1, 2, 3, 1, 0]),
+    ],
+)
+def test_invalid_chord_voicing_rejected(tmp_path, change):
+    score = dict(
+        measures=[dict(start=0, end=1, numerator=4, denominator=4)],
+        capo=1,
+        guide="Synthetic",
+        events=[[0, 1, 1, 0.2, 0.5]],
+        chords=[dict(start=0, end=1, chord="Bbm") | change],
+    )
+    with pytest.raises(ValueError, match="chords"):
+        submit_bytes(json.dumps(score).encode(), 1, tmp_path / "bad.wav")

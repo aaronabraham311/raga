@@ -87,11 +87,50 @@ export function fingering(shape: string) {
   };
 }
 
+const alternateFingers = new Map([
+  ["x32030", "032040"],
+  ["320033", "210034"],
+  ["022200", "012300"],
+  ["024000", "013000"],
+  ["x24200", "013200"],
+  ["x20003", "010004"],
+  ["x22000", "023000"],
+  ["2x2200", "102300"],
+]);
+
+function voicing(shape: string, chord: NonNullable<Score["chords"]>[number]) {
+  const standard = fingering(shape);
+  const defaults =
+    standard &&
+    [...standard.frets].map((n) =>
+      n === "x" ? -1 : n === "0" ? 0 : Number(n) + standard.base - 1,
+    );
+  const frets = chord.frets ?? defaults;
+  if (!frets) return;
+  const code = frets
+    .map((n) => (n < 0 ? "x" : String(n)))
+    .join(frets.some((n) => n >= 10) ? " " : "");
+  const matches = defaults?.every((n, i) => frets[i] === n);
+  const fingers =
+    chord.fingers?.join("") ??
+    (matches ? standard?.fingers : alternateFingers.get(code));
+  const pressed = frets.filter((n) => n > 0);
+  const base = Math.max(...frets) <= 4 ? 1 : Math.min(...pressed);
+  return {
+    frets,
+    code,
+    fingers,
+    base,
+    rows: Math.max(4, Math.max(...frets) - base + 1),
+    barre: matches && !chord.fingers ? standard!.barre : -1,
+  };
+}
+
 export function chartFor(score: Score, duration: number) {
-  const chords = (score.chords ?? []).map((c) => ({
-    ...c,
-    shape: shapeName(c.chord, score.capo),
-  }));
+  const chords = (score.chords ?? []).map((c) => {
+    const shape = shapeName(c.chord, score.capo);
+    return { ...c, shape, grip: voicing(shape, c) };
+  });
   const sections = score.sections ?? [];
   const bars: (Span & { number: number })[] = [];
   let end = 0;

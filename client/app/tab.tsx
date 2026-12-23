@@ -111,6 +111,15 @@ export function Tab({
         ]);
         settings.player.scrollMode = at.ScrollMode.Off;
         settings.display.staveProfile = at.StaveProfile.Tab;
+        settings.display.resources.elementFonts.set(
+          at.NotationElement.EffectText,
+          new at.model.Font(
+            "Arial",
+            15,
+            at.model.FontStyle.Plain,
+            at.model.FontWeight.Bold,
+          ),
+        );
         settings.display.padding = [14, 16, 14, 16];
         settings.notation.rhythmMode = at.TabRhythmMode.ShowWithBars;
         const player = new at.AlphaTabApi(node, settings);

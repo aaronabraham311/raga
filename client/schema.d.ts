@@ -266,15 +266,6 @@ export interface components {
             /** Title */
             title: string;
         };
-        /** ChordEvent */
-        ChordEvent: {
-            /** Chord */
-            chord: string;
-            /** End */
-            end: number;
-            /** Start */
-            start: number;
-        };
         /** GenerationConfiguration */
         GenerationConfiguration: {
             arrangement: components["schemas"]["ArrangementConfig"];
@@ -341,6 +332,25 @@ export interface components {
              */
             reasoning_effort: string;
         };
+        /** PerformanceChord */
+        PerformanceChord: {
+            /** Chord */
+            chord: string;
+            /** End */
+            end: number;
+            /**
+             * Fingers
+             * @description Low E to high E, 1–4 for fretted strings and 0 for open or muted strings.
+             */
+            fingers?: number[] | null;
+            /**
+             * Frets
+             * @description Low E to high E, relative to the capo. -1 mutes a string and 0 is open.
+             */
+            frets?: number[] | null;
+            /** Start */
+            start: number;
+        };
         /** PerformanceDiagnostics */
         PerformanceDiagnostics: {
             /** Relative Max Fret Span */
@@ -354,7 +364,7 @@ export interface components {
              */
             capo: number;
             /** Chords */
-            chords?: components["schemas"]["ChordEvent"][];
+            chords?: components["schemas"]["PerformanceChord"][];
             /** Guide */
             guide: string;
             /** Measures */

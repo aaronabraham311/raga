@@ -1,29 +1,36 @@
 import { Fragment, memo, useEffect, useRef } from "react";
-import { fingering, indexAt, type Chart } from "./harmony";
+import { indexAt, type Chart } from "./harmony";
 import { time, type Version } from "./api";
 
-function Diagram({ shape }: { shape: string }) {
-  const grip = fingering(shape);
+type Change = Chart["chords"][number];
+
+function Diagram({ change }: { change: Change }) {
+  const { shape, grip } = change;
   if (!grip) return shape === "N.C." ? null : <small>Shape unavailable</small>;
-  const { frets, fingers, base, barre } = grip;
-  const label = [...frets]
+  const { frets, fingers, base, barre, rows } = grip;
+  const label = frets
     .map((n, i) =>
-      n === "x"
+      n < 0
         ? "mute"
-        : n === "0"
+        : n === 0
           ? "open"
-          : "fret " + (+n + base - 1) + " finger " + fingers[i],
+          : "fret " + n + (fingers ? " finger " + fingers[i] : ""),
     )
     .join(", ");
   return (
     <svg
-      viewBox="0 0 124 110"
+      viewBox={`0 0 124 ${30 + 20 * rows}`}
       role="img"
       aria-label={shape + " low to high, " + label}
       className="grip"
     >
+      <title>
+        {shape} · {grip.code} ·{" "}
+        {change.frets ? "Saved frets" : "Suggested shape"}
+        {fingers && !change.fingers ? " · Suggested fingers" : ""}
+      </title>
       <g fill="none" stroke="currentColor">
-        {[0, 1, 2, 3, 4].map((i) => (
+        {Array.from({ length: rows + 1 }, (_, i) => (
           <path
             key={i}
             strokeWidth={!i && base === 1 ? 3 : 1}
@@ -31,7 +38,7 @@ function Diagram({ shape }: { shape: string }) {
           />
         ))}
         {[0, 1, 2, 3, 4, 5].map((i) => (
-          <path key={i} d={"M" + (22 + i * 18) + " 22v80"} />
+          <path key={i} d={"M" + (22 + i * 18) + " 22v" + rows * 20} />
         ))}
       </g>
       {base > 1 && (
@@ -47,18 +54,18 @@ function Diagram({ shape }: { shape: string }) {
           strokeLinecap="round"
         />
       )}
-      {[...frets].map((n, i) => {
+      {frets.map((n, i) => {
         const x = 22 + 18 * i,
-          y = 12 + 20 * Number(n);
-        return n === "x" || n === "0" ? (
+          y = 32 + 20 * (n - base);
+        return n <= 0 ? (
           <text key={i} x={x} y={14} fill="currentColor">
-            {n === "x" ? "×" : "○"}
+            {n < 0 ? "×" : "○"}
           </text>
         ) : (
           <g key={i}>
             <circle cx={x} cy={y} r={8} fill="var(--lime)" />
             <text x={x} y={y + 4} fill="#18191f">
-              {fingers[i]}
+              {fingers?.[i]}
             </text>
           </g>
         );
@@ -91,14 +98,19 @@ export const ChordSheet = memo(function ChordSheet({
   return (
     <>
       <div className="print-grips">
-        {Array.from(new Set(chart.chords.map((c) => c.shape)))
-          .filter((s) => fingering(s))
-          .map((shape) => (
-            <figure key={shape}>
-              <figcaption>{shape}</figcaption>
-              <Diagram shape={shape} />
-            </figure>
-          ))}
+        {Array.from(
+          new Map(
+            chart.chords
+              .filter((c) => c.grip)
+              .map((c) => [c.shape + " " + c.grip!.code, c]),
+          ),
+        ).map(([key, change]) => (
+          <figure key={key}>
+            <figcaption>{change.shape}</figcaption>
+            <Diagram change={change} />
+            <code>{change.grip?.code}</code>
+          </figure>
+        ))}
       </div>
       <div className="chord-sheet" ref={container} aria-label="Chord chart">
         {chart.rows.map((row, i) => (
@@ -192,10 +204,13 @@ export function Cue({
   return (
     <div className="cue">
       <div className="grip-now" key={current?.start ?? -1}>
-        {current && <Diagram shape={current.shape} />}
+        {current && <Diagram change={current} />}
         <div>
-          <small>Now</small>
+          <small>
+            {current?.grip && !current.frets ? "Now · Suggested shape" : "Now"}
+          </small>
           <strong data-testid="shape">{current?.shape ?? "—"}</strong>
+          {current?.grip && <code>{current.grip.code}</code>}
           <small>
             {current?.chord === "N"
               ? "No chord"
@@ -209,7 +224,7 @@ export function Cue({
       </div>
       <div className="cue-track">
         <div className="cue-heading">
-          <span>{next ? "Next  " + next.shape : ""}</span>
+          <span className="next-name">{next ? "Next  " + next.shape : ""}</span>
           <span>{live}</span>
         </div>
         <div className="lanes metered">
@@ -221,6 +236,16 @@ export function Cue({
           </div>
         </div>
       </div>
+      {next?.grip && (
+        <div className="grip-next">
+          <Diagram change={next} />
+          <div>
+            <small>Next</small>
+            <strong>{next.shape}</strong>
+            <code>{next.grip.code}</code>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
