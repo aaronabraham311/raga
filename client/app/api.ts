@@ -24,14 +24,16 @@ async function request<T>(
   path: string,
   signal?: AbortSignal,
   body?: FormData | Submission | null,
+  method?: "DELETE",
 ): Promise<T> {
   const post = body !== undefined;
+  const mutation = post || method === "DELETE";
   const form = body instanceof FormData;
   const res = await fetch("/api/v1/" + path, {
     signal,
     cache: "no-store",
-    method: post ? "POST" : "GET",
-    headers: post
+    method: method ?? (post ? "POST" : "GET"),
+    headers: mutation
       ? {
           "X-Raga-Studio": "1",
           ...(!form && body ? { "Content-Type": "application/json" } : {}),
@@ -39,7 +41,11 @@ async function request<T>(
       : {},
     body: form ? body : body ? JSON.stringify(body) : undefined,
   });
-  if (!res.ok)
+  if (!res.ok) {
+    if (method === "DELETE" && (res.status === 409 || res.status === 503)) {
+      const error: Schema["ApiError"] = await res.json();
+      throw new Error(error.detail);
+    }
     throw new Error(
       (
         {
@@ -58,6 +64,8 @@ async function request<T>(
         } as Record<number, string>
       )[res.status] ?? "Could not reach the local library.",
     );
+  }
+  if (res.status === 204) return undefined as T;
   return res.json();
 }
 
@@ -82,6 +90,8 @@ export const poll = (id: string, signal: AbortSignal) =>
   request<Job>("jobs/" + id, signal);
 export const cancel = (id: string) =>
   request<Job>("jobs/" + id + "/cancel", undefined, null);
+export const deleteSong = (id: string) =>
+  request<void>("songs/" + id, undefined, undefined, "DELETE");
 
 export function useJobs() {
   const [data, update] = useState<JobSummary[]>();
@@ -155,7 +165,7 @@ export function useLoad<T>(load: (signal: AbortSignal) => Promise<T>) {
       });
     return () => controller.abort();
   }, [load, attempt]);
-  return { data, error, retry: () => retry((n) => n + 1) };
+  return { data, error, update: setData, retry: () => retry((n) => n + 1) };
 }
 
 export function watchJob(

@@ -1,6 +1,8 @@
 import json
+import logging
 import re
 import shutil
+import stat
 import tempfile
 import wave
 import zipfile
@@ -26,7 +28,12 @@ from .enums import (
     SourceAssociation,
 )
 from .files import confined_file, digest, read_regular
-from .models import AudioRecord, JobRecord, SongRecord, SongVersionRecord
+from .models import (
+    AudioRecord,
+    JobRecord,
+    SongRecord,
+    SongVersionRecord,
+)
 from .parsers import parse_song_version_provenance
 from .schemas import (
     GenerationConfiguration,
@@ -103,6 +110,7 @@ class Library:
             upgrade_database(self.engine)
             for name in ("audio", "song_versions", ".staging"):
                 (self.root / name).mkdir(mode=0o700, exist_ok=True)
+            self._resume_deletions()
         except BaseException:
             self.engine.dispose()
             raise
@@ -175,7 +183,8 @@ class Library:
                 song_id = (
                     session.scalar(
                         select(SongRecord.id).where(
-                            SongRecord.audio_sha256 == prepared.metadata.sha256
+                            SongRecord.audio_sha256 == prepared.metadata.sha256,
+                            SongRecord.deleted_at.is_(None),
                         )
                     )
                     or uuid4().hex
@@ -240,8 +249,13 @@ class Library:
                 ):
                     raise Conflict("Job cannot publish a result")
                 song = session.scalar(
-                    select(SongRecord).where(SongRecord.audio_sha256 == metadata.sha256)
+                    select(SongRecord).where(
+                        SongRecord.audio_sha256 == metadata.sha256,
+                        SongRecord.deleted_at.is_(None),
+                    )
                 )
+                if job is not None and (song is None or job.song_id != song.id):
+                    raise Conflict("Job cannot publish a result")
                 song_id = song.id if song else uuid4().hex
                 prior = session.scalar(
                     select(SongVersionRecord)
@@ -302,6 +316,7 @@ class Library:
             rows = session.execute(
                 select(SongRecord, AudioRecord, version_count)
                 .join(AudioRecord, SongRecord.audio_sha256 == AudioRecord.sha256)
+                .where(SongRecord.deleted_at.is_(None))
                 .order_by(SongRecord.created_at, SongRecord.id)
                 .limit(limit)
                 .offset(offset)
@@ -324,7 +339,7 @@ class Library:
             row = session.execute(
                 select(SongRecord, AudioRecord)
                 .join(AudioRecord, SongRecord.audio_sha256 == AudioRecord.sha256)
-                .where(SongRecord.id == _id(song_id))
+                .where(SongRecord.id == _id(song_id), SongRecord.deleted_at.is_(None))
             ).first()
             if row is None:
                 raise NotFound("Unknown song")
@@ -361,7 +376,10 @@ class Library:
                 select(SongVersionRecord, AudioRecord)
                 .join(SongRecord, SongVersionRecord.song_id == SongRecord.id)
                 .join(AudioRecord, SongRecord.audio_sha256 == AudioRecord.sha256)
-                .where(SongVersionRecord.id == _id(song_version_id))
+                .where(
+                    SongVersionRecord.id == _id(song_version_id),
+                    SongRecord.deleted_at.is_(None),
+                )
             ).first()
             if row is None:
                 raise NotFound("Unknown song version")
@@ -460,51 +478,104 @@ class Library:
                     raise
 
     def delete_song(self, song_id: str) -> None:
-        if any((self.root / name).is_symlink() for name in ("audio", "song_versions")):
+        song_id = _id(song_id)
+        self._check_deletion_storage()
+        with self._write() as session:
+            song = session.get(SongRecord, song_id)
+            if song is not None and song.deleted_at is None:
+                jobs = session.scalars(
+                    select(JobRecord).where(JobRecord.song_id == song_id)
+                ).all()
+                if any(
+                    job.status in (JobStatus.QUEUED, JobStatus.RUNNING) for job in jobs
+                ):
+                    raise Conflict(
+                        "Cancel active jobs and wait for them to stop before deletion"
+                    )
+                if any(job.billing_status == BillingStatus.UNKNOWN for job in jobs):
+                    raise Conflict("Resolve unknown job billing before deletion")
+                if any(job.cleanup_confirmed is False for job in jobs):
+                    raise Conflict("Confirm remote sandbox cleanup before deletion")
+                song.deleted_at = datetime.now(UTC).isoformat()
+        self._finish_deletion(song_id)
+
+    def _check_deletion_storage(self) -> None:
+        if any(
+            (self.root / name).is_symlink()
+            for name in ("audio", "song_versions", "jobs")
+        ):
             raise CorruptLibrary("Symlink in library storage")
+
+    def _finish_deletion(self, song_id: str) -> None:
+        self._check_deletion_storage()
         with self._write() as session:
-            song = session.get(SongRecord, _id(song_id))
-            if song is None:
-                raise NotFound("Unknown song")
-            if session.scalar(
-                select(JobRecord.id)
-                .where(
-                    JobRecord.song_id == song_id,
-                    (JobRecord.status.in_([JobStatus.QUEUED, JobStatus.RUNNING]))
-                    | (JobRecord.billing_status == BillingStatus.UNKNOWN),
-                )
-                .limit(1)
+            song = session.get(SongRecord, song_id)
+            if song is None or song.deleted_at is None:
+                return
+            for folder, ids in (
+                (
+                    "song_versions",
+                    session.scalars(
+                        select(SongVersionRecord.id).where(
+                            SongVersionRecord.song_id == song_id
+                        )
+                    ).all(),
+                ),
+                (
+                    "jobs",
+                    session.scalars(
+                        select(JobRecord.id).where(JobRecord.song_id == song_id)
+                    ).all(),
+                ),
             ):
-                raise Conflict(
-                    "Cancel active jobs and reconcile unknown billing before deletion"
-                )
-            sha256 = song.audio_sha256
-            if not re.fullmatch(r"[0-9a-f]{64}", sha256):
-                raise CorruptLibrary("Invalid recording identity")
-            song_version_ids = session.scalars(
-                select(SongVersionRecord.id).where(SongVersionRecord.song_id == song_id)
-            ).all()
-            session.execute(delete(SongRecord).where(SongRecord.id == song_id))
-        for song_version_id in song_version_ids:
-            directory = self.root / "song_versions" / _id(song_version_id)
-            if directory.is_symlink():
-                directory.unlink()
-            elif directory.exists():
-                shutil.rmtree(directory)
-        with self._write() as session:
-            if (
+                for identifier in ids:
+                    directory = self.root / folder / _id(identifier)
+                    try:
+                        mode = directory.lstat().st_mode
+                    except FileNotFoundError:
+                        continue
+                    if stat.S_ISDIR(mode):
+                        shutil.rmtree(directory)
+                    else:
+                        directory.unlink()
+            unreferenced = (
                 session.scalar(
-                    select(SongRecord.id).where(SongRecord.audio_sha256 == sha256)
+                    select(SongRecord.id).where(
+                        SongRecord.audio_sha256 == song.audio_sha256,
+                        SongRecord.id != song_id,
+                    )
                 )
                 is None
-            ):
-                (self.root / "audio" / f"{sha256}.wav").unlink(missing_ok=True)
-                session.execute(delete(AudioRecord).where(AudioRecord.sha256 == sha256))
+            )
+            if unreferenced:
+                (self.root / "audio" / f"{song.audio_sha256}.wav").unlink(
+                    missing_ok=True
+                )
+            session.execute(delete(SongRecord).where(SongRecord.id == song_id))
+            if unreferenced:
+                session.execute(
+                    delete(AudioRecord).where(AudioRecord.sha256 == song.audio_sha256)
+                )
+
+    def _resume_deletions(self) -> None:
+        with Session(self.engine) as session:
+            ids = list(
+                session.scalars(
+                    select(SongRecord.id).where(SongRecord.deleted_at.is_not(None))
+                )
+            )
+        for song_id in ids:
+            try:
+                self._finish_deletion(song_id)
+            except OSError:
+                logging.getLogger(__name__).warning(
+                    "Song file cleanup is pending; retry deletion or restart after resolving disk access"
+                )
 
     def source_audio(self, song_id: str) -> Path:
         with Session(self.engine) as session:
             song = session.get(SongRecord, _id(song_id))
-            if song is None:
+            if song is None or song.deleted_at is not None:
                 raise NotFound("Unknown song")
             sha256 = song.audio_sha256
         try:
