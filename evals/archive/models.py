@@ -118,6 +118,7 @@ class CallRecord(Base):
     usage_json: Mapped[str | None] = mapped_column(Text)
     response_json: Mapped[str | None] = mapped_column(Text)
     cost_usd: Mapped[float | None] = mapped_column(Float)
+    verified_charge_json: Mapped[str | None] = mapped_column(Text)
 
 
 class ScoreRecord(Base):
@@ -174,3 +175,24 @@ class MaskRecord(Base):
     start_s: Mapped[float | None] = mapped_column(Float)
     end_s: Mapped[float | None] = mapped_column(Float)
     reason: Mapped[str | None] = mapped_column(Text)
+
+
+class QueueRecord(Base):
+    __tablename__ = "queues"
+
+    queue_sha256: Mapped[str] = mapped_column(Text, primary_key=True)
+    archive_prefix: Mapped[str | None] = mapped_column(Text)
+    queue_json: Mapped[str | None] = mapped_column(Text)
+    policy_json: Mapped[str | None] = mapped_column(Text)
+    state_json: Mapped[str | None] = mapped_column(Text)
+    report_json: Mapped[str | None] = mapped_column(Text)
+
+
+class BaselineReceiptRecord(Base):
+    __tablename__ = "baseline_receipts"
+
+    path: Mapped[str] = mapped_column(Text, primary_key=True)
+    trial_id: Mapped[str | None] = mapped_column(Text, ForeignKey("trials.trial_id"))
+    receipt_json: Mapped[str | None] = mapped_column(Text)
+    native_sha256: Mapped[str | None] = mapped_column(Text)
+    native_archive_path: Mapped[str | None] = mapped_column(Text)
