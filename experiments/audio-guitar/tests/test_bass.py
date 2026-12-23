@@ -37,5 +37,6 @@ class BassChecks(unittest.TestCase):
         self.assertEqual(
             estimate([0.0] * 11025, 11025, bass_diagnostics=bass)[0]["chord"], "N"
         )
+        self.assertEqual([b["start"] for b in bass], [0, 0.5])
         self.assertTrue(all(b["low_energy"] for b in bass))
         self.assertTrue(all(not any(b["bass_chroma_l2"].values()) for b in bass))
