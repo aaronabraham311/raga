@@ -9,6 +9,8 @@ from evals.experiment_queue import run_queue
 from evals.parsers import parse_experiment_plan
 from evals.pilot import create_pilot_plan
 from evals.schemas import ModelRoute, TrialRequest, TrialResponse
+from evals.spending.authority import FileBudgetAuthority
+from evals.spending.parsers import parse_spending_policy
 from evals.transcription import TranscriptionExecutor
 from runner.enums import ResultStatus, TranscriptionTask
 from runner.schemas import (
@@ -63,12 +65,12 @@ def _execution_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--budget-usd",
         type=float,
-        help="Explicit approved model budget per experiment; excludes sandbox charges and is not a shared queue cap.",
+        help="Approved model limit: aggregate for a queue, per experiment for standalone execution. Sandbox allowance is separate.",
     )
     parser.add_argument(
         "--estimated-attempt-cost-usd",
         type=float,
-        help="Existing per-trial cost estimate, including all agent turns; shared cross-experiment accounting is not applied.",
+        help="Legacy per-trial estimate for unguarded experiments/mocks. Provider queues require a policy and current bounded authority instead.",
     )
     parser.add_argument(
         "--stop-after", type=int, help="Maximum new attempts this invocation."
@@ -152,6 +154,16 @@ def main(argv: list[str]) -> None:
     )
     _execution_arguments(experiment)
     _execution_arguments(queue)
+    queue.add_argument(
+        "--spending-policy",
+        type=Path,
+        help="Frozen JSON SpendingPolicy with queue, experiment and separate sandbox allowances.",
+    )
+    queue.add_argument(
+        "--spending-snapshot",
+        type=Path,
+        help="Externally verified, refreshed JSON AuthoritySnapshot. Read before each dispatch; missing/stale/unbounded data blocks spending. Does not fetch billing or prices automatically.",
+    )
     try:
         args = parser.parse_args(argv)
         if args.command in ("plan", "pilot"):
@@ -216,6 +228,12 @@ def main(argv: list[str]) -> None:
                 else args.estimated_attempt_cost_usd,
                 max_trials=args.stop_after,
                 retry_failed=args.retry_failed,
+                spending_policy=parse_spending_policy(args.spending_policy.read_bytes())
+                if args.spending_policy
+                else None,
+                spending_authority=FileBudgetAuthority(args.spending_snapshot)
+                if args.spending_snapshot
+                else None,
             )
             print(report.model_dump_json(indent=2))
             return
