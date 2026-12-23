@@ -63,6 +63,7 @@ class SpendingReservation(SchemaModel):
     quote: SpendingQuote
     status: ReservationStatus
     amount_usd: Decimal | None = Field(default=None, ge=0)
+    settled_at: AwareDatetime | None = None
     receipt_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
     receipt_file: str | None = None
     intent_sha256: str | None = Field(default=None, pattern=r"^[0-9a-f]{64}$")
