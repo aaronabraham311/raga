@@ -15,8 +15,13 @@ export function Dialog({
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     const node = ref.current!;
+    const previous = document.activeElement;
     node.showModal();
-    return () => node.close();
+    return () => {
+      node.close();
+      if (previous instanceof HTMLElement && previous.isConnected)
+        previous.focus();
+    };
   }, []);
   return (
     <dialog

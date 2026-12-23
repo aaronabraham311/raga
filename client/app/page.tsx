@@ -21,6 +21,7 @@ import {
   version,
   type Capabilities,
   type Detail,
+  type Song,
 } from "./api";
 import { Dialog, Loading } from "./components";
 import { Cover } from "./cover";
@@ -30,10 +31,19 @@ import { JobView } from "./job";
 import { isActive, JobsError, JobsTable, JobsView } from "./jobs";
 import { Player } from "./player";
 
-function Library({ open }: { open: () => void }) {
+function Library({
+  open,
+  config,
+  jobs,
+}: {
+  open: () => void;
+  config: Capabilities;
+  jobs: ReturnType<typeof useJobs>;
+}) {
   const request = useLoad(library);
   const [query, search] = useState("");
   const [grid, setGrid] = useState(true);
+  const [deleting, showDeletion] = useState<Song>();
   const songs = request.data;
   if (!songs) return <Loading {...request} />;
   const filtered = songs.filter((s) =>
@@ -94,28 +104,54 @@ function Library({ open }: { open: () => void }) {
       ) : (
         <div className={grid ? "sleeves" : "rows"}>
           {filtered.map((s) => (
-            <a className="record" href={"#song/" + s.id} key={s.id}>
-              <div className="art">
-                <Cover song={s.title} />
-              </div>
-              <div className="record-info">
-                <h2>{s.title}</h2>
-                <p>
-                  {s.version_count
-                    ? s.version_count +
-                      " arrangement" +
-                      (s.version_count === 1 ? "" : "s")
-                    : "Source only"}
-                  <span>·</span>
-                  {time(s.duration_seconds)}
-                </p>
-              </div>
-              <span className="go">
-                <ArrowUpRight />
-              </span>
-            </a>
+            <div className="record-item" key={s.id}>
+              <a className="record" href={"#song/" + s.id}>
+                <div className="art">
+                  <Cover song={s.title} />
+                </div>
+                <div className="record-info">
+                  <h2>{s.title}</h2>
+                  <p>
+                    {s.version_count
+                      ? s.version_count +
+                        " arrangement" +
+                        (s.version_count === 1 ? "" : "s")
+                      : "Source only"}
+                    <span>·</span>
+                    {time(s.duration_seconds)}
+                  </p>
+                </div>
+                <span className="go">
+                  <ArrowUpRight />
+                </span>
+              </a>
+              {config.imports && (
+                <button
+                  className="icon library-delete"
+                  aria-label={"Delete " + s.title}
+                  title={"Delete " + s.title}
+                  onClick={() => showDeletion(s)}
+                >
+                  <Trash2 />
+                </button>
+              )}
+            </div>
           ))}
         </div>
+      )}
+      {deleting && (
+        <DeleteSong
+          detail={deleting}
+          jobs={jobs}
+          canCancel={config.models.length > 0}
+          close={() => showDeletion(undefined)}
+          deleted={() => {
+            request.update((songs) =>
+              songs?.filter((song) => song.id !== deleting.id),
+            );
+            showDeletion(undefined);
+          }}
+        />
       )}
     </main>
   );
@@ -227,6 +263,9 @@ function SongView({
           jobs={jobs}
           canCancel={config.models.length > 0}
           close={() => showDeletion(false)}
+          deleted={() => {
+            location.hash = "";
+          }}
         />
       )}
     </>
@@ -344,7 +383,7 @@ export default function Studio() {
           jobs={jobs}
         />
       ) : (
-        <Library open={() => modal(true)} />
+        <Library open={() => modal(true)} config={config.data} jobs={jobs} />
       )}
       {show && config.data && (
         <Dialog title="Import song" close={() => modal(false)}>

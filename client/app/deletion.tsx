@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { cancel, deleteSong, type Detail, type useJobs } from "./api";
+import { cancel, deleteSong, type Song, type useJobs } from "./api";
 import { Dialog } from "./components";
 import { isActive, JobsError } from "./jobs";
 
@@ -8,11 +8,13 @@ export function DeleteSong({
   jobs,
   canCancel,
   close,
+  deleted,
 }: {
-  detail: Detail;
+  detail: Pick<Song, "id" | "title">;
   jobs: ReturnType<typeof useJobs>;
   canCancel: boolean;
   close: () => void;
+  deleted: () => void;
 }) {
   const [busy, working] = useState(false);
   const [stopping, stop] = useState<string>();
@@ -100,7 +102,7 @@ export function DeleteSong({
             try {
               await deleteSong(detail.id);
               jobs.retry();
-              location.hash = "";
+              deleted();
             } catch (error) {
               fail(
                 error instanceof Error
