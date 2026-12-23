@@ -266,6 +266,15 @@ export interface components {
             /** Title */
             title: string;
         };
+        /** ChordEvent */
+        ChordEvent: {
+            /** Chord */
+            chord: string;
+            /** End */
+            end: number;
+            /** Start */
+            start: number;
+        };
         /** GenerationConfiguration */
         GenerationConfiguration: {
             arrangement: components["schemas"]["ArrangementConfig"];
@@ -344,10 +353,14 @@ export interface components {
              * @default 0
              */
             capo: number;
+            /** Chords */
+            chords?: components["schemas"]["ChordEvent"][];
             /** Guide */
             guide: string;
             /** Measures */
             measures: components["schemas"]["PerformanceMeasure"][];
+            /** Sections */
+            sections?: components["schemas"]["PerformanceSection"][];
         };
         /** PerformanceMeasure */
         PerformanceMeasure: {
@@ -357,6 +370,15 @@ export interface components {
             end: number;
             /** Numerator */
             numerator: number;
+            /** Start */
+            start: number;
+        };
+        /** PerformanceSection */
+        PerformanceSection: {
+            /** End */
+            end: number;
+            /** Name */
+            name: string;
             /** Start */
             start: number;
         };

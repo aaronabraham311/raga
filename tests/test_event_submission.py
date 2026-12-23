@@ -29,7 +29,7 @@ def test_event_submission_rejects_chart_fields(tmp_path, field, value):
     score[field] = value
     target = tmp_path / "prior.wav"
     target.write_bytes(b"saved")
-    with pytest.raises(ValueError, match="only events, capo, guide and measures"):
+    with pytest.raises(ValueError, match="only events|sections"):
         submit_bytes(json.dumps(score).encode(), 1, target)
     assert target.read_bytes() == b"saved"
 
@@ -146,9 +146,17 @@ def test_measures_survive_publication_without_changing_audio(tmp_path):
         dict(start=1.75, end=3.5, numerator=7, denominator=8),
         dict(start=3.75, end=4, numerator=4, denominator=4),
     ]
+    score["chords"] = [
+        dict(start=0, end=1, chord="Am"),
+        dict(start=1, end=2, chord="C/G"),
+        dict(start=3, end=4, chord="N"),
+    ]
+    score["sections"] = [dict(start=0, end=4, name="Verse")]
     result = submit_bytes(json.dumps(score).encode(), 4, tmp_path / "new.wav")
     reopened = parse_accepted_result(result.model_dump_json().encode())
     assert reopened.score.model_dump()["measures"] == score["measures"]
+    for field in ("chords", "sections"):
+        assert reopened.score.model_dump()[field] == score[field]
     assert original.audio_sha256 == result.audio_sha256
     assert (tmp_path / "old.wav").read_bytes() == (tmp_path / "new.wav").read_bytes()
 
@@ -209,3 +217,31 @@ def test_measures_are_required_in_submissions_and_saved_results(tmp_path):
     del result["score"]["measures"]
     with pytest.raises(ValueError, match="Invalid or unsupported"):
         parse_accepted_result(json.dumps(result).encode())
+
+
+@pytest.mark.parametrize(
+    ("field", "span"),
+    [
+        ("chords", dict(start=0, end=1, chord="Am")),
+        ("sections", dict(start=0, end=1, name="Intro")),
+    ],
+)
+def test_annotation_bounds_on_submission_and_reload(tmp_path, field, span):
+    data = dict(
+        guide="Sparse",
+        events=[[0, 1, 0, 0.2, 0.5]],
+        measures=[dict(start=0, end=1, numerator=4, denominator=4)],
+    )
+    saved = submit_bytes(
+        json.dumps(data).encode(), 1, tmp_path / "old.wav"
+    ).model_dump()
+    for key in ("chords", "sections"):
+        saved["score"].pop(key)
+    assert not parse_accepted_result(json.dumps(saved).encode()).score.chords
+    for spans in ([span, span], [dict(span, end=2)], [dict(span, start=1)]):
+        data[field] = spans
+        saved["score"][field] = spans
+        with pytest.raises(ValueError):
+            submit_bytes(json.dumps(data).encode(), 1, tmp_path / "new.wav")
+        with pytest.raises(ValueError):
+            parse_accepted_result(json.dumps(saved).encode())
