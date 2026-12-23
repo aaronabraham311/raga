@@ -35,11 +35,13 @@ from runner.modal_sandbox import ModalSandbox
 from runner.parsers import parse_direct_prediction, parse_prediction
 from runner.sandbox import CLIP_PATH, MAX_READ_BYTES, Sandbox, open_clip
 from runner.schemas import (
+    ChordEvent,
     ChordPrediction,
     CompletedResult,
     Listen,
     MelodyPrediction,
     ModelUsage,
+    NoteEvent,
     NotesPrediction,
     RunPython,
     Submit,
@@ -53,12 +55,36 @@ CANDIDATE_PATH = "/tmp/raga/listen.wav"
 EXCERPT_PATH = "/tmp/raga/listen-excerpt.wav"
 
 
+def _prediction_example(request: TrialRequest) -> str:
+    job = request.job
+    if job.task == TranscriptionTask.NOTES:
+        prediction = NotesPrediction(
+            v=1,
+            task=job.task,
+            events=(NoteEvent(start=0, end=job.duration_s, midi=60),),
+        )
+    elif job.task == TranscriptionTask.CHORDS:
+        prediction = ChordPrediction(
+            v=1,
+            task=job.task,
+            events=(ChordEvent(start=0, end=job.duration_s, chord="C"),),
+        )
+    else:
+        return ""
+    if request.mode == TranscriptionMode.DIRECT_MULTITURN:
+        example = DirectRevision(final=True, prediction=prediction)
+    else:
+        example = prediction
+    return f"Format only. JSON example: {example.model_dump_json()}\n"
+
+
 def instructions(request: TrialRequest) -> str:
     schema = {
         TranscriptionTask.CHORDS: ChordPrediction,
         TranscriptionTask.MELODY: MelodyPrediction,
         TranscriptionTask.NOTES: NotesPrediction,
     }[request.job.task]
+    example = _prediction_example(request)
     task_format = (
         "Cover the full clip; use N for silence. "
         if request.job.task == TranscriptionTask.CHORDS
@@ -74,6 +100,7 @@ def instructions(request: TrialRequest) -> str:
             "Set final=false to save a draft and continue revising, or final=true when finished. "
             "A valid final prediction ends the trial immediately. No revision is required. "
             f"Schema: {json.dumps(DirectRevision.model_json_schema())}. "
+            f"{example}"
             f"Limits: {request.route.max_turns} model turns, "
             f"{request.route.max_output_tokens} total output tokens, "
             f"{request.route.wall_time_s} seconds."
@@ -89,6 +116,7 @@ def instructions(request: TrialRequest) -> str:
             "Each turn allows one tool call. Reserve the last call for submit. "
             "Writing the file alone does not submit it. The first valid submission ends the trial. "
             f"Schema: {json.dumps(schema.model_json_schema())}. "
+            f"{example}"
             f"Limits: {request.route.max_turns} model turns, "
             f"{request.route.max_tool_calls} tool calls, "
             f"{request.route.max_output_tokens} total output tokens, "
@@ -103,9 +131,10 @@ def instructions(request: TrialRequest) -> str:
         return (
             base
             + f"Use the JSON format specified in the prompt. If unspecified, use this schema: {json.dumps(schema.model_json_schema())}. "
+            + example
             + "Return JSON without Markdown, commentary or tools."
         )
-    base += f"Submission schema: {json.dumps(schema.model_json_schema())}. "
+    base += f"Submission schema: {json.dumps(schema.model_json_schema())}. {example}"
     base += (
         f"Use run_python in the isolated Python/NumPy/SciPy sandbox. Source: {CLIP_PATH}. "
         f"Write prediction JSON to {PREDICTION_PATH}, then submit. Return one tool call per turn. "
