@@ -16,6 +16,7 @@ from evals.schemas import (
     ExperimentConfig,
     ExperimentPlan,
     MelodyReference,
+    NotesReference,
     RecordingPrompts,
     Reference,
     ReferenceChord,
@@ -125,6 +126,8 @@ def parse_reference(job: TranscriptionJob, raw_json: str | bytes) -> Reference:
     reference = _reference_adapter.validate_json(raw_json, strict=True)
     if reference.task != job.task:
         raise ValueError("reference task does not match job task")
+    if isinstance(reference, NotesReference):
+        return _validate_notes_reference(job, reference)
     # Masks may overlap labeled events; they take precedence during scoring.
     for timeline in (reference.events, reference.unscored):
         if any(left.end > right.start for left, right in pairwise(timeline)):
@@ -132,6 +135,45 @@ def parse_reference(job: TranscriptionJob, raw_json: str | bytes) -> Reference:
         if timeline and timeline[-1].end > job.duration_s:
             raise ValueError("reference span exceeds clip duration")
     return reference
+
+
+def _validate_notes_reference(
+    job: TranscriptionJob, reference: NotesReference
+) -> NotesReference:
+    identities = set()
+    for event in reference.events:
+        if (event.track, event.source_index) in identities:
+            raise ValueError("duplicate source note identity")
+        identities.add((event.track, event.source_index))
+        start = event.source_start - reference.crop_start_s
+        end = event.source_end - reference.crop_start_s
+        if not (
+            event.source_end > event.source_start
+            and end > 0
+            and start < job.duration_s
+            and event.end <= job.duration_s
+            and math.isclose(event.start, max(0.0, start), rel_tol=0, abs_tol=1e-9)
+            and math.isclose(
+                event.end, min(job.duration_s, end), rel_tol=0, abs_tol=1e-9
+            )
+            and event.onset_censored == (start < 0)
+            and event.offset_censored == (end > job.duration_s)
+        ):
+            raise ValueError(
+                "note reference interval or boundary flags differ from source"
+            )
+    if any(mask.end > job.duration_s for mask in reference.unscored):
+        raise ValueError("reference mask exceeds clip duration")
+    return reference.model_copy(
+        update={
+            "events": tuple(
+                sorted(
+                    reference.events, key=lambda note: (note.start, note.midi, note.end)
+                )
+            ),
+            "unscored": tuple(sorted(reference.unscored, key=lambda mask: mask.start)),
+        }
+    )
 
 
 def parse_vocadito_reference(

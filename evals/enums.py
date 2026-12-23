@@ -14,6 +14,7 @@ class ReferenceExclusion(StrEnum):
 class ScorerKind(StrEnum):
     CHORDS = "chords"
     MELODY = "melody"
+    NOTES = "notes"
 
 
 class ExperimentMode(StrEnum):

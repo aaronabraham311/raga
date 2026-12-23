@@ -63,6 +63,10 @@ class MelodyEvent(TimedEvent):
     midi: int = Field(ge=0, le=127)
 
 
+class NoteEvent(TimedEvent):
+    midi: float = Field(ge=0, le=127)
+
+
 def _validate_timeline(events: Sequence[TimedEvent], *, contiguous: bool) -> None:
     previous_end = 0.0
     for index, event in enumerate(events):
@@ -104,8 +108,13 @@ class MelodyPrediction(VersionedModel):
         return self
 
 
+class NotesPrediction(VersionedModel):
+    task: Literal[TranscriptionTask.NOTES]
+    events: tuple[NoteEvent, ...]
+
+
 type Prediction = Annotated[
-    ChordPrediction | MelodyPrediction, Field(discriminator="task")
+    ChordPrediction | MelodyPrediction | NotesPrediction, Field(discriminator="task")
 ]
 
 
