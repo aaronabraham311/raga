@@ -86,3 +86,13 @@ class JobRecord(Base):
     billing_status: Mapped[str] = mapped_column(Text)
     cleanup_confirmed: Mapped[bool | None] = mapped_column(Boolean)
     message: Mapped[str | None] = mapped_column(Text)
+
+
+class SongDeletionRecord(Base):
+    __tablename__ = "song_deletions"
+    __table_args__ = (
+        CheckConstraint("length(song_id) = 32", name="ck_song_deletions_id"),
+    )
+
+    song_id: Mapped[str] = mapped_column(Text, primary_key=True)
+    artifacts_json: Mapped[str] = mapped_column(Text)

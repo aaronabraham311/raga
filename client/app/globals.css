@@ -345,6 +345,36 @@ header {
 .primary:hover {
   background: #1626a5;
 }
+.outline-btn.danger {
+  color: #a32232;
+}
+.primary.danger {
+  background: #a32232;
+}
+.primary.danger:hover {
+  background: #811b28;
+}
+.deletion-actions,
+.song-tools {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+}
+.deletion-actions {
+  justify-content: flex-end;
+  margin-top: 24px;
+}
+.deletion-blocker {
+  border-top: 1px solid var(--line);
+  margin-top: 16px;
+  padding-top: 12px;
+}
+.deletion-blocker a {
+  display: inline-block;
+  text-decoration: underline;
+  margin-right: 16px;
+}
 .primary svg,
 .outline-btn svg,
 .switch svg,

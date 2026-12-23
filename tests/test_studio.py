@@ -745,3 +745,119 @@ def test_studio_web_import_is_local_opt_in_and_validated(tmp_path, saved):
             ).status_code
             == 405
         )
+
+
+def test_source_only_delete_is_idempotent_and_reimport_gets_a_new_id(tmp_path, saved):
+    source, _ = saved
+    library = Library(tmp_path / "library")
+    song = library.import_audio(source, "Source only")
+    library.delete_song(song.id)
+    library.delete_song(song.id)
+    assert library.list_songs() == []
+    assert not list((library.root / "audio").iterdir())
+    replacement = library.import_audio(source, "Imported again")
+    assert replacement.id != song.id
+    assert library.source_audio(replacement.id).read_bytes() == source.read_bytes()
+
+
+@pytest.mark.parametrize("restart", [False, True])
+def test_delete_cleanup_survives_file_failure_and_retries(
+    tmp_path, saved, monkeypatch, restart
+):
+    from sqlalchemy import select
+    from sqlalchemy.orm import Session
+
+    from studio.models import SongDeletionRecord
+
+    source, bundle = saved
+    library = Library(tmp_path / "library")
+    receipt = library.import_song_version(source, bundle, "Cleanup study")
+    second = library.import_song_version(
+        source, bundle, "Cleanup study", new_version=True
+    )
+    version = library.root / "song_versions" / receipt.song_version_id
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            "studio.store.shutil.rmtree",
+            _fail_cleanup,
+        )
+        with pytest.raises(PermissionError):
+            library.delete_song(receipt.song_id)
+        assert library.list_songs() == []
+        assert version.is_dir()
+        with Session(library.engine) as session:
+            assert session.get(SongDeletionRecord, receipt.song_id) is not None
+    if restart:
+        library.close()
+        library = Library(tmp_path / "library")
+    else:
+        library.delete_song(receipt.song_id)
+    assert not version.exists()
+    assert not (library.root / "song_versions" / second.song_version_id).exists()
+    assert not list((library.root / "audio").iterdir())
+    with Session(library.engine) as session:
+        assert session.scalar(select(SongDeletionRecord)) is None
+
+
+def test_pending_deletion_preserves_reimported_audio(tmp_path, saved, monkeypatch):
+    source, bundle = saved
+    library = Library(tmp_path / "library")
+    receipt = library.import_song_version(source, bundle, "Original")
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            library,
+            "_finish_deletion",
+            _fail_cleanup,
+        )
+        with pytest.raises(OSError):
+            library.delete_song(receipt.song_id)
+    replacement = library.import_song_version(source, bundle, "Replacement")
+    library.delete_song(receipt.song_id)
+    assert library.get_song(replacement.song_id).version_count == 1
+    assert library.source_audio(replacement.song_id).read_bytes() == source.read_bytes()
+    assert library.get_song_version(replacement.song_version_id)
+
+
+def test_http_delete_origin_read_only_and_pending_cleanup(tmp_path, saved, monkeypatch):
+    source, bundle = saved
+    root = tmp_path / "library"
+    headers = {"Origin": "http://127.0.0.1:8000", "X-Raga-Studio": "1"}
+    app = create_app(root, allow_imports=True)
+    with TestClient(
+        app, client=("127.0.0.1", 1), base_url="http://127.0.0.1:8000"
+    ) as client:
+        library = app.state.library
+        receipt = library.import_song_version(source, bundle, "Delete via HTTP")
+        url = f"/api/v1/songs/{receipt.song_id}"
+        assert client.delete(url).status_code == 403
+        assert (
+            client.delete(
+                url, headers={**headers, "Origin": "https://outside.example"}
+            ).status_code
+            == 403
+        )
+        with monkeypatch.context() as patch:
+            patch.setattr(
+                "studio.store.shutil.rmtree",
+                _fail_cleanup,
+            )
+            response = client.delete(url, headers=headers)
+            assert response.status_code == 503
+            assert "cleanup is pending" in response.json()["detail"]
+            assert str(tmp_path) not in response.text
+        assert client.delete(url, headers=headers).status_code == 204
+        assert client.delete(url, headers=headers).status_code == 204
+        assert client.get(url).status_code == 404
+        assert (
+            client.get(f"/api/v1/song-versions/{receipt.song_version_id}").status_code
+            == 404
+        )
+        assert not list((root / "song_versions").iterdir())
+    with TestClient(
+        create_app(root), client=("127.0.0.1", 1), base_url="http://127.0.0.1:8000"
+    ) as client:
+        assert client.delete(url, headers=headers).status_code == 405
+
+
+def _fail_cleanup(_):
+    raise PermissionError("Injected disk access failure")

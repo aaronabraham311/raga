@@ -564,3 +564,227 @@ def test_empty_job_list_without_generation(tmp_path):
         base_url="http://127.0.0.1:8000",
     ) as client:
         assert client.get("/api/v1/jobs").json() == []
+
+
+def test_delete_removes_all_terminal_jobs_files_and_versions(tmp_path):
+    from sqlalchemy import select
+
+    from studio.models import SongDeletionRecord
+    from studio.store import NotFound
+
+    library, song_id, jobs, config = setup_song(tmp_path)
+    job = jobs.submit(song_id, request(), config)
+    fixture_job(library, jobs.claim(), lambda: False)
+    jobs.record_accounting(job.id)
+    jobs.publish(job.id)
+    bundle = jobs.directory(job.id) / "attempt/result"
+    library.import_song_version(
+        tmp_path / "source.wav", bundle, "Second version", new_version=True
+    )
+    ids = [job.id]
+    for status in (JobStatus.FAILED, JobStatus.CANCELLED, JobStatus.INTERRUPTED):
+        other = jobs.submit(song_id, request(regenerate=True), config)
+        directory = jobs.directory(other.id) / "attempt"
+        directory.mkdir(parents=True)
+        (directory / "receipt.response").write_text("private request")
+        jobs.finish(other.id, status)
+        ids.append(other.id)
+    untouched = library.import_audio(_different_source(tmp_path), "Keep this song")
+    library.delete_song(song_id)
+    assert [song.id for song in library.list_songs()] == [untouched.id]
+    assert not list((library.root / "song_versions").iterdir())
+    assert not list((library.root / "jobs").iterdir())
+    for job_id in ids:
+        with pytest.raises(NotFound):
+            jobs.get(job_id)
+    with Session(library.engine) as session:
+        assert session.scalar(select(SongDeletionRecord)) is None
+    assert library.source_audio(untouched.id).is_file()
+
+
+def _different_source(tmp_path):
+    source = tmp_path / "different.wav"
+    data = bytearray(synthetic_wav())
+    data[-2:] = b"\x01\x00"
+    source.write_bytes(data)
+    return source
+
+
+@pytest.mark.parametrize(
+    "blocker", ["queued", "running", "stopping", "billing", "cleanup"]
+)
+def test_http_delete_rejects_blocked_jobs_without_removing_evidence(tmp_path, blocker):
+    app = create_app(tmp_path / "library", allow_imports=True)
+    with TestClient(
+        app, client=("127.0.0.1", 1), base_url="http://127.0.0.1:8000"
+    ) as client:
+        library = app.state.library
+        source = tmp_path / "source.wav"
+        source.write_bytes(synthetic_wav())
+        song = library.import_audio(source, "Blocked")
+        jobs = Jobs(library)
+        config = GenerationConfiguration(
+            model=MODEL,
+            arrangement=ArrangementConfig(),
+            runtime_revision=runtime_revision(),
+        )
+        job = jobs.submit(song.id, request(), config)
+        directory = jobs.directory(job.id)
+        directory.mkdir()
+        (directory / "ledger.json").write_text("evidence")
+        if blocker in ("running", "stopping"):
+            jobs.claim()
+        if blocker == "stopping":
+            jobs.cancel(job.id)
+        if blocker in ("billing", "cleanup"):
+            jobs.finish(job.id, JobStatus.INTERRUPTED)
+            with library._write() as session:
+                row = session.get(JobRecord, job.id)
+                if blocker == "billing":
+                    row.billing_status = BillingStatus.UNKNOWN
+                else:
+                    row.cleanup_confirmed = False
+        response = client.delete(f"/api/v1/songs/{song.id}", headers=HEADERS)
+        assert response.status_code == 409
+        assert (directory / "ledger.json").read_text() == "evidence"
+        assert library.get_song(song.id)
+        assert jobs.get(job.id)
+
+
+def test_delete_after_running_cancel_waits_and_blocks_late_publication(tmp_path):
+    from studio.store import NotFound
+
+    library, song_id, jobs, _ = setup_song(tmp_path)
+    entered, release = threading.Event(), threading.Event()
+
+    def execute(library, job, cancelled, progress):
+        entered.set()
+        assert release.wait(5)
+        directory = jobs.directory(job.id) / "attempt/result"
+        publish_result(
+            b'{"guide": "Late result", "events": [[0.1, 1, 0, 0.3, 0.5]], "measures": [{"start": 0, "end": 1, "numerator": 4, "denominator": 4}]}',
+            1.0,
+            directory,
+        )
+        assert cancelled()
+
+    worker = GenerationWorker(library, SETTINGS, execute=execute)
+    worker.start()
+    try:
+        job = worker.submit(song_id, request())
+        assert entered.wait(5)
+        worker.cancel(job.id)
+        with pytest.raises(Conflict):
+            library.delete_song(song_id)
+        release.set()
+        wait_for(worker, job.id, JobStatus.CANCELLED)
+        assert library.get_song(song_id).version_count == 0
+        library.delete_song(song_id)
+        assert not jobs.directory(job.id).exists()
+        with pytest.raises(NotFound):
+            jobs.publish(job.id)
+        worker.jobs.recover()
+        assert library.list_songs() == []
+    finally:
+        release.set()
+        worker.close()
+
+
+def test_delete_and_submission_serialize_across_library_instances(tmp_path):
+    from studio.store import NotFound
+
+    library, song_id, jobs, config = setup_song(tmp_path)
+    other = Library(library.root)
+    start = threading.Barrier(2)
+
+    def submit():
+        start.wait()
+        try:
+            return Jobs(other).submit(song_id, request(), config)
+        except NotFound:
+            return None
+
+    def remove():
+        start.wait()
+        try:
+            library.delete_song(song_id)
+            return True
+        except Conflict:
+            return False
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        submitted = pool.submit(submit)
+        deleted = pool.submit(remove)
+        job, removed = submitted.result(), deleted.result()
+    if removed:
+        assert job is None and library.list_songs() == []
+    else:
+        assert job is not None and jobs.get(job.id).status == JobStatus.QUEUED
+        assert library.source_audio(song_id).is_file()
+    other.close()
+
+
+def test_delete_job_symlinks_do_not_remove_external_files(tmp_path):
+    library, song_id, jobs, config = setup_song(tmp_path)
+    job = jobs.submit(song_id, request(), config)
+    jobs.cancel(job.id)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (outside / "keep.txt").write_text("keep")
+    jobs.directory(job.id).symlink_to(outside, target_is_directory=True)
+    library.delete_song(song_id)
+    assert not jobs.directory(job.id).is_symlink()
+    assert (outside / "keep.txt").read_text() == "keep"
+
+
+def test_delete_rejects_redirected_job_storage_before_removing_records(tmp_path):
+    from studio.store import CorruptLibrary
+
+    library, song_id, jobs, config = setup_song(tmp_path)
+    job = jobs.submit(song_id, request(), config)
+    jobs.cancel(job.id)
+    moved = tmp_path / "moved-jobs"
+    (library.root / "jobs").rename(moved)
+    (library.root / "jobs").symlink_to(moved, target_is_directory=True)
+    with pytest.raises(CorruptLibrary):
+        library.delete_song(song_id)
+    assert library.get_song(song_id)
+    assert jobs.get(job.id)
+
+
+def test_publication_and_delete_serialize_without_orphaning_new_result(tmp_path):
+    from studio.store import NotFound
+
+    library, song_id, jobs, config = setup_song(tmp_path)
+    job = jobs.submit(song_id, request(), config)
+    fixture_job(library, jobs.claim(), lambda: False)
+    jobs.record_accounting(job.id)
+    other = Library(library.root)
+    start = threading.Barrier(2)
+
+    def publish():
+        start.wait()
+        Jobs(other).publish(job.id)
+
+    def remove():
+        start.wait()
+        try:
+            library.delete_song(song_id)
+        except Conflict:
+            return False
+        return True
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        publication = pool.submit(publish)
+        deletion = pool.submit(remove)
+        publication.result()
+        removed = deletion.result()
+    if not removed:
+        assert jobs.get(job.id).status == JobStatus.COMPLETED
+        library.delete_song(song_id)
+    with pytest.raises(NotFound):
+        jobs.get(job.id)
+    assert library.list_songs() == []
+    assert not list((library.root / "song_versions").iterdir())
+    assert not list((library.root / "jobs").iterdir())
+    other.close()
