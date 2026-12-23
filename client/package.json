@@ -7,7 +7,9 @@
     "check": "tsc --noEmit",
     "dev": "next dev --hostname 127.0.0.1",
     "build": "next build",
-    "test:e2e": "npm run build && playwright test"
+    "test:e2e": "npm run build && playwright test",
+    "record:studio": "node recording/record.mjs",
+    "test:recording": "node --test recording/preflight.test.mjs"
   },
   "devDependencies": {
     "@playwright/test": "1.66.1",

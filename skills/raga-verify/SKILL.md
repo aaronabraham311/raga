@@ -1,11 +1,11 @@
 ---
 name: raga-verify
-description: Verify Raga implementation and refactoring changes at the single-song runtime boundary and prepare claim-specific PR evidence. Use for code changes and PR verification, not ordinary questions or a new musical benchmark.
+description: Verify Raga implementation and refactoring changes and record reproducible browser walkthroughs with claim-specific PR evidence. Use for code changes, video proof and PR verification, not ordinary questions or a new musical benchmark.
 ---
 
 # Verify the single-song product path
 
-Read `AGENTS.md`, the task, the current PR and the changed callers. Raga currently exposes `runner.arranger.run_arrangement`; this extraction does not provide an upload UI or HTTP endpoint. Choose proof for the actual surface and changed behavior.
+Read `AGENTS.md`, the task, the current PR and the changed callers. The arranger is `runner.arranger.run_arrangement`; the local application's HTTP and browser entry points live in `studio/` and `client/`. Choose proof for the actual surface and changed behavior.
 
 ## Define the proof
 
@@ -42,7 +42,33 @@ git diff --check
 
 Record commands actually run and their results. Re-run affected checks after fixes; broaden only for new changes, failures or unresolved concerns. Documentation-only changes need relevant validation, not a paid run or an automatic full runtime sweep.
 
-## Inspect evidence and clean up
+## Record browser proof
+
+Define the visible acceptance sequence before recording: startup and empty library, import, generation, audible practice, export and reopening after an actual server restart. Separate application integration from fresh live transcription and musical quality. Reuse `client/recording/record.mjs` with the locked Playwright installation; use native computer recording when the required surface cannot be exercised by this browser flow.
+
+Build once and preflight the recorder, then run the complete offline rehearsal in a new private directory outside Git:
+
+```sh
+npm --prefix client run build
+npm --prefix client run record:studio -- --output /tmp/raga-proof-new --check
+npm --prefix client run record:studio -- --output /tmp/raga-proof-new
+```
+
+FFmpeg must be installed on PATH or passed with `--ffmpeg /path/to/ffmpeg`. The recorder requires the existing locked Python environment and Chromium. It uses an isolated browser, dynamic loopback port and fresh library. Budgets must be positive dollar amounts with at most two decimal places; the actual form is also checked before submission. Offline mode generates synthetic audio, uses the real queue/worker/renderer with external boundaries substituted, and removes provider credentials from the child environment. It does not establish transcription quality.
+
+Inspect `walkthrough.mp4`, `verification.json`, the raw video/audio, screenshot and timeline. Check the mode label, source identity, terminal outcome, audible playback, downloaded guitar equality and restart observation. A finished video is not proof of success when the report failed. Inspect retained failure artifacts instead of overwriting or silently retrying them. Keep private audio, media and receipts local unless sharing is explicitly authorized. Freeze the source before the final rehearsal; source changes require a new rehearsal.
+
+Only after a passing offline rehearsal and explicit authorization for the recording, model/provider, model budget and separate Modal resource/cost limits, use the same flow in live mode. Put credentials in the trusted controller environment; never embed them in scripts or command arguments:
+
+```sh
+npm --prefix client run record:studio -- --mode live --output /tmp/raga-live-new --audio /path/to/song.mp3 --generation-config /path/to/generation.json --budget 4.86 --rehearsal /tmp/raga-proof-new/verification.json --approve-live
+```
+
+The amount is illustrative, not spending authorization. `--approve-live` records operator intent and does not replace permission from Aaron. Live mode checks that the rehearsal passed for the exact commit and working source tree. It makes one submission and performs no provider retries. A provider rejection, timeout or unfinished cleanup remains an explicit failed/blocked result; preserve the owned process ID if shutdown is still pending. Provider cooldown/recovery is an application concern, not a recording workaround. Never present a fixture success as a fresh live-song success.
+
+Retain the uncut recording and report. If producing a shorter clip, label omitted/accelerated waits and keep its audio aligned. Include the replayable command, proof boundaries, observed result and next blocker in the task/PR. Publish neither private recordings nor raw secrets as proof.
+
+## Inspect artifacts and clean up
 
 Review the changed code for avoidable loose domain dictionaries, raw state strings, mutable nonlocal flags, and nested helpers with hidden dependencies. Use typed schemas or dataclasses for owned records; preserve JSON and extensible provider data at their boundaries. Prefer explicit parameters or private methods over closures unless a callback actually needs one. Keep the review scoped to the change.
 
