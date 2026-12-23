@@ -563,6 +563,71 @@
         "title": "ModelConfig",
         "type": "object"
       },
+      "PerformanceChord": {
+        "additionalProperties": false,
+        "properties": {
+          "chord": {
+            "pattern": "^(?:N|[A-G][#b]?[A-Za-z0-9+#()\u00b0\u00f8\u0394-]*(?:/[A-G][#b]?)?)$",
+            "title": "Chord",
+            "type": "string"
+          },
+          "end": {
+            "minimum": 0.0,
+            "title": "End",
+            "type": "number"
+          },
+          "fingers": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 4.0,
+                  "minimum": 0.0,
+                  "type": "integer"
+                },
+                "maxItems": 6,
+                "minItems": 6,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Low E to high E, 1\u20134 for fretted strings and 0 for open or muted strings.",
+            "title": "Fingers"
+          },
+          "frets": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 24.0,
+                  "minimum": -1.0,
+                  "type": "integer"
+                },
+                "maxItems": 6,
+                "minItems": 6,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Low E to high E, relative to the capo. -1 mutes a string and 0 is open.",
+            "title": "Frets"
+          },
+          "start": {
+            "minimum": 0.0,
+            "title": "Start",
+            "type": "number"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "chord"
+        ],
+        "title": "PerformanceChord",
+        "type": "object"
+      },
       "PerformanceDiagnostics": {
         "additionalProperties": false,
         "properties": {
@@ -589,6 +654,14 @@
             "title": "Capo",
             "type": "integer"
           },
+          "chords": {
+            "items": {
+              "$ref": "#/components/schemas/PerformanceChord"
+            },
+            "maxItems": 30000,
+            "title": "Chords",
+            "type": "array"
+          },
           "guide": {
             "pattern": "\\S",
             "title": "Guide",
@@ -601,6 +674,14 @@
             "maxItems": 10000,
             "minItems": 1,
             "title": "Measures",
+            "type": "array"
+          },
+          "sections": {
+            "items": {
+              "$ref": "#/components/schemas/PerformanceSection"
+            },
+            "maxItems": 10000,
+            "title": "Sections",
             "type": "array"
           }
         },
@@ -644,6 +725,34 @@
           "denominator"
         ],
         "title": "PerformanceMeasure",
+        "type": "object"
+      },
+      "PerformanceSection": {
+        "additionalProperties": false,
+        "properties": {
+          "end": {
+            "minimum": 0.0,
+            "title": "End",
+            "type": "number"
+          },
+          "name": {
+            "maxLength": 80,
+            "pattern": "\\S",
+            "title": "Name",
+            "type": "string"
+          },
+          "start": {
+            "minimum": 0.0,
+            "title": "Start",
+            "type": "number"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "name"
+        ],
+        "title": "PerformanceSection",
         "type": "object"
       },
       "RenderMetrics": {
