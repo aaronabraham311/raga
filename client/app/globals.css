@@ -830,12 +830,6 @@ dialog details {
   font-size: 15px;
   line-height: 1.55;
 }
-dialog .guide {
-  white-space: pre-wrap;
-  font-size: 18px;
-  color: var(--ink);
-  margin-bottom: 16px;
-}
 dialog details {
   border-block: 1px solid var(--line);
   padding: 14px 0;
