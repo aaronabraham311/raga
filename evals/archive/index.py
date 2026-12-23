@@ -179,6 +179,33 @@ def _journal_extends(
     )
 
 
+def _program_extends(root: Path, previous: EvidenceFile, current: EvidenceFile) -> bool:
+    before = TranscriptionProgram.model_validate_json(read_file(root, previous))
+    after = TranscriptionProgram.model_validate_json(read_file(root, current))
+    if before.result is not None:
+        return False
+    if (
+        before.trial_id,
+        before.job,
+        before.route,
+        before.mode,
+        before.dependencies,
+    ) != (after.trial_id, after.job, after.route, after.mode, after.dependencies):
+        return False
+    for original, updated in (
+        (before.cells, after.cells),
+        (before.observations, after.observations),
+        (before.model_usage, after.model_usage),
+    ):
+        if original != updated[: len(original)]:
+            return False
+    if after.elapsed_s < before.elapsed_s:
+        return False
+    return before.sandbox_cpu_s is None or (
+        after.sandbox_cpu_s is not None and after.sandbox_cpu_s >= before.sandbox_cpu_s
+    )
+
+
 def _merged_evidence(
     root: Path,
 ) -> tuple[dict[str, EvidenceFile], tuple[ArchivedPlan, ...], tuple[str, ...]]:
@@ -209,6 +236,12 @@ def _merged_evidence(
                     root, previous, item, inventory
                 ):
                     raise ValueError("attempt event journal was rewritten")
+                if item.path.endswith("/program/program.json") and not _program_extends(
+                    root, previous, item
+                ):
+                    raise ValueError(
+                        "archived program history was rewritten or truncated"
+                    )
             files[item.path] = item
         for experiment in manifest.experiments:
             plan = parse_experiment_plan(
