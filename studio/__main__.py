@@ -18,21 +18,21 @@ def main() -> None:
     commands = parser.add_subparsers(dest="command", required=True)
     serve = commands.add_parser("serve", help="Read-only local library API")
     serve.add_argument("--port", type=int, default=8000)
-    import_result = commands.add_parser(
-        "import-result", help="Import a RAG-30 accepted bundle"
+    import_song_version = commands.add_parser(
+        "import-song-version", help="Import a RAG-30 accepted bundle"
     )
-    import_result.add_argument("--audio", type=Path, required=True)
-    import_result.add_argument("--bundle", type=Path, required=True)
-    import_result.add_argument("--title", required=True)
-    import_result.add_argument("--configuration", type=Path)
-    import_result.add_argument("--new-version", action="store_true")
+    import_song_version.add_argument("--audio", type=Path, required=True)
+    import_song_version.add_argument("--bundle", type=Path, required=True)
+    import_song_version.add_argument("--title", required=True)
+    import_song_version.add_argument("--configuration", type=Path)
+    import_song_version.add_argument("--new-version", action="store_true")
     export = commands.add_parser(
         "export-song", help="Export an allowlisted portable ZIP"
     )
     export.add_argument("song_id")
     export.add_argument("destination", type=Path)
     delete = commands.add_parser(
-        "delete-song", help="Delete one local library song and its results"
+        "delete-song", help="Delete one local library song and its versions"
     )
     delete.add_argument("song_id")
     commands.add_parser("list", help="List local library songs")
@@ -49,13 +49,13 @@ def main() -> None:
             )
             return
         library = Library(arguments.data_dir)
-        if arguments.command == "import-result":
+        if arguments.command == "import-song-version":
             configuration = (
                 parse_configuration(read_regular(arguments.configuration, 16384))
                 if arguments.configuration
                 else None
             )
-            receipt = library.import_result(
+            receipt = library.import_song_version(
                 arguments.audio,
                 arguments.bundle,
                 arguments.title,

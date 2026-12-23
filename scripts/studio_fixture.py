@@ -28,13 +28,15 @@ def main() -> None:
                     for n in range(22050)
                 )
             )
-        bundle = Path(temporary) / "result"
+        bundle = Path(temporary) / "song_version"
         publish_result(
             b'{"guide":"Synthetic offline fixture", "events":[[0.1,1,0,0.3,0.5]]}',
             1,
             bundle,
         )
-        receipt = library.import_result(source, bundle, "Synthetic offline fixture")
+        receipt = library.import_song_version(
+            source, bundle, "Synthetic offline fixture"
+        )
     print(receipt.model_dump_json(indent=2))
 
 

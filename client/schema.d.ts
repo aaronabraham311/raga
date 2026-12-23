@@ -4,15 +4,15 @@
  */
 
 export interface paths {
-    "/api/v1/results/{result_id}": {
+    "/api/v1/song-versions/{song_version_id}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Get Result */
-        get: operations["getResult"];
+        /** Get Song Version */
+        get: operations["getSongVersion"];
         put?: never;
         post?: never;
         delete?: never;
@@ -21,21 +21,21 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/results/{result_id}/artifacts/{kind}": {
+    "/api/v1/song-versions/{song_version_id}/artifacts/{kind}": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        /** Get Artifact */
-        get: operations["getArtifact"];
+        /** Get Song Version Artifact */
+        get: operations["getSongVersionArtifact"];
         put?: never;
         post?: never;
         delete?: never;
         options?: never;
-        /** Get Artifact */
-        head: operations["headArtifact"];
+        /** Get Song Version Artifact */
+        head: operations["headSongVersionArtifact"];
         patch?: never;
         trace?: never;
     };
@@ -183,31 +183,6 @@ export interface components {
             /** Guide */
             guide: string;
         };
-        /** Provenance */
-        Provenance: {
-            configuration?: components["schemas"]["GenerationConfiguration"] | null;
-            /**
-             * Origin
-             * @default saved_import
-             * @constant
-             */
-            origin: "saved_import";
-            /** Prepared Sha256 */
-            prepared_sha256: string;
-            /**
-             * Schema Version
-             * @default 1
-             */
-            schema_version: number;
-            /**
-             * Source Association
-             * @default operator_paired
-             * @constant
-             */
-            source_association: "operator_paired";
-            /** Source Sha256 */
-            source_sha256: string;
-        };
         /** RenderMetrics */
         RenderMetrics: {
             /** Duration */
@@ -235,34 +210,6 @@ export interface components {
             /** Wide Span Examples */
             wide_span_examples: components["schemas"]["WideSpanExample"][];
         };
-        /** ResultDetail */
-        ResultDetail: {
-            /** Artifacts */
-            artifacts: {
-                [key: string]: string;
-            };
-            /** Configuration Id */
-            configuration_id?: string | null;
-            /** Created At */
-            created_at: string;
-            /** Id */
-            id: string;
-            performance: components["schemas"]["AcceptedPerformance"];
-            provenance: components["schemas"]["Provenance"];
-            /** Song Id */
-            song_id: string;
-        };
-        /** ResultSummary */
-        ResultSummary: {
-            /** Configuration Id */
-            configuration_id?: string | null;
-            /** Created At */
-            created_at: string;
-            /** Id */
-            id: string;
-            /** Song Id */
-            song_id: string;
-        };
         /** SongDetail */
         SongDetail: {
             /** Created At */
@@ -273,14 +220,14 @@ export interface components {
             frame_count: number;
             /** Id */
             id: string;
-            /** Result Count */
-            result_count: number;
-            /** Results */
-            results: components["schemas"]["ResultSummary"][];
             /** Sample Rate */
             sample_rate: number;
             /** Title */
             title: string;
+            /** Version Count */
+            version_count: number;
+            /** Versions */
+            versions: components["schemas"]["SongVersionSummary"][];
         };
         /** SongSummary */
         SongSummary: {
@@ -292,12 +239,65 @@ export interface components {
             frame_count: number;
             /** Id */
             id: string;
-            /** Result Count */
-            result_count: number;
             /** Sample Rate */
             sample_rate: number;
             /** Title */
             title: string;
+            /** Version Count */
+            version_count: number;
+        };
+        /** SongVersion */
+        SongVersion: {
+            /** Artifacts */
+            artifacts: {
+                [key: string]: string;
+            };
+            /** Configuration Id */
+            configuration_id?: string | null;
+            /** Created At */
+            created_at: string;
+            /** Id */
+            id: string;
+            performance: components["schemas"]["AcceptedPerformance"];
+            provenance: components["schemas"]["SongVersionProvenance"];
+            /** Song Id */
+            song_id: string;
+        };
+        /** SongVersionProvenance */
+        SongVersionProvenance: {
+            configuration?: components["schemas"]["GenerationConfiguration"] | null;
+            /**
+             * Origin
+             * @default saved_import
+             * @constant
+             */
+            origin: "saved_import";
+            /** Prepared Sha256 */
+            prepared_sha256: string;
+            /**
+             * Schema Version
+             * @default 1
+             */
+            schema_version: number;
+            /**
+             * Source Association
+             * @default operator_paired
+             * @constant
+             */
+            source_association: "operator_paired";
+            /** Source Sha256 */
+            source_sha256: string;
+        };
+        /** SongVersionSummary */
+        SongVersionSummary: {
+            /** Configuration Id */
+            configuration_id?: string | null;
+            /** Created At */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Song Id */
+            song_id: string;
         };
         /** WideSpanExample */
         WideSpanExample: {
@@ -317,12 +317,12 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    getResult: {
+    getSongVersion: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                result_id: string;
+                song_version_id: string;
             };
             cookie?: never;
         };
@@ -334,7 +334,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["ResultDetail"];
+                    "application/json": components["schemas"]["SongVersion"];
                 };
             };
             /** @description Forbidden */
@@ -375,12 +375,12 @@ export interface operations {
             };
         };
     };
-    getArtifact: {
+    getSongVersionArtifact: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                result_id: string;
+                song_version_id: string;
                 kind: components["schemas"]["ArtifactKind"];
             };
             cookie?: never;
@@ -449,12 +449,12 @@ export interface operations {
             };
         };
     };
-    headArtifact: {
+    headSongVersionArtifact: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                result_id: string;
+                song_version_id: string;
                 kind: components["schemas"]["ArtifactKind"];
             };
             cookie?: never;
