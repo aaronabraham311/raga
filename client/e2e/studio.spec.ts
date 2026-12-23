@@ -161,7 +161,7 @@ test("import a WAV, reject invalid audio and cancel a queued or running fixture 
     if (request.method() === "POST" && request.url().endsWith("/jobs"))
       jobs.push(request.url());
   });
-  await page.goto("/");
+  await page.goto("/#jobs");
   await button(page, "Import song").click();
   const file = page.getByLabel("Recording", { exact: true });
   await file.setInputFiles({
