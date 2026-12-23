@@ -57,6 +57,8 @@ tmp/
 *.pth
 *.ckpt
 *.safetensors
+*.sdict
+/raga-baselines/
 models/
 checkpoints/
 

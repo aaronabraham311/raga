@@ -2,11 +2,11 @@ import argparse
 import json
 from pathlib import Path
 
-from evals.baselines.parsers import parse_baselines
+from evals.baselines.bootstrap import setup_baselines
+from evals.baselines.parsers import parse_baselines, parse_report_groups
 from evals.baselines.planning import freeze_baselines
 from evals.baselines.reporting import summarize
 from evals.baselines.runtime import BaselineExecutor
-from evals.baselines.study5 import import_study5
 from evals.enums import ExecutionKind, ExperimentMode
 from evals.experiment import run_experiment
 from evals.experiment_plan import build_experiment_plan, frozen_file
@@ -19,6 +19,22 @@ def main() -> None:
         description="Pin and compare audio-only local chord baselines using the shared experiment runner. Private references remain in the scorer."
     )
     commands = parser.add_subparsers(dest="command", required=True)
+    setup = commands.add_parser(
+        "setup",
+        help="Create pinned CPU specialist checkouts/environments on macOS arm64; defaults to Signal and BTC.",
+        description="Downloads pinned upstream code/checkpoints and installs exact dependencies in separate Python 3.10.13 environments. Existing differing files/environments are refused. Use ../raga-baselines or ./raga-baselines; generated assets stay local.",
+    )
+    setup.add_argument("root", type=Path)
+    setup.add_argument(
+        "--with-chordformer",
+        action="store_true",
+        help="Opt into the five-checkpoint local diagnostic; redistribution terms remain unresolved.",
+    )
+    setup.add_argument(
+        "--local-weights",
+        type=Path,
+        help="Optional existing bundle containing fitted.npy, sparse.npz and transition.npy with the shipped hashes. Enables Fitted/Sparse; their weights have no public download configured.",
+    )
     freeze = commands.add_parser(
         "freeze",
         help="Pin source files, checkpoints, runtime and dependency locks from local settings.",
@@ -32,12 +48,6 @@ def main() -> None:
     plan_command.add_argument("config", type=Path)
     plan_command.add_argument("baselines", type=Path)
     plan_command.add_argument("output", type=Path)
-    study5 = commands.add_parser(
-        "import-study5",
-        help="Verify original crops and import all 180 archived local predictions without executing archived programs.",
-    )
-    study5.add_argument("repo", type=Path)
-    study5.add_argument("output", type=Path)
     run = commands.add_parser(
         "run",
         help="Execute a frozen local_baseline experiment; replay and score-only never initialize model workers.",
@@ -58,12 +68,19 @@ def main() -> None:
     )
     summary.add_argument("root", type=Path)
     summary.add_argument("baselines", type=Path)
+    summary.add_argument(
+        "--groups",
+        type=Path,
+        help="JSON with v=1 and assignments of dataset, recording_id and group. Must cover every selected recording exactly. Default groups by dataset without inferring performance type from filenames.",
+    )
     args = parser.parse_args()
-    if args.command == "import-study5":
-        result = import_study5(args.repo, args.output)
-        print(
-            f"Imported {len(result.expectations)} predictions on {len(result.cases)} excerpts."
+    if args.command == "setup":
+        result = setup_baselines(
+            args.root,
+            with_chordformer=args.with_chordformer,
+            local_weights=args.local_weights,
         )
+        print(result.model_dump_json(indent=2))
         return
     if args.command == "freeze":
         result = freeze_baselines(args.config)
@@ -91,7 +108,16 @@ def main() -> None:
     if args.command == "report":
         print(
             json.dumps(
-                [row.model_dump(mode="json") for row in summarize(args.root, settings)],
+                [
+                    row.model_dump(mode="json")
+                    for row in summarize(
+                        args.root,
+                        settings,
+                        parse_report_groups(args.groups.read_bytes())
+                        if args.groups
+                        else None,
+                    )
+                ],
                 indent=2,
             )
         )

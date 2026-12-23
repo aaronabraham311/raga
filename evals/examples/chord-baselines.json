@@ -2,8 +2,8 @@
   "v": 1,
   "systems": [
     {"name": "signal", "kind": "signal"},
-    {"name": "fitted", "kind": "fitted", "weights_dir": "../../runs/hill1/offline"},
-    {"name": "sparse", "kind": "sparse", "weights_dir": "../../runs/hill5/offline"},
+    {"name": "fitted", "kind": "fitted", "weights_dir": "../../../raga-baselines/weights"},
+    {"name": "sparse", "kind": "sparse", "weights_dir": "../../../raga-baselines/weights"},
     {
       "name": "btc", "kind": "btc",
       "checkout": "../../../raga-baselines/BTC-ISMIR19",

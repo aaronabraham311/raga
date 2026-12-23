@@ -338,3 +338,127 @@ def test_interrupted_local_inference_resumes_without_billing_reconciliation(
     )
     assert report.complete == report.scored == 6
     assert report.unresolved == report.known_model_cost_usd == 0
+
+
+def test_report_groups_are_explicit_and_complete(pilot, tmp_path):
+    from evals.baselines.parsers import parse_report_groups
+    from evals.baselines.reporting import summarize
+
+    plan, settings = _archive_plan(pilot, tmp_path)
+    root = tmp_path / "grouped"
+    run_experiment(
+        root,
+        plan,
+        mode=ExperimentMode.RUN,
+        executor=BaselineExecutor(settings, root / "baselines"),
+    )
+    default = summarize(root, settings)
+    assert [row.stratum for row in default] == ["AAM"]
+    assignments = [
+        {
+            "dataset": clip.dataset,
+            "recording_id": clip.case.recording_id,
+            "group": "custom-solo" if index % 2 else "custom-backing",
+        }
+        for index, clip in enumerate(plan.clips)
+    ]
+    groups = parse_report_groups(json.dumps({"v": 1, "assignments": assignments}))
+    assert {row.stratum for row in summarize(root, settings, groups)} == {
+        "custom-solo",
+        "custom-backing",
+    }
+    assert sum(row.scored for row in summarize(root, settings, groups)) == 6
+    with pytest.raises(ValueError, match="exactly"):
+        summarize(
+            root,
+            settings,
+            parse_report_groups(json.dumps({"v": 1, "assignments": assignments[:-1]})),
+        )
+    with pytest.raises(ValueError, match="duplicate"):
+        parse_report_groups(
+            json.dumps({"v": 1, "assignments": assignments + assignments[:1]})
+        )
+
+
+def test_setup_manifest_checksums_and_optional_chordformer_are_pinned():
+    from evals.baselines.bootstrap import ASSETS, _verified
+    from evals.baselines.parsers import parse_setup_manifest
+
+    manifest = parse_setup_manifest((ASSETS / "manifest.json").read_bytes())
+    assert manifest.python == "3.10.13"
+    assert {source.kind for source in manifest.systems} == {
+        BaselineKind.BTC,
+        BaselineKind.CHORDFORMER,
+    }
+    for source in manifest.systems:
+        _verified(ASSETS / source.patch, source.patch_sha256)
+        _verified(ASSETS / source.requirements, source.requirements_sha256)
+        assert len(source.checkpoints) == (2 if source.kind == BaselineKind.BTC else 5)
+
+
+def test_setup_rejects_unsupported_platform_before_writing(tmp_path, monkeypatch):
+    from evals.baselines import bootstrap
+
+    monkeypatch.setattr(bootstrap.platform, "system", lambda: "unsupported")
+    with pytest.raises(ValueError, match="macOS arm64"):
+        bootstrap.setup_baselines(tmp_path / "untouched")
+    assert not (tmp_path / "untouched").exists()
+
+
+def test_setup_rejects_wrong_local_weights_before_download_or_writes(
+    tmp_path, monkeypatch
+):
+    from evals.baselines import bootstrap
+
+    monkeypatch.setattr(bootstrap.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(bootstrap.platform, "machine", lambda: "arm64")
+    (tmp_path / "fitted.npy").write_bytes(b"incorrect-weights")
+    with pytest.raises(ValueError, match="checksum mismatch"):
+        bootstrap.setup_baselines(tmp_path / "untouched", local_weights=tmp_path)
+    assert not (tmp_path / "untouched").exists()
+
+
+def test_gitignore_preserves_setup_source_and_excludes_generated_assets():
+    import subprocess
+
+    root = Path(__file__).resolve().parents[1]
+    paths = [
+        "raga-baselines/BTC-ISMIR19/test/btc_model.pt",
+        "scratch-checkpoint.sdict",
+        "evals/baselines/setup/manifest.json",
+        "evals/baselines/setup/btc.requirements.lock",
+        "evals/baselines/bootstrap.py",
+        "experiments/source-player.html",
+    ]
+    result = subprocess.run(
+        ["git", "check-ignore", "--no-index", "--stdin"],
+        input="\n".join(paths),
+        text=True,
+        capture_output=True,
+        cwd=root,
+        check=False,
+    )
+    assert result.stdout.splitlines() == paths[:2]
+
+
+def test_study_import_is_not_a_permanent_baseline_command(monkeypatch):
+    from evals.baselines.__main__ import main
+
+    monkeypatch.setattr(sys, "argv", ["baselines", "import-study5"])
+    with pytest.raises(SystemExit) as error:
+        main()
+    assert error.value.code == 2
+
+
+def test_setup_preserves_unmanaged_metadata(tmp_path, monkeypatch):
+    from evals.baselines import bootstrap
+
+    monkeypatch.setattr(bootstrap.platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(bootstrap.platform, "machine", lambda: "arm64")
+    path = tmp_path / "setup.json"
+    path.write_text('{"important":"existing local inventory"}')
+    before = path.read_bytes()
+    with pytest.raises(ValueError, match="not managed"):
+        bootstrap.setup_baselines(tmp_path)
+    assert path.read_bytes() == before
+    assert not (tmp_path / "BTC-ISMIR19").exists()
