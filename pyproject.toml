@@ -32,10 +32,6 @@ dev = [
 [tool.ty.src]
 exclude = ["experiments/", "evals/baselines/specialist_worker.py"]
 
-[tool.pytest.ini_options]
-pythonpath = [".", "experiments/audio-guitar"]
-testpaths = ["tests", "experiments/audio-guitar/tests"]
-
 [tool.ruff]
 line-length = 88
 
