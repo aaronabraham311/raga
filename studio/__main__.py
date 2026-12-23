@@ -5,11 +5,15 @@ from pathlib import Path
 
 import uvicorn
 
+from runner.arrangement.schemas import ModelConfig
+
 from .api import create_app
 from .database import check_database
 from .files import read_regular
 from .jobs import Jobs
+from .launch import personal_directory
 from .parsers import parse_configuration, parse_worker_settings
+from .schemas import WorkerSettings
 from .store import Conflict, CorruptLibrary, Library, NotFound
 
 
@@ -18,7 +22,23 @@ def main() -> None:
     parser.add_argument(
         "--data-dir", type=Path, help="Outside Git; default RAGA_DATA_DIR/~/.raga"
     )
-    commands = parser.add_subparsers(dest="command", required=True)
+    parser.set_defaults(command="start", port=8000, generation_config=None, model=None)
+    commands = parser.add_subparsers(dest="command")
+    start = commands.add_parser(
+        "start", help="Open your persistent song library with imports enabled (default)"
+    )
+    start.add_argument("--port", type=int, default=8000)
+    worker = start.add_mutually_exclusive_group()
+    worker.add_argument(
+        "--model", help="Enable real generation with one OpenRouter model ID"
+    )
+    worker.add_argument("--generation-config", type=Path, help="Worker settings JSON")
+    demo = commands.add_parser(
+        "demo",
+        help="Isolated synthetic library and simulated generation; no credentials",
+    )
+    demo.add_argument("--port", type=int, default=8135)
+    demo.add_argument("--empty", action="store_true", help="Start without sample songs")
     serve = commands.add_parser(
         "serve", help="Local library API (read-only by default)"
     )
@@ -64,21 +84,42 @@ def main() -> None:
     reconcile.add_argument("--cost-usd", type=float, required=True)
     arguments = parser.parse_args()
     try:
-        if arguments.command == "serve":
+        if arguments.command in ("start", "serve", "demo"):
             if not 1 <= arguments.port <= 65535:
                 parser.error("Port must be between 1 and 65535")
-            generation = (
-                parse_worker_settings(read_regular(arguments.generation_config, 16384))
-                if arguments.generation_config
-                else None
-            )
+            if arguments.command == "demo":
+                from scripts.studio_browser import run_demo
+
+                run_demo(arguments.data_dir, not arguments.empty, arguments.port)
+                return
+            directory = personal_directory(arguments.data_dir)
+            generation = None
+            if arguments.generation_config:
+                generation = parse_worker_settings(
+                    read_regular(arguments.generation_config, 16384)
+                )
+            elif arguments.model:
+                generation = WorkerSettings(
+                    models=[ModelConfig(model_id=arguments.model)]
+                )
             if generation is not None and not os.environ.get("OPENROUTER_API_KEY"):
                 parser.error("Set OPENROUTER_API_KEY before enabling remote generation")
+            web = arguments.command == "start" or arguments.web
+            print(f"Personal library: {directory}", flush=True)
+            print(f"Open http://127.0.0.1:{arguments.port}", flush=True)
+            if arguments.command == "start" and generation is None:
+                print(
+                    "Imports and saved playback are enabled. For real generation, "
+                    "use studio start --model MODEL_ID or --generation-config FILE "
+                    "with OPENROUTER_API_KEY set.",
+                    flush=True,
+                )
             uvicorn.run(
                 create_app(
-                    arguments.data_dir,
-                    allow_imports=arguments.allow_imports,
-                    web=arguments.web,
+                    directory,
+                    allow_imports=arguments.command == "start"
+                    or arguments.allow_imports,
+                    web=web,
                     port=arguments.port,
                     generation=generation,
                 ),

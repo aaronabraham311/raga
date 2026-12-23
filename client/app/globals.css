@@ -78,6 +78,17 @@ h2 {
 header {
   border-bottom: 1px solid var(--line);
 }
+.demo-banner {
+  background: var(--lime);
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  padding-block: 10px;
+}
+.demo-banner .wrap {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
 .top,
 .brand,
 .local,

@@ -116,7 +116,7 @@ export function Import({ generation }: { generation: boolean }) {
           ? "Importing never starts generation."
           : pair
             ? "Choose the JSON and guitar WAV for this recording."
-            : "Generation is offline. Include an arrangement to practice now."}
+            : "Generation isn’t enabled. Include a saved arrangement to practice now."}
       </p>
       {error && <p role="alert">{error}</p>}
       <button className="primary" disabled={!audio || busy || !title.trim()}>
