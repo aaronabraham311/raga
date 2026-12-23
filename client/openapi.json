@@ -112,6 +112,61 @@
         "title": "ArrangementConfig",
         "type": "object"
       },
+      "ArrangementStage": {
+        "enum": [
+          "preparing",
+          "arranging",
+          "executing",
+          "extracting",
+          "listening",
+          "rendering",
+          "saving"
+        ],
+        "title": "ArrangementStage",
+        "type": "string"
+      },
+      "ArrangementStep": {
+        "additionalProperties": false,
+        "properties": {
+          "clip_seconds": {
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Clip Seconds"
+          },
+          "stage": {
+            "$ref": "#/components/schemas/ArrangementStage"
+          },
+          "started_at": {
+            "format": "date-time",
+            "title": "Started At",
+            "type": "string"
+          },
+          "turn": {
+            "anyOf": [
+              {
+                "minimum": 1.0,
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Turn"
+          }
+        },
+        "required": [
+          "stage"
+        ],
+        "title": "ArrangementStep",
+        "type": "object"
+      },
       "ArtifactKind": {
         "enum": [
           "source",
@@ -252,6 +307,13 @@
       "Job": {
         "additionalProperties": false,
         "properties": {
+          "activity": {
+            "items": {
+              "$ref": "#/components/schemas/ArrangementStep"
+            },
+            "title": "Activity",
+            "type": "array"
+          },
           "billing_status": {
             "$ref": "#/components/schemas/BillingStatus",
             "default": "not_started"
@@ -815,6 +877,11 @@
             },
             "title": "Models",
             "type": "array"
+          },
+          "offline_fixture": {
+            "default": false,
+            "title": "Offline Fixture",
+            "type": "boolean"
           }
         },
         "required": [
@@ -1057,6 +1124,97 @@
           }
         },
         "summary": "Cancel"
+      }
+    },
+    "/api/v1/jobs/{job_id}/events": {
+      "get": {
+        "operationId": "jobEvents",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "job_id",
+            "required": true,
+            "schema": {
+              "title": "Job Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "text/event-stream": {
+                "itemSchema": {
+                  "properties": {
+                    "data": {
+                      "contentMediaType": "application/json",
+                      "contentSchema": {
+                        "$ref": "#/components/schemas/Job"
+                      },
+                      "type": "string"
+                    },
+                    "event": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "retry": {
+                      "minimum": 0,
+                      "type": "integer"
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ],
+                  "type": "object"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Job Events"
       }
     },
     "/api/v1/song-versions/{song_version_id}": {

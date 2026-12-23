@@ -24,7 +24,8 @@ import {
 } from "./api";
 import { Dialog, Loading } from "./components";
 import { Cover } from "./cover";
-import { Generation, Import, JobView } from "./import";
+import { Generation, Import } from "./import";
+import { JobView } from "./job";
 import { Player } from "./player";
 
 function Library({ open }: { open: () => void }) {
@@ -177,7 +178,11 @@ function SongView({
       )}
       {generating && (
         <Dialog title="New arrangement" close={() => generate(false)}>
-          <Generation detail={detail} models={config.models} />
+          <Generation
+            detail={detail}
+            models={config.models}
+            offline={config.offline_fixture}
+          />
         </Dialog>
       )}
     </>
@@ -260,7 +265,11 @@ export default function Studio() {
       {route === undefined || !config.data ? (
         <Loading {...config} />
       ) : match?.[1] === "job" ? (
-        <JobView key={route} id={match[2]} />
+        <JobView
+          key={route}
+          id={match[2]}
+          offline={config.data.offline_fixture}
+        />
       ) : match ? (
         <SongView
           key={route}

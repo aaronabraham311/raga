@@ -1,6 +1,16 @@
 from enum import StrEnum
 
 
+class ArrangementStage(StrEnum):
+    PREPARING = "preparing"
+    ARRANGING = "arranging"
+    EXECUTING = "executing"
+    EXTRACTING = "extracting"
+    LISTENING = "listening"
+    RENDERING = "rendering"
+    SAVING = "saving"
+
+
 class TranscriptionTask(StrEnum):
     CHORDS = "chords"
     MELODY = "melody"
