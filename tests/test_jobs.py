@@ -178,7 +178,9 @@ def test_real_worker_api_import_generate_reopen_and_no_duplicate_dispatch(
         ] == [saved]
         assert client.get("/api/v1/jobs/" + "0" * 32 + "/events").status_code == 404
         assert client.get(f"/api/v1/song-versions/{version_id}").json() == version
-        assert len(list((directory / "jobs").glob("*/attempt/requests/*.response"))) == 2
+        assert (
+            len(list((directory / "jobs").glob("*/attempt/requests/*.response"))) == 2
+        )
 
 
 def test_concurrent_idempotency_claims_and_conflicting_request_id(tmp_path):
