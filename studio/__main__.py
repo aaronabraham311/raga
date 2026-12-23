@@ -85,6 +85,7 @@ def main() -> None:
                 host="127.0.0.1",
                 port=arguments.port,
                 proxy_headers=False,
+                timeout_graceful_shutdown=5 if generation else None,
             )
             return
         library = Library(arguments.data_dir)

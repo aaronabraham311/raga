@@ -1,9 +1,12 @@
+import asyncio
 import fcntl
 import hashlib
 import json
 import os
 import threading
-from collections.abc import Callable
+from collections.abc import Callable, Generator
+from contextlib import contextmanager
+from functools import partial
 from pathlib import Path
 
 from runner.arrangement.audio import MAX_UPLOAD_BYTES
@@ -13,6 +16,7 @@ from runner.arrangement.model import (
     ProviderRejected,
     api,
 )
+from runner.arrangement.schemas import ArrangementStep
 from runner.arranger import run_arrangement
 from runner.tracing import redact
 
@@ -38,7 +42,10 @@ def runtime_revision() -> str:
 
 
 def execute_job(
-    library: Library, job: StoredJob, cancelled: Callable[[], bool]
+    library: Library,
+    job: StoredJob,
+    cancelled: Callable[[], bool],
+    progress: Callable[[ArrangementStep], None] | None = None,
 ) -> None:
     if job.configuration.runtime_revision != runtime_revision():
         raise RuntimeError("Runtime changed after this job was queued")
@@ -74,16 +81,22 @@ def execute_job(
         request,
         config=job.configuration.arrangement,
         cancelled=cancelled,
+        progress=progress,
     )
 
 
 class GenerationWorker:
+    offline_fixture = False
+
     def __init__(
         self,
         library: Library,
         settings: WorkerSettings,
         *,
-        execute: Callable[[Library, StoredJob, Callable[[], bool]], None] = execute_job,
+        execute: Callable[
+            [Library, StoredJob, Callable[[], bool], Callable[[ArrangementStep], None]],
+            None,
+        ] = execute_job,
     ):
         self.library, self.settings, self.execute = library, settings, execute
         self.models = settings.models
@@ -93,6 +106,9 @@ class GenerationWorker:
         self.wake = threading.Event()
         self.thread: threading.Thread | None = None
         self.lock = None
+        self._activity_lock = threading.Lock()
+        self._activity: dict[str, list[ArrangementStep]] = {}
+        self._listeners: dict[str, dict[asyncio.Event, asyncio.AbstractEventLoop]] = {}
 
     def start(self) -> None:
         if self.thread is not None:
@@ -139,10 +155,41 @@ class GenerationWorker:
         return job
 
     def get(self, job_id: str) -> Job:
-        return public_job(self.jobs.get(job_id))
+        job = public_job(self.jobs.get(job_id))
+        if job.status == JobStatus.RUNNING:
+            with self._activity_lock:
+                job.activity.extend(self._activity.get(job_id, []))
+        return job
+
+    @contextmanager
+    def watch(self, job_id: str) -> Generator[asyncio.Event]:
+        changed = asyncio.Event()
+        with self._activity_lock:
+            self._listeners.setdefault(job_id, {})[changed] = asyncio.get_running_loop()
+        try:
+            yield changed
+        finally:
+            with self._activity_lock:
+                del self._listeners[job_id][changed]
+                if not self._listeners[job_id]:
+                    del self._listeners[job_id]
+
+    def _notify(self, job_id: str) -> None:
+        with self._activity_lock:
+            for changed, loop in self._listeners.get(job_id, {}).items():
+                if not loop.is_closed():
+                    loop.call_soon_threadsafe(changed.set)
+
+    def _report(self, job_id: str, step: ArrangementStep) -> None:
+        with self._activity_lock:
+            recent = self._activity.setdefault(job_id, [])
+            recent.append(step)
+            del recent[:-4]
+        self._notify(job_id)
 
     def cancel(self, job_id: str) -> Job:
         job = self.jobs.cancel(job_id)
+        self._notify(job_id)
         self.wake.set()
         return job
 
@@ -159,7 +206,12 @@ class GenerationWorker:
         try:
             if job.configuration.model not in self.models:
                 raise ValueError("Queued model is no longer enabled by the operator")
-            self.execute(self.library, job, lambda: self._cancelled(job.id))
+            self.execute(
+                self.library,
+                job,
+                partial(self._cancelled, job.id),
+                partial(self._report, job.id),
+            )
         except KeyboardInterrupt:
             outcome = JobStatus.CANCELLED
             message = "Stopped at an action boundary; check recorded usage and cleanup"
@@ -196,4 +248,10 @@ class GenerationWorker:
                 self.wake.wait(0.5)
                 self.wake.clear()
                 continue
-            self._attempt(job)
+            self._notify(job.id)
+            try:
+                self._attempt(job)
+            finally:
+                with self._activity_lock:
+                    self._activity.pop(job.id, None)
+                self._notify(job.id)

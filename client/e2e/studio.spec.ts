@@ -167,7 +167,10 @@ test("import a WAV, reject invalid audio and cancel a queued or running fixture 
     model: { model_id: "fixture/slow" },
   });
   await expect(page.getByText("running", { exact: true })).toBeVisible();
+  await page.route("**/jobs/*/events", (route) => route.abort());
+  const fallback = page.waitForResponse(/\/jobs\/[a-f0-9]{32}$/);
   await page.reload();
+  expect((await fallback).ok()).toBeTruthy();
   await button(page, "Cancel job").click();
   await expect(page.getByText("cancelled", { exact: true })).toBeVisible();
 });
@@ -184,8 +187,34 @@ test("narrow player opens a completed fixture job and retains prior versions", a
   const dialog = page.getByRole("dialog", { name: "New arrangement" });
   await dialog.getByLabel("Model budget").fill("1");
   await dialog.getByRole("checkbox").check();
+  const stream = page.waitForResponse(/\/jobs\/[^/]+\/events$/);
+  const polls: string[] = [];
+  page.on("request", (request) => {
+    if (
+      request.method() === "GET" &&
+      /\/jobs\/[a-f0-9]{32}$/.test(request.url())
+    )
+      polls.push(request.url());
+  });
   await button(page, "Generate new version").click();
+  expect((await stream).headers()["content-type"]).toContain(
+    "text/event-stream",
+  );
+  await expect(
+    page.getByRole("heading", { name: "Planning the guitar part" }),
+  ).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "Reviewing 6 seconds of audio" }),
+  ).toBeVisible({ timeout: 10000 });
+  await expect(page.getByLabel("Recent activity")).toContainText(
+    "Preparing an audio excerpt",
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
   await page.getByText("Open arrangement").click();
+  expect(polls).toEqual([]);
   await expect(
     page.getByLabel("Arrangement version").locator("option"),
   ).toHaveCount(3);

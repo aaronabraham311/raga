@@ -5,6 +5,7 @@ import secrets
 import shutil
 import time
 import zipfile
+from collections.abc import Callable
 from dataclasses import asdict
 from pathlib import Path
 
@@ -12,11 +13,12 @@ from runner.arrangement.audio import prepared_metadata
 from runner.arrangement.parsers import python_program
 from runner.arrangement.performance import publish_result
 from runner.arrangement.prompts import clean, prompt
-from runner.arrangement.schemas import ArrangementConfig
+from runner.arrangement.schemas import ArrangementConfig, ArrangementStep
 from runner.arrangement.studio_tools import (
     MAX_SCORE_BYTES,
     _with_controls,
 )
+from runner.enums import ArrangementStage
 from runner.modal_sandbox import ModalSandbox
 from runner.sandbox import MAX_READ_BYTES, open_clip
 from runner.tracing import redact
@@ -155,6 +157,22 @@ def _check_cancelled(cancelled):
         raise KeyboardInterrupt
 
 
+def _report(
+    progress: Callable[[ArrangementStep], None] | None,
+    stage: ArrangementStage,
+    turn: int | None = None,
+    clip: bytes | None = None,
+) -> None:
+    if progress is not None:
+        progress(
+            ArrangementStep(
+                stage=stage,
+                turn=turn,
+                clip_seconds=audio_duration(clip) if clip else None,
+            )
+        )
+
+
 def run_arrangement(
     audio,
     model,
@@ -165,6 +183,7 @@ def run_arrangement(
     create_sandbox=None,
     resume_from=None,
     cancelled=None,
+    progress: Callable[[ArrangementStep], None] | None = None,
 ):
     config = config or ArrangementConfig()
     _check_cancelled(cancelled)
@@ -238,6 +257,7 @@ def run_arrangement(
         status["sandbox_cleanup_confirmed"] = confirmed
         lifecycle.append({"kind": "sandbox_terminated", "confirmed": confirmed})
 
+    _report(progress, ArrangementStage.PREPARING)
     try:
         with open_clip(
             factory, audio, on_created=on_created, on_terminated=on_terminated
@@ -273,6 +293,14 @@ def run_arrangement(
                     recording_format=recording_format,
                     config=config,
                 )
+                _report(
+                    progress,
+                    ArrangementStage.LISTENING
+                    if packet
+                    else ArrangementStage.ARRANGING,
+                    turn + 1,
+                    packet,
+                )
                 raw, receipt = request(instructions, packet, config.max_output_tokens)
                 _check_cancelled(cancelled)
                 code = python_program(raw)
@@ -290,6 +318,7 @@ def run_arrangement(
                         raise ValueError(
                             "Empty response. Return one complete Python block"
                         )
+                    _report(progress, ArrangementStage.EXECUTING, turn + 1)
                     exit_code, output, control = studio.execute(code)
                     record.update(exit=exit_code, output=clean(output))
                     if exit_code:
@@ -304,6 +333,7 @@ def run_arrangement(
                         if type(length) not in (float, int):
                             raise ValueError("Playback duration must be numeric")
                         length = min(length, 25)
+                        _report(progress, ArrangementStage.EXTRACTING, turn + 1)
                         playback = studio.artifact(path, playback=[start, length])
                         (folder / f"{turn}.wav").write_bytes(playback)
                         record.update(
@@ -311,6 +341,7 @@ def run_arrangement(
                         )
                     elif control and "submit" in control:
                         _check_cancelled(cancelled)
+                        _report(progress, ArrangementStage.RENDERING, turn + 1)
                         submitted = studio.artifact(control["submit"])
                         accepted = publish_result(
                             submitted, duration, folder / "result"
@@ -338,6 +369,7 @@ def run_arrangement(
                     history.append(record)
                     save(folder / "history.json", history)
                 if accepted is not None:
+                    _report(progress, ArrangementStage.SAVING)
                     status.update(status="complete", result_dir="result")
                     break
             else:
