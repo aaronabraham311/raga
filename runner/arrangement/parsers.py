@@ -89,6 +89,20 @@ def _check_score_bounds(score: PerformanceGuide, duration: float) -> None:
     for index, change in enumerate(score.chords):
         if len(change.chord) > 32:
             raise ValueError(f"chords[{index}]: Chord symbol too long")
+        frets, fingers = change.frets, change.fingers
+        if frets is None:
+            if fingers is not None:
+                raise ValueError(f"chords[{index}]: Fingers require frets")
+            continue
+        if change.chord == "N" or max(frets) < 0 or max(frets) + score.capo > 24:
+            raise ValueError(f"chords[{index}]: Invalid voicing for chord or capo")
+        if fingers is not None:
+            positions = {}
+            for fret, finger in zip(frets, fingers, strict=True):
+                if (fret > 0) != (finger > 0) or (
+                    finger and positions.setdefault(finger, fret) != fret
+                ):
+                    raise ValueError(f"chords[{index}]: Fingers must match the frets")
 
     previous_end = 0.0
     for index, measure in enumerate(score.measures):

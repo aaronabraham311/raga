@@ -12,11 +12,11 @@ from scipy.io import wavfile
 from runner.arrangement.performance import publish_result
 from runner.arrangement.schemas import (
     ModelConfig,
+    PerformanceChord,
     PerformanceMeasure,
     PerformanceSection,
     PerformanceSubmission,
 )
-from runner.schemas import ChordEvent
 from scripts.studio_worker_fixture import MODELS, fixture_job
 from studio.api import create_app
 from studio.launch import client_directory, demo_directory
@@ -45,7 +45,7 @@ PROGRESSION = (
     (4, 6, "Em", "F#m", (0, 2, 2, 0, 0, 0)),
     (6, 8, "Am", "Bm", (-1, 0, 2, 2, 1, 0)),
     (8, 10, "C", "D", (-1, 3, 2, 0, 1, 0)),
-    (10, 12, "G", "A", (3, 2, 0, 0, 0, 3)),
+    (10, 12, "G", "A", (3, 2, 0, 0, 3, 3)),
     (12, 14, "Em", "F#m", (0, 2, 2, 0, 0, 0)),
     (14, 16, "Am", "Bm", (-1, 0, 2, 2, 1, 0)),
 )
@@ -62,8 +62,13 @@ def seed(library: Library, root: Path) -> None:
                 else "Pick softly with your thumb. Let the open strings ring."
             ),
             chords=[
-                ChordEvent(start=start, end=end, chord=concert if capo else shape)
-                for start, end, shape, concert, _ in PROGRESSION
+                PerformanceChord(
+                    start=start,
+                    end=end,
+                    chord=concert if capo else shape,
+                    frets=list(frets),
+                )
+                for start, end, shape, concert, frets in PROGRESSION
             ],
             sections=[
                 PerformanceSection(start=0, end=8, name="Verse"),

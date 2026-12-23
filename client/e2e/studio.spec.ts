@@ -280,6 +280,18 @@ test("capo shapes, chord changes and engraved tab follow one playback position",
   const cursor = page.locator(".beat-cursor");
   await expect(page.locator(".tab-paper svg").first()).toBeVisible();
   await expect(cursor).toHaveAttribute("data-bar", "2");
+  await expect(
+    page.locator(".tab-paper svg text").filter({ hasText: /^G$/ }).first(),
+  ).toBeVisible();
+  await expect(page.locator(".grip-now code")).toHaveText("320003");
+  await expect(page.locator(".grip-next code")).toHaveText("022000");
+  await seek(page).fill("10.25");
+  await expect(page.getByTestId("shape")).toHaveText("G");
+  await expect(page.locator(".grip-now code")).toHaveText("320033");
+  await expect(page.locator(".grip-now svg")).toHaveAccessibleName(
+    /fret 3 finger 3, fret 3 finger 4/,
+  );
+  await seek(page).fill("3");
   expect(await clock(page)).toBe(3);
   await expect(page.locator(".fret-target")).toHaveCount(0);
   const x = (await cursor.boundingBox())!.x;

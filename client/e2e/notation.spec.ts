@@ -140,3 +140,51 @@ test("movable chord diagrams spell their chords in standard tuning", () => {
     });
   }
 });
+
+test("saved shapes and finger numbers override suggested diagrams without changing tab attacks", () => {
+  const score = {
+    capo: 1,
+    guide: "Fixture",
+    measures: [{ start: 0, end: 4, numerator: 4, denominator: 4 }],
+    chords: [
+      {
+        start: 0,
+        end: 1,
+        chord: "Dbadd9",
+        frets: [-1, 3, 2, 0, 3, 0],
+        fingers: [0, 2, 1, 0, 3, 0],
+      },
+      { start: 1, end: 2, chord: "Dbadd9" },
+      { start: 2, end: 3, chord: "Fm/C", frets: [-1, 2, 2, 0, 0, 0] },
+      { start: 3, end: 4, chord: "Fm", frets: [12, 14, 14, 12, 12, 12] },
+    ],
+  };
+  const chart = chartFor(score, 4);
+  expect(
+    chart.chords.map((c) => [c.shape, c.grip?.code, c.grip?.fingers]),
+  ).toEqual([
+    ["Cadd9", "x32030", "021030"],
+    ["Cadd9", "x32033", "021034"],
+    ["Em/B", "x22000", "023000"],
+    ["Em", "12 14 14 12 12 12", undefined],
+  ]);
+  expect(chart.chords[3].grip?.base).toBe(12);
+  const staff = parse(
+    notation(
+      {
+        score,
+        events: [
+          [0, 1, 1, 0.8, 0.6],
+          [1, 1, 4, 0.8, 0.6],
+        ],
+      },
+      chart,
+    ).text,
+  );
+  expect(
+    staff.bars[0].voices[0].beats.filter((b) => b.text).map((b) => b.text),
+  ).toEqual(["Cadd9", "Cadd9", "Em/B", "Em"]);
+  expect(
+    staff.bars[0].voices[0].beats.flatMap((b) => b.notes.map((n) => n.fret)),
+  ).toEqual([0, 3]);
+});

@@ -234,33 +234,6 @@
         "title": "Body_uploadSong",
         "type": "object"
       },
-      "ChordEvent": {
-        "additionalProperties": false,
-        "properties": {
-          "chord": {
-            "pattern": "^(?:N|[A-G][#b]?[A-Za-z0-9+#()\u00b0\u00f8\u0394-]*(?:/[A-G][#b]?)?)$",
-            "title": "Chord",
-            "type": "string"
-          },
-          "end": {
-            "minimum": 0.0,
-            "title": "End",
-            "type": "number"
-          },
-          "start": {
-            "minimum": 0.0,
-            "title": "Start",
-            "type": "number"
-          }
-        },
-        "required": [
-          "start",
-          "end",
-          "chord"
-        ],
-        "title": "ChordEvent",
-        "type": "object"
-      },
       "GenerationConfiguration": {
         "additionalProperties": false,
         "properties": {
@@ -493,6 +466,71 @@
         "title": "ModelConfig",
         "type": "object"
       },
+      "PerformanceChord": {
+        "additionalProperties": false,
+        "properties": {
+          "chord": {
+            "pattern": "^(?:N|[A-G][#b]?[A-Za-z0-9+#()\u00b0\u00f8\u0394-]*(?:/[A-G][#b]?)?)$",
+            "title": "Chord",
+            "type": "string"
+          },
+          "end": {
+            "minimum": 0.0,
+            "title": "End",
+            "type": "number"
+          },
+          "fingers": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 4.0,
+                  "minimum": 0.0,
+                  "type": "integer"
+                },
+                "maxItems": 6,
+                "minItems": 6,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Low E to high E, 1\u20134 for fretted strings and 0 for open or muted strings.",
+            "title": "Fingers"
+          },
+          "frets": {
+            "anyOf": [
+              {
+                "items": {
+                  "maximum": 24.0,
+                  "minimum": -1.0,
+                  "type": "integer"
+                },
+                "maxItems": 6,
+                "minItems": 6,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Low E to high E, relative to the capo. -1 mutes a string and 0 is open.",
+            "title": "Frets"
+          },
+          "start": {
+            "minimum": 0.0,
+            "title": "Start",
+            "type": "number"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "chord"
+        ],
+        "title": "PerformanceChord",
+        "type": "object"
+      },
       "PerformanceDiagnostics": {
         "additionalProperties": false,
         "properties": {
@@ -521,7 +559,7 @@
           },
           "chords": {
             "items": {
-              "$ref": "#/components/schemas/ChordEvent"
+              "$ref": "#/components/schemas/PerformanceChord"
             },
             "maxItems": 30000,
             "title": "Chords",
