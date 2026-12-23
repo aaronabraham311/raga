@@ -17,11 +17,13 @@ jobs:
     name: Select affected checks
     runs-on: ubuntu-24.04
     timeout-minutes: 2
+    permissions:
+      contents: read
+      pull-requests: read
     outputs:
-      python: ${{ steps.scope.outputs.python }}
-      studio: ${{ steps.scope.outputs.studio }}
-      database: ${{ steps.scope.outputs.database }}
-      tests: ${{ steps.scope.outputs.tests }}
+      python: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.python == 'true' }}
+      studio: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.studio == 'true' }}
+      database: ${{ github.event_name == 'workflow_dispatch' || steps.filter.outputs.database == 'true' }}
     steps:
       - name: Check out repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -29,16 +31,17 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
-      - name: Select checks from changed paths
-        id: scope
-        env:
-          DIFF_BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
-          DIFF_HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
-          DIFF_EVENT: ${{ github.event_name }}
-        run: python3 scripts/ci_scope.py
+      - name: Filter changed paths
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        id: filter
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          base: ${{ github.ref }}
+          filters: .github/filters.yml
+          predicate-quantifier: some-with-excludes
 
   python:
-    name: Python lint and affected tests
+    name: Python lint and tests
     needs: changes
     if: needs.changes.outputs.python == 'true'
     runs-on: ubuntu-24.04
@@ -82,25 +85,10 @@ jobs:
         run: uv run --locked ty check
 
       - name: Install audio decoder
-        if: needs.changes.outputs.tests != '[]'
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
 
-      - name: Affected Python tests
-        if: needs.changes.outputs.tests != '[]'
-        env:
-          TEST_PATHS: ${{ needs.changes.outputs.tests }}
-        run: |
-          uv run --locked python - <<'PY'
-          import json
-          import os
-          import subprocess
-          import sys
-
-          subprocess.run(
-              [sys.executable, "-m", "pytest", "-q", *json.loads(os.environ["TEST_PATHS"])],
-              check=True,
-          )
-          PY
+      - name: Python tests
+        run: uv run --locked pytest -q
 
   studio:
     name: Studio API and browser checks
@@ -126,13 +114,6 @@ jobs:
       - name: Install locked dependencies
         run: uv sync --locked
 
-      - name: Database migrations and ORM schema drift
-        if: needs.changes.outputs.database == 'true'
-        run: |
-          export RAGA_DATA_DIR="$RUNNER_TEMP/raga-db"
-          uv run --locked alembic upgrade head
-          uv run --locked alembic check
-
       - name: Check generated API types and TypeScript
         run: |
           uv run --locked python -m scripts.export_openapi
@@ -152,29 +133,43 @@ jobs:
           npx playwright install --with-deps --only-shell chromium
           npm run test:e2e
 
+  database:
+    name: Database migrations and schema
+    needs: changes
+    if: needs.changes.outputs.database == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: "0.14.0"
+          require-checksums: true
+          checksum: 5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9
+          enable-cache: true
+          cache-dependency-glob: uv.lock
+
+      - name: Install locked dependencies
+        run: uv sync --locked
+
+      - name: Database migrations and ORM schema drift
+        run: |
+          export RAGA_DATA_DIR="$RUNNER_TEMP/raga-db"
+          uv run --locked alembic upgrade head
+          uv run --locked alembic check
+
   python-checks:
     name: Python checks
-    needs: [changes, python, studio]
+    needs: [changes, python, studio, database]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 1
     steps:
       - name: Require selected checks to pass
-        env:
-          CHANGES_RESULT: ${{ needs.changes.result }}
-          PYTHON_REQUIRED: ${{ needs.changes.outputs.python }}
-          PYTHON_RESULT: ${{ needs.python.result }}
-          STUDIO_REQUIRED: ${{ needs.changes.outputs.studio }}
-          STUDIO_RESULT: ${{ needs.studio.result }}
-        run: |
-          [[ "$CHANGES_RESULT" == "success" ]] || exit 1
-          if [[ "$PYTHON_REQUIRED" == "true" ]]; then
-            [[ "$PYTHON_RESULT" == "success" ]] || exit 1
-          else
-            [[ "$PYTHON_REQUIRED" == "false" && "$PYTHON_RESULT" == "skipped" ]] || exit 1
-          fi
-          if [[ "$STUDIO_REQUIRED" == "true" ]]; then
-            [[ "$STUDIO_RESULT" == "success" ]] || exit 1
-          else
-            [[ "$STUDIO_REQUIRED" == "false" && "$STUDIO_RESULT" == "skipped" ]] || exit 1
-          fi
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1
