@@ -44,15 +44,30 @@ export function description(step: Step) {
   }[step.stage];
 }
 
-function StageTimer({ start }: { start: string }) {
+function ElapsedTimer({
+  start,
+  end,
+  label,
+}: {
+  start: string;
+  end?: string;
+  label: "Step" | "Total";
+}) {
   const [now, tick] = useState(Date.now);
   useEffect(() => {
+    if (end) return;
     const timer = setInterval(() => tick(Date.now()), 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [end]);
   return (
-    <span role="timer" aria-label="Time on this step">
-      {time(Math.max(0, now - Date.parse(start)) / 1000)}
+    <span
+      role="timer"
+      aria-label={label === "Step" ? "Time on this step" : "Total job time"}
+    >
+      {label}{" "}
+      {time(
+        Math.max(0, (end ? Date.parse(end) : now) - Date.parse(start)) / 1000,
+      )}
     </span>
   );
 }
@@ -156,10 +171,16 @@ export function JobView({ id, offline }: { id: string; offline?: boolean }) {
               <span aria-live="polite">{job.status}</span>
               {offline && <span>Offline demo</span>}
               {live && current?.turn && <span>Pass {current.turn}</span>}
-              {live && current?.started_at && (
-                <StageTimer
-                  key={current.started_at}
-                  start={current.started_at}
+            </div>
+            <div className="job-timers">
+              {active && current?.started_at && (
+                <ElapsedTimer start={current.started_at} label="Step" />
+              )}
+              {(active || job.finished_at) && (
+                <ElapsedTimer
+                  start={job.created_at}
+                  end={job.finished_at ?? undefined}
+                  label="Total"
                 />
               )}
             </div>

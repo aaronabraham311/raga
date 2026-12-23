@@ -221,7 +221,7 @@ def test_deleted_at_upgrade_preserves_v4_rows_and_deduplicates_active_songs(tmp_
             if table == "songs":
                 assert after == [(*rows[0], None)]
             elif table == "jobs":
-                assert after == [(*rows[0], 180)]
+                assert after == [(*rows[0], 180, None)]
             else:
                 assert after == rows
     assert artifact.read_bytes() == b"existing artifact"
