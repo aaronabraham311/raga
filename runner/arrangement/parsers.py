@@ -130,6 +130,12 @@ def parse_submission(data: bytes, duration: float) -> PerformanceSubmission:
         raise ValueError(_submission_errors(exc)) from None
     _check_event_bounds(submission.events, submission.capo, duration)
     _check_score_bounds(submission, duration)
+    for index, chord in enumerate(submission.chords):
+        if chord.frets is not None and chord.fingers is None:
+            raise ValueError(
+                f"chords[{index}]: Supply fingers for the saved frets, low E to high E; "
+                "use 1–4 for fretted strings and 0 for open or muted strings"
+            )
     return submission
 
 

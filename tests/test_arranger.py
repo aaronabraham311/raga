@@ -145,6 +145,56 @@ def test_loop_feedback_submission_and_teardown(tmp_path, monkeypatch):
         arranger.run_arrangement(synthetic_wav(), "test", tmp_path / "attempt", request)
 
 
+def test_missing_fingers_are_returned_to_model_for_correction(tmp_path, monkeypatch):
+    from runner.arrangement.performance import load_result
+
+    sandbox = Sandbox()
+    folder = tmp_path / "attempt"
+    calls = []
+    chord: dict[str, object] = dict(
+        start=0, end=1, chord="B7/D#", frets=[-1, -1, 1, 2, 0, 2]
+    )
+    document = dict(
+        measures=[dict(start=0, end=1, numerator=4, denominator=4)],
+        capo=0,
+        guide="Synthetic",
+        events=[[0, 4, 1, 0.2, 0.5]],
+        chords=[chord],
+    )
+
+    class Studio:
+        def __init__(self, remote):
+            assert remote is sandbox
+
+        def prepare(self):
+            pass
+
+        def execute(self, code):
+            return 0, "", {"submit": "part.json"}
+
+        def artifact(self, path):
+            return json.dumps(document).encode()
+
+    def request(text, audio, limit):
+        assert not (folder / "result").exists()
+        assert "Fingers are REQUIRED whenever frets are supplied" in text
+        calls.append(text)
+        if len(calls) == 2:
+            assert "chords[0]: Supply fingers for the saved frets" in text
+            chord["fingers"] = [0, 0, 1, 2, 0, 3]
+        return "pass", "fixture"
+
+    monkeypatch.setattr(arranger, "ModalStudio", Studio)
+    status = arranger.run_arrangement(
+        synthetic_wav(), "test", folder, request, create_sandbox=lambda: sandbox
+    )
+    assert status["status"] == "complete" and len(calls) == 2
+    history = json.loads((folder / "history.json").read_text())
+    assert "submitted" not in history[0] and history[1]["submitted"] == "part.json"
+    assert load_result(folder / "result").score.chords[0].fingers == [0, 0, 1, 2, 0, 3]
+    assert sandbox.terminated
+
+
 def test_failure_always_terminates(tmp_path, monkeypatch):
     sandbox = Sandbox()
 
