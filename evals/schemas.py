@@ -2,9 +2,25 @@ from typing import Annotated, Literal, Self
 
 from pydantic import ConfigDict, Field, model_validator
 
-from evals.enums import DatasetSplit, ReferenceExclusion
+from evals.enums import (
+    DatasetSplit,
+    ExecutionKind,
+    ExperimentStop,
+    ReferenceExclusion,
+    ScorerKind,
+    TrialStatus,
+)
 from runner.enums import AgentInputMode, RunEnvironment, TranscriptionTask
-from runner.schemas import AgentLimits, SchemaModel, TimedEvent, VersionedModel
+from runner.schemas import (
+    AgentLimits,
+    ModelResponseMetadata,
+    ModelUsage,
+    SchemaModel,
+    TimedEvent,
+    TranscriptionJob,
+    TranscriptionResult,
+    VersionedModel,
+)
 
 type SHA256 = Annotated[str, Field(pattern=r"^[0-9a-f]{64}$")]
 type NonEmptyString = Annotated[str, Field(min_length=1)]
@@ -133,3 +149,196 @@ class BatchPlan(VersionedModel):
     input_mode: AgentInputMode
     environment: RunEnvironment
     limits: AgentLimits
+
+
+class ChordScorerConfig(SchemaModel):
+    scorer: Literal[ScorerKind.CHORDS] = ScorerKind.CHORDS
+    version: NonEmptyString
+    boundary_tolerances_ms: tuple[int, ...]
+    boundary_projection: str = "root_and_triad"
+    inversion_policy: str = "ignore_except_explicit_bass"
+    no_chord_policy: str = "explicit_N"
+    excluded_policy: str = "mask_and_unknown_gaps"
+    rich_harmony: bool
+    empty_event_f1: str = "undefined"
+    mir_eval_version: str = "0.8.2"
+
+
+class MelodyScorerConfig(SchemaModel):
+    scorer: Literal[ScorerKind.MELODY] = ScorerKind.MELODY
+    version: NonEmptyString
+    onset_tolerance_ms: float
+    relaxed_onset_tolerance_ms: float
+    pitch_tolerance_cents: float
+    offset_ratio: float
+    offset_min_tolerance_ms: float
+    excluded_policy: str = "mask_onsets_and_clip_offsets_by_scored_region"
+    rest_policy: str = "inter_event_gaps_are_rests"
+    empty_event_f1: str = "undefined"
+    annotator_selection: str = "max_offset_aware_f1_whole_reference"
+    mir_eval_version: str = "0.8.2"
+
+
+class ModelRoute(SchemaModel):
+    model: NonEmptyString
+    provider: NonEmptyString
+    reasoning_effort: str | None = "low"
+    max_output_tokens: int = Field(default=3000, ge=16)
+
+
+class FrozenFile(SchemaModel):
+    path: NonEmptyString
+    sha256: SHA256
+
+
+class TrialPrompt(SchemaModel):
+    condition: str = Field(pattern=r"^[A-Za-z0-9_-]+$")
+    text: NonEmptyString
+    mute_audio: bool = False
+
+
+class ExperimentCondition(SchemaModel):
+    condition: str = Field(pattern=r"^[A-Za-z0-9_-]+$")
+    text: NonEmptyString | None = Field(
+        default=None,
+        description="Common instruction; recording-specific condition text takes precedence.",
+    )
+    mute_audio: bool = False
+
+
+class ExperimentDatasetConfig(SchemaModel):
+    dataset: NonEmptyString
+    root: NonEmptyString = Field(
+        description="Prepared manifest root; relative paths resolve from the config file."
+    )
+    split: DatasetSplit
+    recording_ids: Annotated[tuple[NonEmptyString, ...], Field(min_length=1)]
+    prompts: NonEmptyString | None = Field(
+        default=None,
+        description="Optional recording-prompt JSON path relative to the config. Must include every selected recording and its prepared WAV hash; overrides common condition text.",
+    )
+
+
+class ExperimentConfig(VersionedModel):
+    experiment_id: str = Field(
+        pattern=r"^[A-Za-z0-9_-]+$",
+        description="Unique experiment name; namespaces trial IDs even when clips and protocol are shared.",
+    )
+    protocol: NonEmptyString
+    stage: NonEmptyString
+    execution: ExecutionKind = ExecutionKind.PROVIDER
+    datasets: Annotated[tuple[ExperimentDatasetConfig, ...], Field(min_length=1)]
+    conditions: Annotated[tuple[ExperimentCondition, ...], Field(min_length=1)]
+    routes: Annotated[tuple[ModelRoute, ...], Field(min_length=1)]
+    repeats: Annotated[tuple[Annotated[int, Field(ge=1)], ...], Field(min_length=1)] = (
+        1,
+    )
+    order_seed: NonEmptyString | None = Field(
+        default=None, description="Deterministic ordering seed; defaults to protocol."
+    )
+    inputs: tuple[NonEmptyString, ...] = Field(
+        default=(),
+        description="Additional files, relative to the config, frozen by byte hash without interpreting their contents.",
+    )
+
+
+class ExperimentClip(SchemaModel):
+    dataset: NonEmptyString
+    root: NonEmptyString
+    manifest_sha256: SHA256
+    case: DatasetCase
+    job: TranscriptionJob
+    wav_sha256: SHA256
+    prompts: Annotated[tuple[TrialPrompt, ...], Field(min_length=1)]
+    scorer: Annotated[
+        ChordScorerConfig | MelodyScorerConfig, Field(discriminator="scorer")
+    ]
+
+
+class ExperimentPlan(VersionedModel):
+    experiment_id: str = Field(pattern=r"^[A-Za-z0-9_-]+$")
+    protocol: NonEmptyString
+    stage: NonEmptyString
+    order_seed: NonEmptyString
+    execution: ExecutionKind
+    code_revision: str = Field(pattern=r"^[0-9a-f]{40}$")
+    code_sha256: SHA256
+    environment: RunEnvironment
+    inputs: tuple[FrozenFile, ...] = ()
+    clips: Annotated[tuple[ExperimentClip, ...], Field(min_length=1)]
+    routes: Annotated[tuple[ModelRoute, ...], Field(min_length=1)]
+    repeats: Annotated[tuple[Annotated[int, Field(ge=1)], ...], Field(min_length=1)]
+
+
+class ExperimentTrial(SchemaModel):
+    id: SHA256
+    sequence: int = Field(ge=1)
+    experiment_id: NonEmptyString
+    protocol: NonEmptyString
+    stage: NonEmptyString
+    dataset: NonEmptyString
+    recording_id: NonEmptyString
+    case_id: NonEmptyString
+    model: NonEmptyString
+    condition: NonEmptyString
+    repeat: int = Field(ge=1)
+
+
+class TrialRequest(SchemaModel):
+    trial_id: SHA256
+    job: TranscriptionJob
+    audio: bytes
+    prompt: NonEmptyString
+    route: ModelRoute
+
+
+class TrialResponse(SchemaModel):
+    result: TranscriptionResult
+    usage: ModelUsage
+    model_response: ModelResponseMetadata | None = None
+
+
+class TrialGrade(SchemaModel):
+    prediction_sha256: SHA256
+    metrics: dict[str, dict[str, float]]
+
+
+class TrialAttempt(SchemaModel):
+    id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    archive: NonEmptyString
+    status: TrialStatus
+    latency_s: float = Field(ge=0)
+    model_requests: int = Field(ge=0)
+    reported_cost_usd: float = Field(ge=0)
+    cost_usd: float | None = Field(ge=0)
+    missing_cost_requests: tuple[str, ...]
+    grade: TrialGrade | None = None
+    score_error: str | None = None
+
+
+class TrialReport(SchemaModel):
+    trial: ExperimentTrial
+    attempts: tuple[TrialAttempt, ...]
+
+
+class ExperimentReport(VersionedModel):
+    experiment_id: NonEmptyString
+    plan_sha256: SHA256
+    stop_reason: ExperimentStop
+    dispatched: int = Field(ge=0)
+    complete: int = Field(ge=0)
+    scored: int = Field(ge=0)
+    known_model_cost_usd: float = Field(ge=0)
+    trials: tuple[TrialReport, ...]
+
+
+class RecordingPrompts(SchemaModel):
+    recording: NonEmptyString
+    wav_sha256: SHA256
+    prompts: dict[str, NonEmptyString]
+
+
+class PilotSelection(SchemaModel):
+    model_config = ConfigDict(extra="ignore")
+    recording: NonEmptyString
+    split: NonEmptyString
