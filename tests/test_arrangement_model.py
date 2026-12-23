@@ -9,8 +9,15 @@ from pydantic import ValidationError
 
 from runner import arranger
 from runner.arrangement.model import Budget, OpenRouterPythonModel
-from runner.arrangement.schemas import ArrangementConfig, ModelConfig, RequestReceipt
-from runner.enums import RequestState
+from runner.arrangement.schemas import (
+    ArrangementConfig,
+    MaxPrice,
+    ModelConfig,
+    ProviderRule,
+    RequestReceipt,
+    RequestUsage,
+)
+from runner.enums import ProviderDataCollection, RequestState
 from scripts.sandbox_smoke import synthetic_wav
 
 INFO = {
@@ -140,6 +147,7 @@ def test_single_model_request_and_recording(tmp_path):
     assert record["reply"] == reply and record["cost"] == 0.02
     assert record["audio_sha256"] == arranger.digest(audio)
     assert record["usage"] == payload["usage"]
+    assert record["provider_rule"] == body["provider"]
     assert record["config"]["reasoning_effort"] == "low"
     assert set(record) == {
         "id",
@@ -161,6 +169,13 @@ def test_single_model_request_and_recording(tmp_path):
     typed_receipt = RequestReceipt.model_validate_json(json.dumps(record))
     assert typed_receipt.state is RequestState.COMPLETED
     assert typed_receipt.cost == 0.02
+    assert typed_receipt.provider_rule.data_collection is ProviderDataCollection.DENY
+    assert typed_receipt.provider_rule.max_price.request == 0
+    assert typed_receipt.provider_rule.only == ["test-provider"]
+    assert typed_receipt.usage is not None
+    assert typed_receipt.usage.prompt_tokens == 8
+    assert typed_receipt.usage.completion_tokens_details is not None
+    assert typed_receipt.usage.completion_tokens_details.reasoning_tokens == 3
     with pytest.raises(ValidationError):
         typed_receipt.cost = -1.0
     assert typed_receipt.cost == 0.02
@@ -182,6 +197,9 @@ def test_configured_effort_tokens_and_text_only_input(tmp_path):
     }
     assert body["input"][0]["content"] == [dict(type="input_text", text="Synthetic")]
     assert "only" not in body["provider"]
+    record = json.loads((tmp_path / "attempt/requests/job-test-00.json").read_text())
+    assert "only" not in record["provider_rule"]
+    assert record["provider_rule"] == body["provider"]
 
 
 def test_incomplete_is_charged_but_not_executable(tmp_path):
@@ -447,6 +465,85 @@ def test_malformed_provider_metadata_preserves_known_charge(tmp_path):
     transport = Transport(dict(response(), status=123))
     budget, adapter = model(tmp_path, transport)
     with pytest.raises(ValidationError, match="response_status"):
+        adapter("Synthetic", None, 100)
+    receipt = RequestReceipt.model_validate_json(
+        (tmp_path / "attempt/requests/job-test-00.json").read_text()
+    )
+    assert receipt.state is RequestState.FAILED
+    assert receipt.cost == 0.02 and receipt.reply is None
+    assert budget.rows["job-test-00"]["state"] == "settled"
+    assert budget.total() == 0.02
+    assert sum(path == "responses" for path, _ in transport.calls) == 1
+    assert not any(path.startswith("generation?") for path, _ in transport.calls)
+
+
+@pytest.mark.parametrize("price", [-1, float("nan"), float("inf"), "0", True])
+def test_provider_price_validation(price):
+    with pytest.raises(ValidationError, match="prompt"):
+        MaxPrice.model_validate(dict(prompt=price, completion=0, request=0))
+
+
+def test_provider_rule_rejects_unknown_fields():
+    with pytest.raises(ValidationError, match="unknown"):
+        ProviderRule.model_validate_json(
+            json.dumps(
+                dict(
+                    require_parameters=True,
+                    allow_fallbacks=False,
+                    data_collection="deny",
+                    max_price=dict(prompt=1, completion=2, request=0),
+                    unknown=True,
+                )
+            )
+        )
+
+
+def test_usage_preserves_known_and_additional_provider_fields(tmp_path):
+    usage = dict(
+        cost=0.02,
+        input_tokens=100,
+        output_tokens=30,
+        total_tokens=130,
+        input_tokens_details=dict(
+            cached_tokens=10,
+            cache_write_tokens=20,
+            cache_write_tokens_details=dict(
+                ttl_12h_tokens=0, ttl_30m_tokens=20, new_ttl_tokens=3
+            ),
+            provider_cache_metadata={"new_field": 1},
+        ),
+        output_tokens_details=dict(reasoning_tokens=15, new_output_counter=2),
+        cost_details=dict(
+            upstream_inference_cost=0.015,
+            upstream_inference_input_cost=0.01,
+            upstream_inference_output_cost=0.005,
+            provider_fee=0.005,
+        ),
+        is_byok=False,
+        provider_extra={"example": [1, None, False]},
+    )
+    transport = Transport(dict(response(), usage=usage))
+    budget, adapter = model(tmp_path, transport)
+    adapter("Synthetic", None, 100)
+    record = json.loads((tmp_path / "attempt/requests/job-test-00.json").read_text())
+    assert record["usage"] == usage
+    receipt = RequestReceipt.model_validate_json(json.dumps(record))
+    assert isinstance(receipt.usage, RequestUsage)
+    assert receipt.usage.input_tokens == 100 and receipt.usage.total_tokens == 130
+    assert receipt.usage.input_tokens_details is not None
+    assert receipt.usage.input_tokens_details.cached_tokens == 10
+    assert receipt.usage.output_tokens_details is not None
+    assert receipt.usage.output_tokens_details.reasoning_tokens == 15
+    assert receipt.usage.cost_details is not None
+    assert receipt.usage.cost_details.upstream_inference_cost == 0.015
+    assert receipt.usage.model_dump(mode="json", exclude_unset=True) == usage
+    assert budget.total() == 0.02
+
+
+def test_malformed_usage_count_preserves_known_charge(tmp_path):
+    transport = Transport(dict(response(), usage=dict(cost=0.02, input_tokens="bad")))
+    budget, adapter = model(tmp_path, transport)
+    with pytest.raises(ValidationError, match="input_tokens"):
         adapter("Synthetic", None, 100)
     receipt = RequestReceipt.model_validate_json(
         (tmp_path / "attempt/requests/job-test-00.json").read_text()

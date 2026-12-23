@@ -60,3 +60,7 @@ class RequestState(StrEnum):
     FAILED = "failed"
     REJECTED = "rejected"
     CANCELLED = "cancelled"
+
+
+class ProviderDataCollection(StrEnum):
+    DENY = "deny"
