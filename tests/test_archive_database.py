@@ -20,7 +20,14 @@ from evals.archive.database import (
     validate_database,
 )
 from evals.archive.index import SCHEMA_VERSION, export_trials
-from evals.archive.models import ArchiveMetadataRecord, FileRecord, SnapshotRecord
+from evals.archive.models import (
+    ArchiveMetadataRecord,
+    AttemptRecord,
+    CallRecord,
+    FileRecord,
+    SnapshotRecord,
+    TrialRecord,
+)
 
 
 def test_migrations_create_queryable_records_and_enforce_references(tmp_path):
@@ -145,3 +152,35 @@ def test_read_only_export_does_not_create_a_missing_database(tmp_path):
     with pytest.raises(OperationalError):
         export_trials(database, tmp_path / "trials.csv")
     assert not database.exists()
+
+
+def test_billing_migration_preserves_existing_calls_and_unknown_costs(tmp_path):
+    engine = database_engine(tmp_path / "analysis.sqlite")
+    try:
+        with engine.begin() as connection:
+            command.upgrade(alembic_config(connection), "0001_analysis")
+            connection.execute(sa.insert(TrialRecord).values(trial_id="trial"))
+            connection.execute(
+                sa.insert(AttemptRecord).values(
+                    attempt_id="attempt", trial_id="trial", run_cost_usd=None
+                )
+            )
+            connection.execute(
+                sa.insert(CallRecord).values(
+                    attempt_id="attempt", call_id="call", cost_usd=None
+                )
+            )
+            upgrade_database(connection)
+            validate_database(connection)
+            assert connection.execute(
+                sa.select(CallRecord.cost_usd, CallRecord.verified_charge_json)
+            ).one() == (None, None)
+            assert connection.scalar(sa.select(AttemptRecord.run_cost_usd)) is None
+            command.downgrade(alembic_config(connection), "0001_analysis")
+            assert connection.execute(
+                sa.select(CallRecord.call_id, CallRecord.cost_usd)
+            ).one() == ("call", None)
+            upgrade_database(connection)
+            validate_database(connection)
+    finally:
+        engine.dispose()

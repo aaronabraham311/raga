@@ -8,6 +8,7 @@ import time
 from unittest.mock import MagicMock
 
 import pytest
+from spending_helpers import SyntheticAuthority, policy_for
 from test_transcription import (
     FixtureSandbox,
     RecordingTransport,
@@ -194,6 +195,8 @@ def test_queue_stops_at_21_and_resumes_two_experiments(transcription_plan, tmp_p
         budget_usd=1,
         estimated_attempt_cost_usd=0.01,
         max_trials=21,
+        spending_policy=policy_for((first, second), total="1", per_experiment="1"),
+        spending_authority=SyntheticAuthority(),
     )
     assert sum(r.complete for r in partial.experiments) == len(transport.bodies) == 21
     originals = {
@@ -207,6 +210,8 @@ def test_queue_stops_at_21_and_resumes_two_experiments(transcription_plan, tmp_p
         executor=executor,
         budget_usd=1,
         estimated_attempt_cost_usd=0.01,
+        spending_policy=policy_for((first, second), total="1", per_experiment="1"),
+        spending_authority=SyntheticAuthority(),
     )
     assert finished.stop_reason == ExperimentStop.FINISHED
     assert [r.complete for r in finished.experiments] == [42, 24]
