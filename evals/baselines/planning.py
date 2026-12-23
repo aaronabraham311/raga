@@ -34,6 +34,23 @@ def freeze_baselines(config_path: Path) -> BaselineSet:
                 )
             }
         )
+        if config.kind == BaselineKind.BASIC_PITCH:
+            if system.basic_pitch is None:
+                raise ValueError(
+                    "Basic Pitch requires a checkpoint and decoder settings"
+                )
+            config = config.model_copy(
+                update={
+                    "basic_pitch": system.basic_pitch.model_copy(
+                        update={
+                            "checkpoint": _absolute(
+                                system.basic_pitch.checkpoint,
+                                config_path.resolve().parent,
+                            )
+                        }
+                    )
+                }
+            )
         files: set[Path] = set()
         revision = None
         environment = platform.platform()
@@ -50,7 +67,11 @@ def freeze_baselines(config_path: Path) -> BaselineSet:
                 else ("sparse.npz", "transition.npy", "fitted.npy")
             )
             files.update(Path(config.weights_dir) / name for name in names)
-        elif config.kind in (BaselineKind.BTC, BaselineKind.CHORDFORMER):
+        elif config.kind in (
+            BaselineKind.BTC,
+            BaselineKind.CHORDFORMER,
+            BaselineKind.BASIC_PITCH,
+        ):
             if not config.checkout or not config.python or not config.requirements:
                 raise ValueError(
                     "specialist requires checkout, Python and dependency lock"
@@ -69,7 +90,8 @@ def freeze_baselines(config_path: Path) -> BaselineSet:
                 for name in names
                 if name
                 and (
-                    name.endswith((".py", ".yaml", ".pt", ".sdict"))
+                    name.endswith((".py", ".yaml", ".pt", ".sdict", ".onnx"))
+                    or name in ("LICENSE", "NOTICE", "pyproject.toml")
                     or name.startswith("data/")
                     and name.endswith(".txt")
                 )
@@ -81,6 +103,12 @@ def freeze_baselines(config_path: Path) -> BaselineSet:
             if installed != lock.read_text():
                 raise ValueError("specialist dependencies differ from the saved lock")
             files.add(lock)
+            if config.kind == BaselineKind.BASIC_PITCH:
+                assert config.basic_pitch is not None
+                checkpoint = Path(config.basic_pitch.checkpoint)
+                if checkpoint.suffix != ".onnx":
+                    raise ValueError("Basic Pitch requires an ONNX checkpoint")
+                files.add(checkpoint)
             environment = subprocess.check_output(
                 [
                     config.python,

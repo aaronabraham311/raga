@@ -11,9 +11,15 @@ from uuid import uuid4
 
 from evals.baselines import fitted, signal_model, sparse
 from evals.baselines.enums import BaselineKind
-from evals.baselines.parsers import parse_archive, parse_lab, parse_worker_response
+from evals.baselines.parsers import (
+    parse_archive,
+    parse_lab,
+    parse_note_events,
+    parse_worker_response,
+)
 from evals.baselines.schemas import (
     BaselineConfig,
+    BaselinePrediction,
     BaselineReceipt,
     BaselineSet,
     WorkerResponse,
@@ -23,7 +29,7 @@ from evals.experiment_plan import sha256
 from evals.schemas import TrialRequest, TrialResponse
 from evals.scorers.chord_labels import prediction_label
 from runner.enums import ErrorCode, ResultStatus, TranscriptionMode, TranscriptionTask
-from runner.parsers import parse_prediction, validate_prediction
+from runner.parsers import parse_prediction
 from runner.schemas import (
     ChordEvent,
     ChordPrediction,
@@ -31,11 +37,13 @@ from runner.schemas import (
     FailedResult,
     ModelResponseMetadata,
     ModelUsage,
+    NotesPrediction,
     TranscriptionError,
 )
 from runner.tracing import write_private_file
 
 WORKER = Path(__file__).with_name("specialist_worker.py")
+NOTE_WORKER = Path(__file__).with_name("basic_pitch_worker.py")
 
 
 def validate_assets(config: BaselineConfig) -> None:
@@ -62,6 +70,7 @@ class Specialist:
             raise ValueError("specialist requires its own Python and checkout")
         validate_assets(config)
         self.config = config
+        self.last_response: bytes | None = None
         root = root.resolve()
         root.mkdir(parents=True, exist_ok=True, mode=0o700)
         self.log = (root / f"{config.name}-{uuid4().hex}.log").open("wb")
@@ -75,8 +84,33 @@ class Specialist:
                 "PYTHONDONTWRITEBYTECODE": "1",
             }
         )
+        command = [config.python, "-u", str(WORKER), config.kind.value]
+        if config.kind == BaselineKind.BASIC_PITCH:
+            settings = config.basic_pitch
+            if settings is None:
+                self.log.close()
+                raise ValueError(
+                    "Basic Pitch requires explicit checkpoint and settings"
+                )
+            command = [
+                config.python,
+                "-u",
+                str(NOTE_WORKER),
+                "--checkpoint",
+                settings.checkpoint,
+                "--output-root",
+                str(root / "outputs"),
+                "--onset-threshold",
+                str(settings.onset_threshold),
+                "--frame-threshold",
+                str(settings.frame_threshold),
+                "--minimum-note-length-ms",
+                str(settings.minimum_note_length_ms),
+                "--melodia-trick",
+                str(settings.melodia_trick).lower(),
+            ]
         self.process = subprocess.Popen(
-            [config.python, "-u", str(WORKER), config.kind.value],
+            command,
             cwd=config.checkout,
             env=environment,
             stdin=subprocess.PIPE,
@@ -86,6 +120,7 @@ class Specialist:
         self.pending = b""
 
     def predict(self, path: Path) -> WorkerResponse:
+        self.last_response = None
         assert self.process.stdin is not None and self.process.stdout is not None
         self.process.stdin.write(json.dumps({"audio": str(path)}).encode() + b"\n")
         self.process.stdin.flush()
@@ -108,6 +143,7 @@ class Specialist:
                 self.close()
                 raise ValueError("specialist output exceeds limit")
         line, self.pending = self.pending.split(b"\n", 1)
+        self.last_response = line
         return parse_worker_response(line)
 
     def close(self) -> None:
@@ -148,7 +184,7 @@ class BaselineExecutor:
         self.systems = {system.name: system for system in baselines.systems}
         self.root = root
         self.workers: dict[str, Specialist] = {}
-        self.archives: dict[str, dict[str, ChordPrediction]] = {}
+        self.archives: dict[str, dict[str, BaselinePrediction]] = {}
         for system in baselines.systems:
             validate_assets(system)
             if system.kind == BaselineKind.ARCHIVE:
@@ -168,18 +204,20 @@ class BaselineExecutor:
         if (
             request.route.provider != "local"
             or request.mode != TranscriptionMode.DIRECT
-            or request.job.task != TranscriptionTask.CHORDS
+            or request.job.task
+            not in (TranscriptionTask.CHORDS, TranscriptionTask.NOTES)
             or request.audio is None
             or request.sandbox_audio is not None
         ):
             raise ValueError(
-                "local baseline requires a direct local chord request with audio only"
+                "local baseline requires a direct local chord or note request with audio only"
             )
         config = self.systems[request.route.model]
         started = time.monotonic()
         prediction = None
         details = WorkerResponse()
         error = None
+        worker = None
         try:
             with wave.open(io.BytesIO(request.audio)) as stream:
                 duration = stream.getnframes() / stream.getframerate()
@@ -187,7 +225,18 @@ class BaselineExecutor:
                 raise ValueError("audio duration differs from frozen job")
             if config.kind == BaselineKind.ARCHIVE:
                 prediction = self.archives[config.name][sha256(request.audio)]
-            elif config.kind in (BaselineKind.BTC, BaselineKind.CHORDFORMER):
+            elif config.kind in (
+                BaselineKind.BTC,
+                BaselineKind.CHORDFORMER,
+                BaselineKind.BASIC_PITCH,
+            ):
+                expected_task = (
+                    TranscriptionTask.NOTES
+                    if config.kind == BaselineKind.BASIC_PITCH
+                    else TranscriptionTask.CHORDS
+                )
+                if request.job.task != expected_task:
+                    raise ValueError("baseline task differs from request")
                 worker = self.workers.get(config.name)
                 if worker is not None and worker.process.poll() is not None:
                     worker.close()
@@ -203,9 +252,19 @@ class BaselineExecutor:
                     details = worker.predict(path)
                 if details.error is not None:
                     raise ValueError(details.error)
-                assert details.lab is not None
-                frame = 10 / 108 if config.kind == BaselineKind.BTC else 512 / 22050
-                prediction = parse_lab(details.lab, duration, frame)
+                if config.kind == BaselineKind.BASIC_PITCH:
+                    assert details.native_output is not None
+                    output = Path(details.native_output.path).resolve()
+                    if (
+                        not output.is_relative_to((self.root / "workers").resolve())
+                        or sha256(output.read_bytes()) != details.native_output.sha256
+                    ):
+                        raise ValueError("native baseline output identity differs")
+                    prediction = parse_note_events(request.job, details)
+                else:
+                    assert details.lab is not None
+                    frame = 10 / 108 if config.kind == BaselineKind.BTC else 512 / 22050
+                    prediction = parse_lab(details.lab, duration, frame)
             else:
                 validate_assets(config)
                 if config.kind == BaselineKind.SIGNAL:
@@ -235,10 +294,14 @@ class BaselineExecutor:
                     )
                 else:
                     raise ValueError("unsupported baseline")
-            if not isinstance(prediction, ChordPrediction):
-                raise ValueError("baseline did not return chord predictions")
-            validate_prediction(request.job, prediction)
-            if any(prediction_label(event.chord) == "X" for event in prediction.events):
+            if prediction is None:
+                raise ValueError("baseline did not return predictions")
+            prediction = parse_prediction(request.job, prediction.model_dump_json())
+            if not isinstance(prediction, (ChordPrediction, NotesPrediction)):
+                raise ValueError("baseline did not return chord or note predictions")
+            if isinstance(prediction, ChordPrediction) and any(
+                prediction_label(event.chord) == "X" for event in prediction.events
+            ):
                 raise ValueError("baseline returned an invalid chord label")
         except (ValueError, OSError, KeyError, subprocess.SubprocessError) as exc:
             error = str(exc) or type(exc).__name__
@@ -251,8 +314,20 @@ class BaselineExecutor:
             initialization_s=details.initialization_s,
             preprocessing_s=details.preprocessing_s,
             inference_s=details.inference_s,
+            decoding_s=details.decoding_s,
+            inference_includes_preprocessing=details.inference_includes_preprocessing,
             prediction=prediction,
             raw_lab=details.lab,
+            raw_worker_json=details.raw_response
+            or (
+                worker.last_response.decode(errors="backslashreplace")
+                if worker is not None and isinstance(worker.last_response, bytes)
+                else None
+            ),
+            native_notes=details.notes,
+            native_output=details.native_output,
+            runtime=details.runtime,
+            basic_pitch=config.basic_pitch,
             error=error,
         )
         directory = self.root / "receipts" / request.trial_id
