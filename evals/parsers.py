@@ -22,9 +22,61 @@ from evals.schemas import (
     UnscoredSpan,
 )
 from runner.enums import TranscriptionTask
-from runner.schemas import TranscriptionJob
+from runner.parsers import parse_transcription_turn
+from runner.schemas import (
+    ModelResponseMetadata,
+    ModelUsage,
+    TranscriptionJob,
+    TranscriptionTurn,
+)
 
 _reference_adapter = TypeAdapter[Reference](Reference)
+
+
+def parse_saved_response(
+    raw: bytes, *, direct: bool, generation_id: str | None = None
+) -> TranscriptionTurn:
+    try:
+        turn = parse_transcription_turn(raw, direct=direct)
+        if (
+            generation_id is not None
+            and turn.model_response is not None
+            and turn.model_response.generation_id is None
+        ):
+            turn = turn.model_copy(
+                update={
+                    "model_response": turn.model_response.model_copy(
+                        update={"generation_id": generation_id}
+                    )
+                }
+            )
+        return turn
+    except ValueError, TypeError, KeyError, AttributeError:
+        pass
+    try:
+        document = json.loads(raw)
+    except ValueError, UnicodeError:
+        document = {}
+    if not isinstance(document, dict):
+        document = {}
+    usage = document.get("usage")
+    usage = usage if isinstance(usage, dict) else {}
+    try:
+        billing = ModelUsage(cost_usd=usage.get("cost"))
+    except ValueError:
+        billing = ModelUsage()
+    model = document.get("model")
+    generation = document.get("id")
+    return TranscriptionTurn(
+        usage=billing,
+        model_response=ModelResponseMetadata(
+            model=model if isinstance(model, str) and len(model) <= 200 else None,
+            generation_id=generation
+            if isinstance(generation, str) and len(generation) <= 200
+            else generation_id,
+        ),
+        error="invalid provider response; original evidence retained",
+    )
 
 
 def parse_batch_plan(raw_json: str | bytes) -> BatchPlan:

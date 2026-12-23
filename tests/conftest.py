@@ -11,6 +11,11 @@ from evals.pilot import create_pilot_plan
 from evals.schemas import ModelRoute
 
 
+@pytest.fixture(autouse=True)
+def experiment_registry(tmp_path, monkeypatch):
+    monkeypatch.setenv("RAGA_EXPERIMENT_REGISTRY", str(tmp_path / "registry"))
+
+
 @pytest.fixture
 def pilot(tmp_path):
     dataset = tmp_path / "dataset"

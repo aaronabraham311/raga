@@ -104,6 +104,37 @@ def write_private_file(path: Path, content: str) -> None:
 
 
 class AttemptTrace:
+    @classmethod
+    def resume(cls, path: Path) -> AttemptTrace:
+        metadata, events, result = read_attempt(path)
+        if result is not None:
+            raise ValueError("cannot resume an attempt with a saved result")
+        raw = (path / "events.jsonl").read_bytes()
+        committed = raw[: raw.rfind(b"\n") + 1]
+        if raw != committed:
+            tail = raw[len(committed) :]
+            target = path / f"journal-tail-{hashlib.sha256(tail).hexdigest()}.txt"
+            if not target.exists():
+                write_private_file(target, tail.decode(errors="backslashreplace"))
+            with (path / "events.jsonl").open("r+b") as file:
+                file.truncate(len(committed))
+                file.flush()
+                os.fsync(file.fileno())
+        trace = cls.__new__(cls)
+        trace.metadata, trace.path = metadata, path
+        trace._seq = len(events)
+        trace._finished = False
+        trace._journal_failed = False
+        trace._sandbox_open = False
+        trace._calls = {}
+        for event in events:
+            validate_call_event(event, trace._calls)
+            if event.kind == TraceEventKind.SANDBOX_CREATED:
+                trace._sandbox_open = True
+            elif event.kind == TraceEventKind.SANDBOX_TERMINATED:
+                trace._sandbox_open = False
+        return trace
+
     def __init__(
         self,
         root: Path,

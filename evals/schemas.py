@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated, Literal, Self
 
 from pydantic import ConfigDict, Field, model_validator
@@ -28,6 +29,7 @@ from runner.schemas import (
     TimedEvent,
     TranscriptionJob,
     TranscriptionResult,
+    TranscriptionTurn,
     VersionedModel,
 )
 
@@ -337,6 +339,56 @@ class TrialResponse(SchemaModel):
     model_response: ModelResponseMetadata | None = None
 
 
+class ExperimentRegistration(VersionedModel):
+    experiment_id: NonEmptyString
+    execution: ExecutionKind
+    plan_sha256: SHA256
+    archive: NonEmptyString
+
+
+class RegisteredDispatch(VersionedModel):
+    archive: NonEmptyString
+    intent_sha256: SHA256
+
+
+class RequestIntent(VersionedModel):
+    attempt_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    trial_id: SHA256
+    call_id: str = Field(pattern=r"^model-[1-9][0-9]*$")
+    body_sha256: SHA256
+    model: NonEmptyString
+    provider: NonEmptyString
+    direct: bool
+    max_output_tokens: int = Field(ge=16)
+    started_at: datetime
+
+
+class ProviderReceipt(VersionedModel):
+    http_status: int = Field(ge=100, le=599)
+    generation_id: str | None = Field(default=None, max_length=200)
+
+
+class SavedTranscriptionTurn(VersionedModel):
+    intent_sha256: SHA256
+    turn: TranscriptionTurn
+
+
+class ExperimentQueue(VersionedModel):
+    plans: Annotated[tuple[NonEmptyString, ...], Field(min_length=1)] = Field(
+        description="Frozen experiment plan files, relative to the queue configuration; each experiment_id appears once."
+    )
+
+
+class QueueSnapshot(VersionedModel):
+    config_sha256: SHA256
+    plans: tuple[ExperimentPlan, ...]
+
+
+class QueueReport(VersionedModel):
+    stop_reason: ExperimentStop
+    experiments: tuple[ExperimentReport, ...]
+
+
 class SharedTrialEvent(SchemaModel):
     elapsed_s: float = Field(ge=0)
     kind: TraceEventKind
@@ -372,6 +424,8 @@ class TrialAttempt(SchemaModel):
     missing_cost_requests: tuple[str, ...]
     grade: TrialGrade | None = None
     score_error: str | None = None
+    recovered: bool = False
+    route_changed: bool = False
 
 
 class TrialReport(SchemaModel):
@@ -387,6 +441,14 @@ class ExperimentReport(VersionedModel):
     complete: int = Field(ge=0)
     scored: int = Field(ge=0)
     known_model_cost_usd: float = Field(ge=0)
+    pending: int = Field(default=0, ge=0)
+    failed: int = Field(default=0, ge=0)
+    skipped: int = Field(default=0, ge=0)
+    unresolved: int = Field(default=0, ge=0)
+    recovered: int = Field(default=0, ge=0)
+    elapsed_s: float = Field(default=0, ge=0)
+    estimated_remaining_s: float | None = Field(default=None, ge=0)
+    eta_sample_count: int = Field(default=0, ge=0)
     trials: tuple[TrialReport, ...]
 
 
