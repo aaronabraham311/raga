@@ -12,6 +12,7 @@ from evals.schemas import (
     BatchPlan,
     ChordReference,
     DatasetManifest,
+    ExperimentPlan,
     MelodyReference,
     Reference,
     ReferenceChord,
@@ -26,6 +27,10 @@ _reference_adapter = TypeAdapter[Reference](Reference)
 
 def parse_batch_plan(raw_json: str | bytes) -> BatchPlan:
     return BatchPlan.model_validate_json(raw_json, strict=True)
+
+
+def parse_experiment_plan(raw_json: str | bytes) -> ExperimentPlan:
+    return ExperimentPlan.model_validate_json(raw_json, strict=True)
 
 
 def parse_manifest(raw_json: str | bytes) -> DatasetManifest:
