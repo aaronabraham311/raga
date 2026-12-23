@@ -2,7 +2,6 @@ import { DownloadTab } from "./tab";
 import { chartFor } from "./harmony";
 import { useEffect, useState } from "react";
 import {
-  BookOpen,
   ChevronDown,
   Download,
   Pause,
@@ -17,51 +16,6 @@ import { Dialog } from "./components";
 import { Stage } from "./stage";
 import { Waveform } from "./waveform";
 
-function Guide({ version: v }: { version: Version }) {
-  const {
-    performance: p,
-    provenance: { configuration: c },
-  } = v;
-  return (
-    <>
-      <p className="guide">{p.score.guide}</p>
-      <p>
-        String 1 is high E. Tab shows frets from the capo, with 0 for open. Read
-        stacked notes together. Live shows absolute frets from the nut. Diagrams
-        suggest a grip for each shape. Read low E on the left, fingers 1–4 from
-        index to pinky. A dash means unlabelled, N.C. means no chord.
-      </p>
-      <details>
-        <summary>Arrangement details</summary>
-        <dl>
-          <dt>Saved</dt>
-          <dd>{new Date(v.created_at).toLocaleString()}</dd>
-          <dt>Version ID</dt>
-          <dd>{v.id.slice(0, 8)}</dd>
-          <dt>Performance</dt>
-          <dd>
-            Schema {p.schema_version} · {p.events.length} events
-          </dd>
-          <dt>Max fret span</dt>
-          <dd>{p.diagnostics.relative_max_fret_span}</dd>
-          {c && (
-            <>
-              <dt>Model</dt>
-              <dd>
-                {c.model.model_id} · {c.model.reasoning_effort}
-              </dd>
-              <dt>Action limit</dt>
-              <dd>{c.arrangement.max_actions}</dd>
-              <dt>Runtime</dt>
-              <dd>{c.runtime_revision.slice(0, 8)}</dd>
-            </>
-          )}
-        </dl>
-      </details>
-    </>
-  );
-}
-
 export function Player({
   detail,
   version,
@@ -71,7 +25,7 @@ export function Player({
   version: Version;
   action: React.ReactNode;
 }) {
-  const [modal, show] = useState<"guide" | "export" | "loop">();
+  const [modal, show] = useState<"export" | "loop">();
   const audio = useAudio(version);
   const { now, duration, playing, ready, loop } = audio;
   const [start, setStart] = useState("0");
@@ -127,10 +81,6 @@ export function Player({
         </div>
         <div className="song-actions flex gap-2">
           {action}
-          <button className="outline-btn" onClick={() => show("guide")}>
-            <BookOpen />
-            Guide
-          </button>
           <button className="outline-btn" onClick={() => show("export")}>
             <Download />
             Export
@@ -250,16 +200,13 @@ export function Player({
         <Dialog
           title={
             {
-              guide: "Playing guide",
               export: "Export arrangement",
               loop: "Loop passage",
             }[modal]
           }
           close={() => show(undefined)}
         >
-          {modal === "guide" ? (
-            <Guide version={version} />
-          ) : modal === "export" ? (
+          {modal === "export" ? (
             <div className="downloads">
               <DownloadTab
                 part={version.performance}
