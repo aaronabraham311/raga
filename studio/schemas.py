@@ -130,9 +130,38 @@ class StoredJob(Job):
 
 
 class WorkerSettings(Schema):
-    models: list[ModelConfig] = Field(min_length=1, max_length=32)
+    models: list[ModelConfig] = Field(min_length=1)
     arrangement: ArrangementConfig = ArrangementConfig()
     narration: NarrationConfig | None = NarrationConfig()
+
+
+class CatalogReasoning(BaseModel):
+    model_config = ConfigDict(extra="allow", strict=True)
+
+    supported_efforts: list[str] | None = None
+    mandatory: bool = False
+
+
+class CatalogArchitecture(BaseModel):
+    model_config = ConfigDict(extra="allow", strict=True)
+
+    input_modalities: list[str]
+    output_modalities: list[str]
+
+
+class CatalogModel(BaseModel):
+    model_config = ConfigDict(extra="allow", strict=True)
+
+    id: str = Field(min_length=1)
+    architecture: CatalogArchitecture
+    endpoints: list[str] = Field(default_factory=list)
+    reasoning: CatalogReasoning | None = None
+
+
+class ModelCatalog(BaseModel):
+    model_config = ConfigDict(extra="allow", strict=True)
+
+    data: list[CatalogModel]
 
 
 class ProgressLog(Schema):

@@ -206,7 +206,7 @@ test("import a WAV, reject invalid audio and cancel a queued or running fixture 
     page.getByRole("dialog", { name: "New arrangement" }),
   ).toBeVisible();
   expect(jobs).toEqual([]);
-  await page.getByLabel("Model and reasoning").selectOption({ index: 1 });
+  await page.getByLabel("Model", { exact: true }).selectOption({ index: 1 });
   await expect(page.getByLabel("Model budget")).toHaveCount(0);
   await page.getByRole("checkbox").check();
   const submission = page.waitForRequest(

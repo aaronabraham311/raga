@@ -3,10 +3,15 @@ from .schemas import (
     GenerationConfiguration,
     JobLedger,
     JobRequest,
+    ModelCatalog,
     ProgressLog,
     SongVersionProvenance,
     WorkerSettings,
 )
+
+
+def parse_model_catalog(data: object) -> ModelCatalog:
+    return ModelCatalog.model_validate(data)
 
 
 def parse_configuration(data: bytes) -> GenerationConfiguration:

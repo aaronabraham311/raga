@@ -385,7 +385,7 @@ export interface components {
              * Reasoning Effort
              * @default low
              */
-            reasoning_effort: string;
+            reasoning_effort: string | null;
         };
         /** NarrationConfig */
         NarrationConfig: {

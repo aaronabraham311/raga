@@ -5,10 +5,20 @@ from unittest.mock import patch
 
 from runner import arranger
 from runner.arrangement.audio import prepared_metadata
+from runner.arrangement.schemas import ModelConfig
 from runner.arrangement.studio_tools import listen_bytes
 from studio.worker import execute_job
 
 MODELS = ("fixture/acoustic", "fixture/slow")
+MODEL_CONFIGS = (
+    [ModelConfig(model_id=model) for model in MODELS]
+    + [
+        ModelConfig(model_id="openai/gpt-6.3-astra", reasoning_effort=effort)
+        for effort in ("low", "medium", "high")
+    ]
+    + [ModelConfig(model_id=MODELS[0], reasoning_effort="high")]
+    + [ModelConfig(model_id="fixture/default", reasoning_effort=None)]
+)
 
 
 class FixtureSandbox:
@@ -107,7 +117,9 @@ def fixture_job(
                         "architecture": {"input_modalities": ["text", "audio"]},
                         "pricing": {"prompt": "0.000001", "completion": "0.000001"},
                     }
-                    for model in MODELS
+                    for model in dict.fromkeys(
+                        config.model_id for config in MODEL_CONFIGS
+                    )
                 ]
                 + [
                     {

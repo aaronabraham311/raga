@@ -224,10 +224,11 @@ class OpenRouterPythonModel:
             model=self.config.model_id,
             input=[dict(role="user", content=content)],
             max_output_tokens=limit,
-            reasoning={"effort": self.config.reasoning_effort},
             provider=provider.model_dump(mode="json"),
             store=False,
         )
+        if self.config.reasoning_effort is not None:
+            body["reasoning"] = {"effort": self.config.reasoning_effort}
         receipt = RequestReceipt(
             id=key,
             model=self.config.model_id,
