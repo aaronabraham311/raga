@@ -6,7 +6,7 @@ import { useMemo, useState, useCallback, useRef, useEffect } from "react";
 import type { Version } from "./api";
 
 type Event = Version["performance"]["events"][number];
-function strings(events: Event[]) {
+function strings(events: Event[], capo: number) {
   const rows = Array.from(
     { length: 6 },
     () => [] as { start: number; end: number; fret: number }[],
@@ -15,7 +15,8 @@ function strings(events: Event[]) {
     const row = rows[s - 1];
     const last = row.at(-1);
     if (last) last.end = Math.min(t, last.end);
-    if (velocity > 0) row.push({ start: t, end: t + duration, fret });
+    if (velocity > 0)
+      row.push({ start: t, end: t + duration, fret: fret - capo });
   }
   return rows;
 }
@@ -64,8 +65,8 @@ export function Stage({
   const measureIndex = measures[at]?.start <= now ? at : -1;
   const currentMeasure = measures[measureIndex];
   const rows = useMemo(
-    () => (mode === "Live" ? strings(events) : []),
-    [events, mode],
+    () => (mode === "Live" ? strings(events, score.capo) : []),
+    [events, mode, score.capo],
   );
   let sounding = false;
   const lanes = rows.map((notes, i) => {
@@ -87,6 +88,8 @@ export function Stage({
       upcoming.push(
         <span
           className="note"
+          role="img"
+          aria-label={"Upcoming string " + (i + 1) + ", fret " + note.fret}
           key={note.start}
           style={{
             left: (note.start - now) * 25 + "%",
@@ -274,11 +277,7 @@ export function Stage({
           </span>
           <span>
             {score.capo ? "Capo " + score.capo : "No capo"} ·{" "}
-            {mode === "Live"
-              ? "Absolute frets"
-              : score.capo
-                ? "Relative frets"
-                : "Standard tuning"}
+            {score.capo ? "Relative frets" : "Standard tuning"}
           </span>
         </div>
       </div>
