@@ -30,6 +30,10 @@ test("jobs table combines status filters and follows refreshed job outcomes", as
     route.fulfill({ json: jobs }),
   );
   await page.goto("/#jobs");
+  await page.getByRole("button", { name: "Import song", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Import song", exact: true });
+  await expect(dialog.getByLabel("Recording", { exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
   const table = page.getByRole("table", { name: "Jobs", exact: true });
   const rows = table.locator("tbody tr");
   const filter = (name: string) =>
@@ -62,6 +66,9 @@ test("jobs table combines status filters and follows refreshed job outcomes", as
   await expect(rows).toHaveCount(2);
   await expect(rows).toContainText(["interrupted study", "cancelled study"]);
   await page.setViewportSize({ width: 390, height: 844 });
+  await expect(
+    page.getByRole("button", { name: "Import song", exact: true }),
+  ).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
   );
