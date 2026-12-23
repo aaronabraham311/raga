@@ -25,7 +25,7 @@ import { Dialog, Loading } from "./components";
 import { Cover } from "./cover";
 import { Generation, Import } from "./import";
 import { JobView } from "./job";
-import { isActive, JobList, JobsError, JobsView } from "./jobs";
+import { isActive, JobsError, JobsTable, JobsView } from "./jobs";
 import { Player } from "./player";
 
 function Library({ open }: { open: () => void }) {
@@ -160,7 +160,7 @@ function SongView({
       {jobs.data?.some((job) => job.song_id === id) && (
         <section className="song-jobs wrap" aria-label="Arrangement jobs">
           <h2>Arrangement jobs</h2>
-          <JobList jobs={jobs.data.filter((job) => job.song_id === id)} />
+          <JobsTable jobs={jobs.data.filter((job) => job.song_id === id)} />
         </section>
       )}
       {current && detail.versions.some((v) => v.id === current) ? (
