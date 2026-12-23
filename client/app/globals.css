@@ -52,7 +52,7 @@ summary:focus-visible,
 input:focus-visible,
 select:focus-visible,
 .picker:focus-within,
-.wave:focus-within,
+.wave:has(input:focus-visible),
 .drop:focus-within {
   outline: 3px solid #6474ff;
   outline-offset: 4px;
