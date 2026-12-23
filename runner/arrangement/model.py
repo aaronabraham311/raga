@@ -65,6 +65,13 @@ def reported_cost(value):
     return None
 
 
+def _save_receipt(path: Path, receipt: RequestReceipt) -> None:
+    # Retain the complete model config, but never invent absent usage fields.
+    document = receipt.model_dump(mode="json", exclude_unset=True)
+    document["config"] = receipt.config.model_dump(mode="json")
+    save(path, document)
+
+
 class Budget:
     def __init__(self, root, cap, *, transport=None):
         if not math.isfinite(cap) or cap <= 0:
@@ -149,6 +156,17 @@ class OpenRouterPythonModel:
         self.turn = start_turn
         self.transport = transport or api
 
+    def _lookup_billing(self, receipt: RequestReceipt) -> None:
+        if receipt.cost is not None or not receipt.generation:
+            return
+        try:
+            billing = self.transport(
+                "generation?id=" + urllib.parse.quote(receipt.generation)
+            )["data"]
+            receipt.cost = reported_cost(billing.get("total_cost"))
+        except Exception as exc:
+            receipt.receipt_error = redact(str(exc))[:700]
+
     def __call__(self, prompt, audio, limit):
         key = f"{self.request_prefix}-{self.turn:02d}"
         self.turn += 1
@@ -202,30 +220,13 @@ class OpenRouterPythonModel:
         self.budget.reserve(key, reservation)
         path = self.folder / "requests" / (key + ".json")
 
-        def save_receipt():
-            # Retain the complete model config, but never invent absent usage fields.
-            document = receipt.model_dump(mode="json", exclude_unset=True)
-            document["config"] = receipt.config.model_dump(mode="json")
-            save(path, document)
-
-        save_receipt()
+        _save_receipt(path, receipt)
         started = time.monotonic()
 
         def progress(generation):
             if generation:
                 receipt.generation = generation
-                save_receipt()
-
-        def lookup_billing(receipt: RequestReceipt):
-            if receipt.cost is not None or not receipt.generation:
-                return
-            try:
-                billing = self.transport(
-                    "generation?id=" + urllib.parse.quote(receipt.generation)
-                )["data"]
-                receipt.cost = reported_cost(billing.get("total_cost"))
-            except Exception as exc:
-                receipt.receipt_error = redact(str(exc))[:700]
+                _save_receipt(path, receipt)
 
         try:
             try:
@@ -267,17 +268,17 @@ class OpenRouterPythonModel:
                     429,
                 ):
                     receipt.cost = 0.0
-                lookup_billing(receipt)
+                self._lookup_billing(receipt)
                 raise RuntimeError(
                     f"OpenRouter rejected request: HTTP {exc.code}"
                 ) from None
             except KeyboardInterrupt:
                 raise
             except BaseException:
-                lookup_billing(receipt)
+                self._lookup_billing(receipt)
                 raise
             else:
-                lookup_billing(receipt)
+                self._lookup_billing(receipt)
                 if receipt.cost is None:
                     raise RuntimeError(
                         "Provider omitted billing; pause for reconciliation"
@@ -296,5 +297,5 @@ class OpenRouterPythonModel:
             raise
         finally:
             receipt.seconds = time.monotonic() - started
-            save_receipt()
+            _save_receipt(path, receipt)
             self.budget.settle(key, receipt.cost)
