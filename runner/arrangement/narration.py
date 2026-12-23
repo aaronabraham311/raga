@@ -49,10 +49,11 @@ class Narrator:
         request: Callable[[str, bytes | None, int], tuple[str, str]],
         publish: Callable[[ProgressMessage], None],
         cancelled: Callable[[], bool],
+        stopped: threading.Event | None = None,
     ) -> None:
         self.request, self.publish, self.cancelled = request, publish, cancelled
         self.queue: Queue[ActionObservation] = Queue(maxsize=32)
-        self.stopped = threading.Event()
+        self.stopped = stopped or threading.Event()
         self.lock = threading.Lock()
         self.messages: list[str] = []
         self.previous = ""

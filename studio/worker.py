@@ -15,6 +15,7 @@ from runner.arrangement.model import (
     Budget,
     OpenRouterPythonModel,
     ProviderRejected,
+    RequestNotDispatched,
     api,
 )
 from runner.arrangement.narration import Narrator
@@ -69,6 +70,14 @@ def _publish_progress(
         notify()
 
 
+def _narration_api(
+    stopped: threading.Event, cancelled: Callable[[], bool], path, body=None, **kwargs
+):
+    if body is not None and (stopped.is_set() or cancelled()):
+        raise RequestNotDispatched
+    return api(path, body, timeout=8, **kwargs)
+
+
 def _create_narrator(
     library: Library, job: StoredJob, catalog: list, cancelled, notify
 ):
@@ -86,18 +95,23 @@ def _create_narrator(
         directory = library.root / "jobs" / job.id / "narration"
         directory.mkdir(mode=0o700, exist_ok=True)
         allocation = min(configuration.budget_usd, job.submission.budget_usd / 10)
+        stopped = threading.Event()
+        transport = partial(_narration_api, stopped, cancelled)
         request = OpenRouterPythonModel(
             config=ModelConfig(
                 model_id=configuration.model_id, reasoning_effort="none"
             ),
             request_prefix=job.id + "-narration",
             folder=directory,
-            budget=Budget(directory, allocation, transport=partial(api, timeout=8)),
+            budget=Budget(directory, allocation, transport=transport),
             catalog_entry=entry,
-            transport=partial(api, timeout=8),
+            transport=transport,
         )
         return Narrator(
-            request, partial(_publish_progress, library, job.id, notify), cancelled
+            request,
+            partial(_publish_progress, library, job.id, notify),
+            cancelled,
+            stopped,
         ), allocation
     except Exception as exc:
         logging.getLogger(__name__).warning(
