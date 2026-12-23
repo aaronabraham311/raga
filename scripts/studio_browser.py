@@ -16,6 +16,7 @@ from runner.arrangement.schemas import (
 )
 from scripts.studio_worker_fixture import MODELS, fixture_job
 from studio.api import create_app
+from studio.launch import client_directory, demo_directory
 from studio.schemas import WorkerSettings
 from studio.store import Library
 from studio.worker import GenerationWorker
@@ -72,7 +73,8 @@ def seed(library: Library, root: Path) -> None:
                 )
             ],
         )
-        publish_result(part.model_dump_json().encode(), DURATION, root / str(capo))
+        if not (root / str(capo)).exists():
+            publish_result(part.model_dump_json().encode(), DURATION, root / str(capo))
 
     t = np.arange(22050 * DURATION) / 22050
     for n, title in enumerate(reversed(TITLES)):
@@ -94,11 +96,20 @@ class OfflineWorker(GenerationWorker):
     offline_fixture = True
 
 
-def serve(root: Path, seeded: bool):
+def serve(root: Path, seeded: bool, port: int = PORT):
+    client_directory()
+    root = demo_directory(root)
     library = Library(root / "library")
-    if seeded:
-        seed(library, root)
-    library.close()
+    try:
+        if seeded:
+            seed(library, root)
+    finally:
+        library.close()
+    print(f"Demo environment: {root}", flush=True)
+    print(
+        f"Open http://127.0.0.1:{port} · Simulated generation; no uploads or charges",
+        flush=True,
+    )
     settings = WorkerSettings(models=[ModelConfig(model_id=model) for model in MODELS])
     with patch(
         "studio.api.GenerationWorker",
@@ -110,14 +121,22 @@ def serve(root: Path, seeded: bool):
                 web=True,
                 allow_imports=True,
                 generation=settings,
-                port=PORT,
+                port=port,
             ),
             host="127.0.0.1",
-            port=PORT,
+            port=port,
             proxy_headers=False,
             timeout_graceful_shutdown=5,
             log_level="warning",
         )
+
+
+def run_demo(directory: Path | None, seeded: bool = True, port: int = PORT) -> None:
+    if directory is not None:
+        serve(directory, seeded, port)
+    else:
+        with tempfile.TemporaryDirectory(prefix="raga-studio-demo-") as tmp:
+            serve(Path(tmp), seeded, port)
 
 
 def main():
@@ -126,13 +145,14 @@ def main():
     )
     parser.add_argument("--data-dir", type=Path)
     parser.add_argument("--empty", action="store_true")
+    parser.add_argument("--port", type=int, default=PORT)
     args = parser.parse_args()
-    if args.data_dir:
-        args.data_dir.mkdir(parents=True, exist_ok=True)
-        serve(args.data_dir, not args.empty)
-    else:
-        with tempfile.TemporaryDirectory() as tmp:
-            serve(Path(tmp), not args.empty)
+    if not 1 <= args.port <= 65535:
+        parser.error("Port must be between 1 and 65535")
+    try:
+        run_demo(args.data_dir, not args.empty, args.port)
+    except (OSError, ValueError) as exc:
+        parser.exit(1, f"Demo startup failed: {exc}\n")
 
 
 if __name__ == "__main__":

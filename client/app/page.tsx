@@ -260,6 +260,16 @@ export default function Studio() {
           )}
         </div>
       </header>
+      {config.data?.offline_fixture && (
+        <aside className="demo-banner" aria-label="Demo environment">
+          <div className="wrap">
+            <strong>Demo environment</strong>
+            <span>
+              Synthetic examples · Simulated generation · Separate library
+            </span>
+          </div>
+        </aside>
+      )}
       {route === undefined || !config.data ? (
         <Loading {...config} />
       ) : match?.[1] === "job" ? (
