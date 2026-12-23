@@ -26,6 +26,7 @@ dev = [
     "mir-eval==0.8.2",
     "pytest>=9.2.0",
     "ruff>=0.17.8",
+    "soundfile==0.14.0",
     "ty>=1.5.0",
 ]
 
