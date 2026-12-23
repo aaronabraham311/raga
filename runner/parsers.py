@@ -15,6 +15,7 @@ from runner.schemas import (
     ModelResponseMetadata,
     ModelTurn,
     ModelUsage,
+    NotesPrediction,
     Prediction,
     TraceEvent,
     TranscriptionJob,
@@ -124,7 +125,7 @@ def parse_transcription_turn(raw_json: bytes, *, direct: bool) -> TranscriptionT
 def validate_prediction(job: TranscriptionJob, prediction: Prediction) -> None:
     if prediction.task != job.task:
         raise ValueError("prediction task does not match job task")
-    if prediction.events and prediction.events[-1].end > job.duration_s:
+    if any(event.end > job.duration_s for event in prediction.events):
         raise ValueError("event end exceeds clip duration")
     if isinstance(prediction, ChordPrediction):
         if prediction.events[-1].end != job.duration_s:
@@ -136,6 +137,17 @@ def validate_prediction(job: TranscriptionJob, prediction: Prediction) -> None:
 def parse_prediction(job: TranscriptionJob, raw_json: str | bytes) -> Prediction:
     prediction = _prediction_adapter.validate_json(raw_json, strict=True)
     validate_prediction(job, prediction)
+    if isinstance(prediction, NotesPrediction):
+        prediction = prediction.model_copy(
+            update={
+                "events": tuple(
+                    sorted(
+                        prediction.events,
+                        key=lambda event: (event.start, event.midi, event.end),
+                    )
+                )
+            }
+        )
     return prediction
 
 
@@ -164,6 +176,14 @@ def parse_result(job: TranscriptionJob, raw_json: str | bytes) -> TranscriptionR
         raise ValueError("result ID does not match job ID")
     if isinstance(result, CompletedResult):
         validate_prediction(job, result.prediction)
+        if isinstance(result.prediction, NotesPrediction):
+            result = result.model_copy(
+                update={
+                    "prediction": parse_prediction(
+                        job, result.prediction.model_dump_json()
+                    )
+                }
+            )
     return result
 
 

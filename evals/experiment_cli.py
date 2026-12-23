@@ -17,6 +17,7 @@ from runner.schemas import (
     CompletedResult,
     MelodyPrediction,
     ModelUsage,
+    NotesPrediction,
 )
 from runner.tracing import write_private_file
 
@@ -25,15 +26,16 @@ class OfflineMock:
     execution = ExecutionKind.OFFLINE_MOCK
 
     def __call__(self, request: TrialRequest) -> TrialResponse:
-        prediction = (
-            ChordPrediction(
+        if request.job.task == TranscriptionTask.CHORDS:
+            prediction = ChordPrediction(
                 v=1,
                 task=TranscriptionTask.CHORDS,
                 events=(ChordEvent(start=0, end=request.job.duration_s, chord="N"),),
             )
-            if request.job.task == TranscriptionTask.CHORDS
-            else MelodyPrediction(v=1, task=TranscriptionTask.MELODY, events=())
-        )
+        elif request.job.task == TranscriptionTask.NOTES:
+            prediction = NotesPrediction(v=1, task=TranscriptionTask.NOTES, events=())
+        else:
+            prediction = MelodyPrediction(v=1, task=TranscriptionTask.MELODY, events=())
         return TrialResponse(
             result=CompletedResult(
                 v=1,
