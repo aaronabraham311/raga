@@ -1,0 +1,270 @@
+{
+  "v": 1,
+  "trial_id": "3cd06a6a3bbba91204e3b8ea4b52ff0651336ac62dc05bd99d40e0a74c2c3b19",
+  "attempt_id": "39f155c5a3b94249ab642f78693272cd",
+  "model": "google/gemini-4-carbon",
+  "job": {
+    "v": 1,
+    "id": "00000000000000000000000000000001",
+    "task": "chords",
+    "duration_s": 1.0
+  },
+  "events": [
+    {
+      "elapsed_s": 0.003164,
+      "kind": "sandbox_created",
+      "call_id": null,
+      "tool": null,
+      "usage": null,
+      "exit_code": null,
+      "prediction": null
+    },
+    {
+      "elapsed_s": 0.004129,
+      "kind": "model_request",
+      "call_id": "model-1",
+      "tool": null,
+      "usage": null,
+      "exit_code": null,
+      "prediction": null
+    },
+    {
+      "elapsed_s": 0.004546,
+      "kind": "model_response",
+      "call_id": "model-1",
+      "tool": null,
+      "usage": {
+        "input_tokens": 100,
+        "output_tokens": 16,
+        "cost_usd": 0.001
+      },
+      "exit_code": null,
+      "prediction": null
+    },
+    {
+      "elapsed_s": 0.004912,
+      "kind": "tool_call",
+      "call_id": "tool-1",
+      "tool": "run_python",
+      "usage": null,
+      "exit_code": null,
+      "prediction": null
+    },
+    {
+      "elapsed_s": 0.005242,
+      "kind": "tool_result",
+      "call_id": "tool-1",
+      "tool": null,
+      "usage": null,
+      "exit_code": 0,
+      "prediction": null
+    },
+    {
+      "elapsed_s": 0.006022,
+      "kind": "model_request",
+      "call_id": "model-2",
+      "tool": null,
+      "usage": null,
+      "exit_code": null,
+      "prediction": null
+    },
+    {
+      "elapsed_s": 0.00634,
+      "kind": "model_response",
+      "call_id": "model-2",
+      "tool": null,
+      "usage": {
+        "input_tokens": 100,
+        "output_tokens": 16,
+        "cost_usd": 0.001
+      },
+      "exit_code": null,
+      "prediction": null
+    },
+    {
+      "elapsed_s": 0.006562,
+      "kind": "tool_call",
+      "call_id": "tool-2",
+      "tool": "submit",
+      "usage": null,
+      "exit_code": null,
+      "prediction": null
+    },
+    {
+      "elapsed_s": 0.007137,
+      "kind": "submission",
+      "call_id": null,
+      "tool": null,
+      "usage": null,
+      "exit_code": null,
+      "prediction": {
+        "v": 1,
+        "task": "chords",
+        "events": [
+          {
+            "start": 0.0,
+            "end": 0.5,
+            "chord": "Cm"
+          },
+          {
+            "start": 0.5,
+            "end": 1.0,
+            "chord": "Gm"
+          }
+        ]
+      }
+    },
+    {
+      "elapsed_s": 0.008257,
+      "kind": "tool_result",
+      "call_id": "tool-2",
+      "tool": null,
+      "usage": null,
+      "exit_code": 0,
+      "prediction": null
+    },
+    {
+      "elapsed_s": 0.009204,
+      "kind": "model_request",
+      "call_id": "model-3",
+      "tool": null,
+      "usage": null,
+      "exit_code": null,
+      "prediction": null
+    },
+    {
+      "elapsed_s": 0.00958,
+      "kind": "model_response",
+      "call_id": "model-3",
+      "tool": null,
+      "usage": {
+        "input_tokens": 100,
+        "output_tokens": 16,
+        "cost_usd": 0.001
+      },
+      "exit_code": null,
+      "prediction": null
+    },
+    {
+      "elapsed_s": 0.009916,
+      "kind": "tool_call",
+      "call_id": "tool-3",
+      "tool": "listen",
+      "usage": null,
+      "exit_code": null,
+      "prediction": null
+    },
+    {
+      "elapsed_s": 0.010839,
+      "kind": "tool_result",
+      "call_id": "tool-3",
+      "tool": null,
+      "usage": null,
+      "exit_code": 0,
+      "prediction": null
+    },
+    {
+      "elapsed_s": 0.011966,
+      "kind": "model_request",
+      "call_id": "model-4",
+      "tool": null,
+      "usage": null,
+      "exit_code": null,
+      "prediction": null
+    },
+    {
+      "elapsed_s": 0.01232,
+      "kind": "model_response",
+      "call_id": "model-4",
+      "tool": null,
+      "usage": {
+        "input_tokens": 100,
+        "output_tokens": 16,
+        "cost_usd": 0.001
+      },
+      "exit_code": null,
+      "prediction": null
+    },
+    {
+      "elapsed_s": 0.012607,
+      "kind": "tool_call",
+      "call_id": "tool-4",
+      "tool": "submit",
+      "usage": null,
+      "exit_code": null,
+      "prediction": null
+    },
+    {
+      "elapsed_s": 0.013038,
+      "kind": "submission",
+      "call_id": null,
+      "tool": null,
+      "usage": null,
+      "exit_code": null,
+      "prediction": {
+        "v": 1,
+        "task": "chords",
+        "events": [
+          {
+            "start": 0.0,
+            "end": 0.5,
+            "chord": "C"
+          },
+          {
+            "start": 0.5,
+            "end": 1.0,
+            "chord": "G"
+          }
+        ]
+      }
+    },
+    {
+      "elapsed_s": 0.013943,
+      "kind": "tool_result",
+      "call_id": "tool-4",
+      "tool": null,
+      "usage": null,
+      "exit_code": 0,
+      "prediction": null
+    },
+    {
+      "elapsed_s": 0.014151,
+      "kind": "sandbox_terminated",
+      "call_id": null,
+      "tool": null,
+      "usage": null,
+      "exit_code": null,
+      "prediction": null
+    },
+    {
+      "elapsed_s": 0.014878,
+      "kind": "finished",
+      "call_id": null,
+      "tool": null,
+      "usage": null,
+      "exit_code": null,
+      "prediction": null
+    }
+  ],
+  "result": {
+    "v": 1,
+    "id": "00000000000000000000000000000001",
+    "status": "complete",
+    "prediction": {
+      "v": 1,
+      "task": "chords",
+      "events": [
+        {
+          "start": 0.0,
+          "end": 0.5,
+          "chord": "C"
+        },
+        {
+          "start": 0.5,
+          "end": 1.0,
+          "chord": "G"
+        }
+      ]
+    }
+  }
+}

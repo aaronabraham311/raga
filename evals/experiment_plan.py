@@ -3,6 +3,7 @@ import json
 import subprocess
 from pathlib import Path
 
+from evals.enums import ExecutionKind
 from evals.manifest import _prepare_case, prepare_job, validate_manifest
 from evals.parsers import (
     parse_experiment_config,
@@ -19,6 +20,8 @@ from evals.schemas import (
     TrialPrompt,
 )
 from evals.score import scorer_config
+from runner.enums import TranscriptionMode
+from runner.routing import validate_route
 from runner.tracing import current_environment
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -120,6 +123,28 @@ def validate_experiment(plan: ExperimentPlan) -> None:
         raise ValueError("duplicate repeat")
     if len({route.model for route in plan.routes}) != len(plan.routes):
         raise ValueError("duplicate model route")
+    if plan.execution == ExecutionKind.PROVIDER:
+        for route in plan.routes:
+            for clip in plan.clips:
+                for prompt in clip.prompts:
+                    if (
+                        prompt.mute_audio
+                        and not prompt.include_audio
+                        and prompt.mode == TranscriptionMode.DIRECT
+                    ):
+                        raise ValueError("muting requires an audio input")
+                    validate_route(
+                        route.model,
+                        route.provider,
+                        route.capabilities,
+                        native_audio=prompt.include_audio
+                        or prompt.mode == TranscriptionMode.PYTHON_LISTEN,
+                        tools=prompt.mode != TranscriptionMode.DIRECT,
+                        reasoning_effort=route.reasoning_effort,
+                        max_output_tokens=route.max_output_tokens,
+                        permit_audio_transfer=route.permit_audio_transfer,
+                        permit_sandbox_transfer=route.permit_sandbox_transfer,
+                    )
     identities = set()
     datasets = {}
     splits = {}
@@ -230,7 +255,10 @@ def build_experiment_plan(
             prompts = []
             for condition in config.conditions:
                 text = (
-                    entry.prompts.get(condition.condition, condition.text)
+                    entry.prompts.get(
+                        condition.prompt_condition or condition.condition,
+                        condition.text,
+                    )
                     if entry
                     else condition.text
                 )
@@ -243,6 +271,8 @@ def build_experiment_plan(
                         condition=condition.condition,
                         text=text,
                         mute_audio=condition.mute_audio,
+                        include_audio=condition.include_audio,
+                        mode=condition.mode,
                     )
                 )
             clips.append(

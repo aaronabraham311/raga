@@ -10,11 +10,20 @@ from evals.enums import (
     ScorerKind,
     TrialStatus,
 )
-from runner.enums import AgentInputMode, RunEnvironment, TranscriptionTask
+from runner.enums import (
+    AgentInputMode,
+    AgentTool,
+    RunEnvironment,
+    TraceEventKind,
+    TranscriptionMode,
+    TranscriptionTask,
+)
 from runner.schemas import (
     AgentLimits,
     ModelResponseMetadata,
     ModelUsage,
+    Prediction,
+    RouteCapabilities,
     SchemaModel,
     TimedEvent,
     TranscriptionJob,
@@ -149,6 +158,7 @@ class BatchPlan(VersionedModel):
     input_mode: AgentInputMode
     environment: RunEnvironment
     limits: AgentLimits
+    capabilities: RouteCapabilities | None = None
 
 
 class ChordScorerConfig(SchemaModel):
@@ -184,6 +194,21 @@ class ModelRoute(SchemaModel):
     provider: NonEmptyString
     reasoning_effort: str | None = "low"
     max_output_tokens: int = Field(default=3000, ge=16)
+    capabilities: RouteCapabilities | None = Field(
+        default=None,
+        description="Pinned endpoint capability snapshot with provenance; required for provider preview and execution.",
+    )
+    permit_audio_transfer: bool = Field(
+        default=False,
+        description="Explicit permission to transfer original or candidate WAVs to this model/provider.",
+    )
+    permit_sandbox_transfer: bool = Field(
+        default=False,
+        description="Explicit permission to stage source audio in the isolated Python sandbox.",
+    )
+    max_turns: int = Field(default=8, ge=1)
+    max_tool_calls: int = Field(default=8, ge=1)
+    wall_time_s: float = Field(default=300, gt=0, le=300)
 
 
 class FrozenFile(SchemaModel):
@@ -195,15 +220,27 @@ class TrialPrompt(SchemaModel):
     condition: str = Field(pattern=r"^[A-Za-z0-9_-]+$")
     text: NonEmptyString
     mute_audio: bool = False
+    include_audio: bool = True
+    mode: TranscriptionMode = TranscriptionMode.DIRECT
 
 
 class ExperimentCondition(SchemaModel):
     condition: str = Field(pattern=r"^[A-Za-z0-9_-]+$")
+    prompt_condition: str | None = Field(
+        default=None,
+        pattern=r"^[A-Za-z0-9_-]+$",
+        description="Reuse a recording-specific prompt verbatim for matched controls.",
+    )
     text: NonEmptyString | None = Field(
         default=None,
         description="Common instruction; recording-specific condition text takes precedence.",
     )
     mute_audio: bool = False
+    include_audio: bool = Field(
+        default=True,
+        description="Attach native audio on the initial model request. Python modes still stage the clip in the sandbox when false.",
+    )
+    mode: TranscriptionMode = TranscriptionMode.DIRECT
 
 
 class ExperimentDatasetConfig(SchemaModel):
@@ -287,15 +324,36 @@ class ExperimentTrial(SchemaModel):
 class TrialRequest(SchemaModel):
     trial_id: SHA256
     job: TranscriptionJob
-    audio: bytes
+    audio: bytes | None
+    sandbox_audio: bytes | None = None
     prompt: NonEmptyString
     route: ModelRoute
+    mode: TranscriptionMode = TranscriptionMode.DIRECT
 
 
 class TrialResponse(SchemaModel):
     result: TranscriptionResult
     usage: ModelUsage
     model_response: ModelResponseMetadata | None = None
+
+
+class SharedTrialEvent(SchemaModel):
+    elapsed_s: float = Field(ge=0)
+    kind: TraceEventKind
+    call_id: str | None = None
+    tool: AgentTool | None = None
+    usage: ModelUsage | None = None
+    exit_code: int | None = None
+    prediction: Prediction | None = None
+
+
+class SharedTrialTrace(VersionedModel):
+    trial_id: str
+    attempt_id: str
+    model: str
+    job: TranscriptionJob
+    events: tuple[SharedTrialEvent, ...]
+    result: TranscriptionResult | None
 
 
 class TrialGrade(SchemaModel):

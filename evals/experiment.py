@@ -24,7 +24,9 @@ from evals.schemas import (
     TrialResponse,
 )
 from evals.score import score_attempt
-from runner.enums import ErrorCode, ResultStatus, TraceEventKind
+from evals.transcription import TranscriptionExecutor
+from evals.trial_trace import shareable_trace
+from runner.enums import ErrorCode, ResultStatus, TraceEventKind, TranscriptionMode
 from runner.schemas import CompletedResult, FailedResult, TranscriptionError
 from runner.tracing import AttemptTrace, read_attempt, redact, write_private_file
 
@@ -65,20 +67,27 @@ def _request(
         raise ValueError("prepared audio changed before dispatch")
     prompt = next(item for item in clip.prompts if item.condition == trial.condition)
     route = next(item for item in plan.routes if item.model == trial.model)
+    evidence_audio = _mute(wav) if prompt.mute_audio else wav
     return TrialRequest(
         trial_id=trial.id,
         job=job,
-        audio=_mute(wav) if prompt.mute_audio else wav,
+        audio=evidence_audio if prompt.include_audio else None,
+        sandbox_audio=evidence_audio
+        if prompt.mode != TranscriptionMode.DIRECT
+        else None,
         prompt=prompt.text,
         route=route,
+        mode=prompt.mode,
     )
 
 
 def _request_digest(request: TrialRequest) -> str:
     return sha256(
-        request.model_dump_json(exclude={"audio"}).encode()
+        request.model_dump_json(exclude={"audio", "sandbox_audio"}).encode()
         + b"\0"
-        + sha256(request.audio).encode()
+        + sha256(request.audio or b"").encode()
+        + b"\0"
+        + sha256(request.sandbox_audio or b"").encode()
     )
 
 
@@ -249,7 +258,7 @@ def _execute(
     root: Path,
     clip: ExperimentClip,
     request: TrialRequest,
-    executor: TrialExecutor,
+    executor: TrialExecutor | TranscriptionExecutor,
 ) -> None:
     with AttemptTrace(
         root / "attempts",
@@ -259,6 +268,14 @@ def _execute(
         dataset=clip.dataset,
     ) as trace:
         write_private_file(trace.path / "request.sha256", _request_digest(request))
+        if isinstance(executor, TranscriptionExecutor):
+            result = executor.run(request, trace)
+            trace.finish(result)
+            write_private_file(
+                trace.path / "shareable.json",
+                shareable_trace(trace.path).model_dump_json(indent=2),
+            )
+            return
         trace.record(
             TraceEventKind.MODEL_REQUEST, call_id="model-1", text=request.prompt
         )
@@ -291,7 +308,7 @@ def run_experiment(
     plan: ExperimentPlan,
     *,
     mode: ExperimentMode = ExperimentMode.PREVIEW,
-    executor: TrialExecutor | None = None,
+    executor: TrialExecutor | TranscriptionExecutor | None = None,
     budget_usd: float | None = None,
     estimated_attempt_cost_usd: float | None = None,
     max_trials: int | None = None,

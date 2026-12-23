@@ -1,0 +1,63 @@
+{
+  "v": 1,
+  "trial_id": "3cd06a6a3bbba91204e3b8ea4b52ff0651336ac62dc05bd99d40e0a74c2c3b19",
+  "attempt_id": "6da11e0f46f744f69feb8e64c95546d3",
+  "model": "google/gemini-4-carbon",
+  "job": {
+    "v": 1,
+    "id": "00000000000000000000000000000001",
+    "task": "chords",
+    "duration_s": 1.0
+  },
+  "events": [
+    {
+      "elapsed_s": 0.003665,
+      "kind": "model_request",
+      "call_id": "model-1",
+      "tool": null,
+      "usage": null,
+      "exit_code": null,
+      "prediction": null
+    },
+    {
+      "elapsed_s": 0.004084,
+      "kind": "model_response",
+      "call_id": "model-1",
+      "tool": null,
+      "usage": {
+        "input_tokens": 100,
+        "output_tokens": 16,
+        "cost_usd": 0.001
+      },
+      "exit_code": null,
+      "prediction": null
+    },
+    {
+      "elapsed_s": 0.0044,
+      "kind": "validation_error",
+      "call_id": null,
+      "tool": null,
+      "usage": null,
+      "exit_code": null,
+      "prediction": null
+    },
+    {
+      "elapsed_s": 0.005546,
+      "kind": "finished",
+      "call_id": null,
+      "tool": null,
+      "usage": null,
+      "exit_code": null,
+      "prediction": null
+    }
+  ],
+  "result": {
+    "v": 1,
+    "id": "00000000000000000000000000000001",
+    "status": "failed",
+    "error": {
+      "code": "invalid_prediction",
+      "message": "invalid direct prediction JSON"
+    }
+  }
+}
