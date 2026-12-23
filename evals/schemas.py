@@ -377,6 +377,7 @@ class TranscriptionProgram(VersionedModel):
     job: TranscriptionJob
     route: ModelRoute
     dependencies: tuple[FrozenFile, ...]
+    include_soundfile: bool = False
     cells: tuple[FrozenFile, ...] = ()
     observations: tuple[TranscriptionObservation, ...] = ()
     model_usage: tuple[ModelUsage, ...] = ()
