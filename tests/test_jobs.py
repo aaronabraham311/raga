@@ -793,7 +793,7 @@ def test_delete_after_running_cancel_waits_and_blocks_late_publication(tmp_path)
     library, song_id, jobs, _ = setup_song(tmp_path)
     entered, release = threading.Event(), threading.Event()
 
-    def execute(library, job, cancelled, progress):
+    def execute(library, job, cancelled, progress, notify):
         entered.set()
         assert release.wait(5)
         directory = jobs.directory(job.id) / "attempt/result"
