@@ -79,6 +79,10 @@ class JobRecord(Base):
     __table_args__ = (
         CheckConstraint("budget_usd > 0", name="ck_jobs_budget"),
         CheckConstraint("cost_usd IS NULL OR cost_usd >= 0", name="ck_jobs_cost"),
+        CheckConstraint(
+            "duration_seconds IS NULL OR duration_seconds >= 0",
+            name="ck_jobs_duration",
+        ),
         Index("job_queue", "status", "created_at", "id"),
     )
 
@@ -102,3 +106,4 @@ class JobRecord(Base):
     billing_status: Mapped[str] = mapped_column(Text)
     cleanup_confirmed: Mapped[bool | None] = mapped_column(Boolean)
     message: Mapped[str | None] = mapped_column(Text)
+    duration_seconds: Mapped[float | None] = mapped_column(Float)

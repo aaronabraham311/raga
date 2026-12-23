@@ -131,7 +131,6 @@ def web_router(imports: bool) -> APIRouter:
                         **job.model_dump(),
                         song_title=summary.song_title,
                         created_at=summary.created_at,
-                        duration_seconds=summary.duration_seconds,
                     )
                 )
             summaries = refreshed
