@@ -203,21 +203,14 @@ class OpenRouterPythonModel:
                 record["generation"] = generation
                 save(path, record)
 
-        receipt_checked = False
-
-        def check_receipt():
-            nonlocal receipt_checked
-            if receipt_checked or not record.get("generation"):
+        def check_receipt(record):
+            if record["cost"] is not None or not record.get("generation"):
                 return
-            receipt_checked = True
             try:
                 receipt = self.transport(
                     "generation?id=" + urllib.parse.quote(record["generation"])
                 )["data"]
                 record["cost"] = reported_cost(receipt.get("total_cost"))
-            except KeyboardInterrupt:
-                record.update(state="cancelled", error="Cancelled by user")
-                raise
             except Exception as exc:
                 record["receipt_error"] = redact(str(exc))[:700]
 
@@ -229,6 +222,25 @@ class OpenRouterPythonModel:
                     progress=progress,
                     response_path=path.with_suffix(".response"),
                 )
+                usage = dict(response.get("usage") or {})
+                cost = reported_cost(usage.get("cost"))
+                if "cost" in usage:
+                    usage["cost"] = cost
+                record.update(
+                    generation=response.get("id") or record.get("generation"),
+                    response_status=response.get("status"),
+                    usage=usage,
+                    actual_model=response.get("model"),
+                    cost=cost,
+                )
+                reply = "".join(
+                    item.get("text", "")
+                    for output in response.get("output", [])
+                    if output.get("type") == "message"
+                    for item in output.get("content", [])
+                    if item.get("type") == "output_text"
+                )
+                record["reply"] = reply
             except urllib.error.HTTPError as exc:
                 record.update(
                     state="rejected",
@@ -245,42 +257,30 @@ class OpenRouterPythonModel:
                     429,
                 ):
                     record["cost"] = 0.0
+                check_receipt(record)
                 raise RuntimeError(
                     f"OpenRouter rejected request: HTTP {exc.code}"
                 ) from None
-            usage = dict(response.get("usage") or {})
-            cost = reported_cost(usage.get("cost"))
-            if "cost" in usage:
-                usage["cost"] = cost
-            record.update(
-                generation=response.get("id") or record.get("generation"),
-                response_status=response.get("status"),
-                usage=usage,
-                actual_model=response.get("model"),
-                cost=cost,
-            )
-            reply = "".join(
-                item.get("text", "")
-                for output in response.get("output", [])
-                if output.get("type") == "message"
-                for item in output.get("content", [])
-                if item.get("type") == "output_text"
-            )
-            record.update(reply=reply, state="completed")
-            if record["cost"] is None:
-                check_receipt()
-            if record["cost"] is None:
-                raise RuntimeError("Provider omitted billing; pause for reconciliation")
-            # Incomplete responses are retained and charged, but never executed.
-            return (reply if response.get("status") == "completed" else ""), key
+            except KeyboardInterrupt:
+                raise
+            except BaseException:
+                check_receipt(record)
+                raise
+            else:
+                check_receipt(record)
+                if record["cost"] is None:
+                    raise RuntimeError(
+                        "Provider omitted billing; pause for reconciliation"
+                    )
+                # Incomplete responses are retained and charged, but never executed.
+                record["state"] = "completed"
+                return (reply if response.get("status") == "completed" else ""), key
         except KeyboardInterrupt:
             record.update(state="cancelled", error="Cancelled by user")
             raise
         except BaseException as exc:
             if record["state"] != "rejected":
                 record.update(state="failed", error=redact(str(exc)))
-            if record["cost"] is None:
-                check_receipt()
             raise
         finally:
             record["seconds"] = time.monotonic() - started
