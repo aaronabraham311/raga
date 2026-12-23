@@ -4,8 +4,9 @@ from pathlib import Path
 
 from evals.enums import ExecutionKind, ExperimentMode
 from evals.experiment import run_experiment
-from evals.experiment_plan import create_pilot_plan, trial_ledger
+from evals.experiment_plan import create_experiment_plan, trial_ledger
 from evals.parsers import parse_experiment_plan
+from evals.pilot import create_pilot_plan
 from evals.schemas import ModelRoute, TrialRequest, TrialResponse
 from runner.enums import ResultStatus, TranscriptionTask
 from runner.schemas import (
@@ -48,6 +49,13 @@ def main(argv: list[str]) -> None:
         description="Freeze and replay private experiment trials; no live provider dispatch."
     )
     commands = parser.add_subparsers(dest="command", required=True)
+    configure = commands.add_parser(
+        "plan", help="Freeze a configurable experiment from JSON."
+    )
+    configure.add_argument("config", type=Path)
+    configure.add_argument(
+        "plan", type=Path, help="Private destination under ignored runs/."
+    )
     pilot = commands.add_parser(
         "pilot", help="Freeze the six-clip pilot from its saved specification."
     )
@@ -83,20 +91,24 @@ def main(argv: list[str]) -> None:
     )
     try:
         args = parser.parse_args(argv)
-        if args.command == "pilot":
-            plan = create_pilot_plan(
-                args.outputs,
-                args.dataset,
-                route=ModelRoute(
-                    model=args.model,
-                    provider=args.provider,
-                    reasoning_effort=args.reasoning_effort,
-                    max_output_tokens=args.max_output_tokens,
-                ),
-                repeats=args.repeat or (1,),
-                execution=ExecutionKind.OFFLINE_MOCK
-                if args.mock
-                else ExecutionKind.PROVIDER,
+        if args.command in ("plan", "pilot"):
+            plan = (
+                create_experiment_plan(args.config)
+                if args.command == "plan"
+                else create_pilot_plan(
+                    args.outputs,
+                    args.dataset,
+                    route=ModelRoute(
+                        model=args.model,
+                        provider=args.provider,
+                        reasoning_effort=args.reasoning_effort,
+                        max_output_tokens=args.max_output_tokens,
+                    ),
+                    repeats=args.repeat or (1,),
+                    execution=ExecutionKind.OFFLINE_MOCK
+                    if args.mock
+                    else ExecutionKind.PROVIDER,
+                )
             )
             args.plan.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             write_private_file(args.plan, plan.model_dump_json(indent=2))
@@ -104,6 +116,7 @@ def main(argv: list[str]) -> None:
                 json.dumps(
                     {
                         "plan": str(args.plan),
+                        "experiment_id": plan.experiment_id,
                         "execution": plan.execution,
                         "trials": len(trial_ledger(plan)),
                     }
