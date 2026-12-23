@@ -147,6 +147,7 @@ def test_missing_cost_uses_generation_receipt(tmp_path):
     budget, adapter = model(tmp_path, transport)
     adapter("Synthetic", None, 100)
     assert transport.calls[-1][0] == "generation?id=fake-generation"
+    assert sum(path.startswith("generation?") for path, _ in transport.calls) == 1
     assert budget.total() == 0.02
 
 
@@ -167,6 +168,7 @@ def test_transport_failure_preserves_early_generation_receipt(tmp_path):
     with pytest.raises(TimeoutError):
         adapter("Synthetic", None, 100)
     assert transport.calls[-1][0] == "generation?id=header-generation"
+    assert sum(path.startswith("generation?") for path, _ in transport.calls) == 1
     assert budget.total() == 0.02
     record = json.loads((tmp_path / "attempt/requests/job-test-00.json").read_text())
     assert record["state"] == "failed" and record["generation"] == "header-generation"
@@ -359,6 +361,30 @@ def test_cancelled_provider_request_stays_accounted_without_retry(
     assert budget.total() > 0
     assert transport.calls[-1][0] == "responses"
     assert (tmp_path / "attempt/requests/job-test-00.response").exists()
+    with pytest.raises(RuntimeError, match="Unknown billing"):
+        adapter("Synthetic", None, 100)
+    assert sum(path == "responses" for path, _ in transport.calls) == 1
+
+
+@pytest.mark.parametrize("provider_fails", [False, True])
+def test_receipt_lookup_interruption_is_not_retried(tmp_path, provider_fails):
+    class InterruptedReceipt(Transport):
+        def __call__(self, path, body=None, **kwargs):
+            if path.startswith("generation?"):
+                self.calls.append((path, body))
+                raise KeyboardInterrupt()
+            return super().__call__(path, body, **kwargs)
+
+    transport = InterruptedReceipt(
+        TimeoutError("synthetic timeout") if provider_fails else response(cost=None)
+    )
+    budget, adapter = model(tmp_path, transport)
+    with pytest.raises(KeyboardInterrupt):
+        adapter("Synthetic", None, 100)
+    record = json.loads((tmp_path / "attempt/requests/job-test-00.json").read_text())
+    assert record["state"] == "cancelled" and record["cost"] is None
+    assert budget.rows["job-test-00"]["state"] == "unknown"
+    assert sum(path.startswith("generation?") for path, _ in transport.calls) == 1
     with pytest.raises(RuntimeError, match="Unknown billing"):
         adapter("Synthetic", None, 100)
     assert sum(path == "responses" for path, _ in transport.calls) == 1
