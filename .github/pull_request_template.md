@@ -1,5 +1,7 @@
 ## Outcome
 
+<!-- Before handoff, re-read the saved description and inspect the rendered GitHub page with browser tools after the final edit. Verify every diagram, table, code block, link and attachment; expand all details sections. Fix parser/rendering errors and repeat. A successful API write or source-only review is insufficient. Follow skills/raga-verify/SKILL.md and report any verification blocker. -->
+
 <!-- Briefly explain the user-visible result, its trigger, and why this change is needed. Link the task. Describe the final scope; move long implementation details below. -->
 
 ## How it works

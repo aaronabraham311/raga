@@ -1,0 +1,38 @@
+{
+  "v": 1,
+  "experiment_id": "autonomous-chords-development-v1",
+  "protocol": "autonomous-chords-v1",
+  "stage": "development",
+  "execution": "provider",
+  "datasets": [
+    {
+      "dataset": "GuitarSet",
+      "root": "../../datasets/my-prepared-guitarset",
+      "split": "development",
+      "recording_ids": ["take-one"]
+    }
+  ],
+  "conditions": [
+    {
+      "condition": "autonomous",
+      "mode": "autonomous",
+      "text": "Transcribe the recording.",
+      "include_audio": true
+    }
+  ],
+  "routes": [
+    {
+      "model": "MODEL_ID",
+      "provider": "PROVIDER_ID",
+      "capabilities": null,
+      "permit_audio_transfer": false,
+      "permit_sandbox_transfer": false,
+      "reasoning_effort": "low",
+      "max_output_tokens": 3000,
+      "max_turns": 8,
+      "max_tool_calls": 8,
+      "wall_time_s": 300
+    }
+  ],
+  "repeats": [1]
+}
