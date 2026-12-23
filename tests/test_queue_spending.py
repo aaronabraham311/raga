@@ -3,6 +3,7 @@ import os
 import socket
 import subprocess
 import sys
+from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from unittest.mock import MagicMock
 
@@ -23,6 +24,7 @@ from evals.experiment import _request
 from evals.experiment_plan import trial_ledger
 from evals.experiment_queue import run_queue
 from evals.registry import ExperimentRegistry
+from evals.spending.authority import FileBudgetAuthority
 from evals.spending.enums import ExpenseKind, ReservationStatus
 from evals.spending.guard import QueueSpendingGuard
 from evals.spending.parsers import parse_spending_state
@@ -443,3 +445,89 @@ def test_unlocked_spending_ledger_is_rejected(transcription_plan, tmp_path):
             SyntheticAuthority(),
             registry=ExperimentRegistry(),
         )
+
+
+def test_reused_credit_snapshot_deducts_our_settlements(transcription_plan, tmp_path):
+    config, plans = queue_fixture(tmp_path, transcription_plan)
+    trial = trial_ledger(plans[0])[0]
+    request = _request(trial, plans[0].clips[0], plans[0])
+    quote = SyntheticAuthority(
+        available_usd=Decimal("0.01"), key_remaining_usd=Decimal("0.01")
+    ).model_quote(request, request.route.max_output_tokens)
+    snapshot = tmp_path / "authority.json"
+    snapshot.write_text(AuthoritySnapshot(v=1, model_quotes=(quote,)).model_dump_json())
+    authority = FileBudgetAuthority(snapshot)
+    transport = RecordingTransport([_reply(text=_json_prediction(), cost=0.006)] * 2)
+    root = tmp_path / "queue"
+    policy = policy_for(plans, total="0.1", per_experiment="0.1")
+    report = execute(
+        config, root, plans, authority=authority, policy=policy, transport=transport
+    )
+    assert report.stop_reason == ExperimentStop.BUDGET_LIMIT
+    assert len(transport.bodies) == 1
+    assert state(root).reservations[0].settled_at >= quote.observed_at
+    renewed_expiry = quote.model_copy(
+        update={"expires_at": datetime.now(UTC) + timedelta(seconds=60)}
+    )
+    snapshot.write_text(
+        AuthoritySnapshot(v=1, model_quotes=(renewed_expiry,)).model_dump_json()
+    )
+    again = execute(
+        config, root, plans, authority=authority, policy=policy, transport=transport
+    )
+    assert (
+        again.stop_reason == ExperimentStop.BUDGET_LIMIT and len(transport.bodies) == 1
+    )
+    now = datetime.now(UTC)
+    fresh = quote.model_copy(
+        update={
+            "observed_at": now,
+            "expires_at": now + timedelta(seconds=60),
+            "available_usd": Decimal("0.006"),
+            "key_remaining_usd": Decimal("0.006"),
+        }
+    )
+    snapshot.write_text(AuthoritySnapshot(v=1, model_quotes=(fresh,)).model_dump_json())
+    finished = execute(
+        config, root, plans, authority=authority, policy=policy, transport=transport
+    )
+    assert (
+        finished.stop_reason == ExperimentStop.FINISHED and len(transport.bodies) == 2
+    )
+
+
+def test_reused_sandbox_credit_snapshot_deducts_settled_receipts(
+    transcription_plan, tmp_path
+):
+    config, plans = queue_fixture(
+        tmp_path, transcription_plan, mode=TranscriptionMode.AUTONOMOUS
+    )
+    trial = trial_ledger(plans[0])[0]
+    request = _request(trial, plans[0].clips[0], plans[0])
+    authority = SyntheticAuthority()
+    quote = authority.sandbox_quote(request).model_copy(
+        update={"available_usd": Decimal("0.004")}
+    )
+    authority.sandbox_quote = MagicMock(return_value=quote)
+    sandbox = FixtureSandbox()
+    sandbox.files["/tmp/raga/prediction.json"] = _json_prediction().encode()
+    factory = MagicMock(return_value=sandbox)
+    transport = RecordingTransport([_reply(action={"name": "submit"}, cost=0.001)] * 2)
+    root = tmp_path / "queue"
+    report = run_queue(
+        config,
+        root,
+        mode=ExperimentMode.RUN,
+        executor=TranscriptionExecutor(transport=transport, create_sandbox=factory),
+        spending_policy=policy_for(
+            plans, total="0.1", per_experiment="0.1", sandbox="0.1"
+        ),
+        spending_authority=authority,
+    )
+    assert report.stop_reason == ExperimentStop.BUDGET_LIMIT
+    assert len(transport.bodies) == factory.call_count == 1
+    expenses = [
+        entry for entry in state(root).reservations if entry.kind == ExpenseKind.SANDBOX
+    ]
+    assert len(expenses) == 1 and expenses[0].amount_usd == Decimal("0.002")
+    assert expenses[0].settled_at >= quote.observed_at

@@ -126,6 +126,12 @@ class QueueSpendingGuard:
             self.state = initial
             self._save()
         self.reconcile()
+        if self.state.stop in (
+            SpendingStop.LIMIT,
+            SpendingStop.STALE,
+            SpendingStop.AUTHORITY,
+        ):
+            self._stop_clear()
 
     def _entries(
         self, kind: ExpenseKind, experiment_id: str | None = None
@@ -327,7 +333,21 @@ class QueueSpendingGuard:
             (_committed(e) for e in entries if e.status != ReservationStatus.SETTLED),
             Decimal(0),
         )
-        required = quote.maximum_usd + outstanding + self.policy.reserve_usd
+        post_snapshot_spend = sum(
+            (
+                _committed(e)
+                for e in entries
+                if e.status == ReservationStatus.SETTLED
+                and (e.settled_at is None or e.settled_at >= quote.observed_at)
+            ),
+            Decimal(0),
+        )
+        required = (
+            quote.maximum_usd
+            + outstanding
+            + post_snapshot_spend
+            + self.policy.reserve_usd
+        )
         if required > quote.available_usd or (
             not quote.key_unlimited
             and quote.key_remaining_usd is not None
@@ -335,7 +355,7 @@ class QueueSpendingGuard:
         ):
             self._block(
                 SpendingStop.LIMIT,
-                "current account credit or key headroom is insufficient",
+                "account credit or key headroom, net of known post-snapshot charges, is insufficient",
             )
 
     def preflight(self, request: TrialRequest, experiment_id: str) -> None:
@@ -414,6 +434,7 @@ class QueueSpendingGuard:
                     update={
                         "status": ReservationStatus.SETTLED,
                         "amount_usd": Decimal(0),
+                        "settled_at": datetime.now(UTC),
                     }
                 )
             )
@@ -451,6 +472,7 @@ class QueueSpendingGuard:
                 update={
                     "status": ReservationStatus.SETTLED,
                     "amount_usd": amount,
+                    "settled_at": datetime.now(UTC),
                     "receipt_file": str(evidence.relative_to(self.root))
                     if evidence
                     else None,
@@ -532,6 +554,7 @@ class QueueSpendingGuard:
                 update={
                     "status": ReservationStatus.SETTLED,
                     "amount_usd": receipt.amount_usd,
+                    "settled_at": datetime.now(UTC),
                     "receipt_file": str(target.relative_to(self.root)),
                     "receipt_sha256": _digest(target.read_bytes()),
                 }
@@ -601,6 +624,7 @@ class QueueSpendingGuard:
                             update={
                                 "status": ReservationStatus.SETTLED,
                                 "amount_usd": Decimal(0),
+                                "settled_at": datetime.now(UTC),
                             }
                         )
                     )
