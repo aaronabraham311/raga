@@ -23,6 +23,7 @@ from evals.archive.enums import EvidenceKind
 from evals.archive.models import (
     ArchiveMetadataRecord,
     AttemptRecord,
+    BaselineReceiptRecord,
     CallRecord,
     EvaluationRecord,
     EventRecord,
@@ -30,6 +31,7 @@ from evals.archive.models import (
     FileRecord,
     MaskRecord,
     ProgramRecord,
+    QueueRecord,
     ReferenceRecord,
     ScoreRecord,
     SnapshotRecord,
@@ -43,6 +45,7 @@ from evals.archive.schemas import (
     RebuildReport,
 )
 from evals.archive.store import digest, load_snapshots, read_file
+from evals.baselines.schemas import BaselineReceipt
 from evals.enums import ExecutionKind, TrialStatus
 from evals.experiment_plan import trial_ledger
 from evals.parsers import parse_experiment_plan, parse_reference, parse_saved_response
@@ -56,6 +59,7 @@ from evals.schemas import (
     MelodyReference,
     NotesReference,
     ProviderReceipt,
+    QueueSnapshot,
     RequestIntent,
     SavedTranscriptionTurn,
     TranscriptionProgram,
@@ -63,8 +67,20 @@ from evals.schemas import (
 )
 from evals.score import scorer_config
 from evals.scorers import chords, melody
+from evals.spending.enums import ExpenseKind
+from evals.spending.parsers import (
+    parse_spending_policy,
+    parse_spending_state,
+    parse_verified_charge,
+)
+from evals.spending.schemas import SpendingReport, VerifiedCharge
 from runner.enums import TraceEventKind
-from runner.parsers import parse_attempt, parse_result, parse_trace_events
+from runner.parsers import (
+    parse_attempt,
+    parse_result,
+    parse_trace_events,
+    validate_prediction,
+)
 from runner.schemas import (
     AttemptMetadata,
     ChordPrediction,
@@ -95,6 +111,7 @@ class ArchivedCall:
     receipt: ProviderReceipt | None
     turn: TranscriptionTurn | None
     usage: ModelUsage | None
+    verified_charge: VerifiedCharge | None
 
 
 def _json(value: object) -> str:
@@ -161,20 +178,27 @@ def _merged_evidence(
         for item in manifest.files:
             previous = files.get(item.path)
             if previous is not None and previous.sha256 != item.sha256:
-                if item.path.endswith(
-                    (
-                        "/result.json",
-                        "/attempt.json",
-                        "/intent.json",
-                        "/turn.json",
-                        "/response.bin",
-                        "/receipt.json",
-                        "/verified-charge.json",
-                        "/sandbox-charge.json",
-                        "/trial-response.json",
-                        "/request.sha256",
+                if (
+                    item.path.endswith(
+                        (
+                            "/result.json",
+                            "/attempt.json",
+                            "/intent.json",
+                            "/turn.json",
+                            "/response.bin",
+                            "/receipt.json",
+                            "/verified-charge.json",
+                            "/sandbox-charge.json",
+                            "/trial-response.json",
+                            "/request.sha256",
+                            "/spending-policy.json",
+                        )
                     )
-                ) or ("/program/" in item.path and item.path.endswith((".py", ".wav"))):
+                    or (
+                        "/program/" in item.path and item.path.endswith((".py", ".wav"))
+                    )
+                    or "/baselines/receipts/" in item.path
+                ):
                     raise ValueError("write-once attempt or request evidence changed")
                 if item.path.endswith("/events.jsonl") and not _journal_extends(
                     root, previous, item, inventory
@@ -437,6 +461,7 @@ def _calls(
     intents = {}
     receipts = {}
     turns = {}
+    charges: dict[str, VerifiedCharge] = {}
     for name in files:
         if not name.startswith(f"{path}/requests/") or not name.endswith(
             "/intent.json"
@@ -458,6 +483,12 @@ def _calls(
             else None
         )
         receipts[intent.call_id] = receipt
+        charge_path = f"{directory}/verified-charge.json"
+        if charge_path in files:
+            charge = parse_verified_charge(_read(root, files, charge_path))
+            if charge.intent_sha256 != digest(_read(root, files, name)):
+                raise ValueError("verified charge differs from request intent")
+            charges[intent.call_id] = charge
         turn_path = f"{directory}/turn.json"
         if turn_path in files:
             saved = SavedTranscriptionTurn.model_validate_json(
@@ -482,6 +513,17 @@ def _calls(
             if turn.usage != event.usage:
                 raise ValueError("saved turn and trace disagree on request usage")
         usage = turn.usage if turn else event.usage if event else None
+        charge = charges.get(call_id)
+        if charge is not None:
+            if usage is not None and usage.cost_usd is not None:
+                if Decimal(str(usage.cost_usd)) != charge.amount_usd:
+                    raise ValueError(
+                        "verified charge differs from saved provider usage"
+                    )
+            else:
+                usage = (usage or ModelUsage()).model_copy(
+                    update={"cost_usd": float(charge.amount_usd)}
+                )
         calls.append(
             ArchivedCall(
                 call_id,
@@ -489,6 +531,7 @@ def _calls(
                 receipts.get(call_id),
                 turn,
                 usage,
+                charge,
             )
         )
     return tuple(calls)
@@ -649,6 +692,9 @@ def _attempt(
                 usage_json=call.usage.model_dump_json() if call.usage else None,
                 response_json=call.turn.model_dump_json() if call.turn else None,
                 cost_usd=call.usage.cost_usd if call.usage else None,
+                verified_charge_json=call.verified_charge.model_dump_json()
+                if call.verified_charge
+                else None,
             )
         )
     if isinstance(result, CompletedResult):
@@ -713,6 +759,148 @@ def _index_experiment(
     ).fetchone()
     if duplicated:
         raise ValueError("multiple completed predictions for one scheduled trial")
+    for name in files:
+        prefix = f"{archived.prefix}/baselines/receipts/"
+        if not name.startswith(prefix) or not name.endswith(".json"):
+            continue
+        pieces = name.removeprefix(prefix).split("/")
+        if len(pieces) != 2 or pieces[0] not in trials:
+            raise ValueError("baseline receipt is not in the frozen trial ledger")
+        trial = trials[pieces[0]]
+        clip = _clip(plan, trial)
+        receipt = BaselineReceipt.model_validate_json(_read(root, files, name))
+        if receipt.prediction is not None:
+            validate_prediction(clip.job, receipt.prediction)
+        prompt = next(
+            item for item in clip.prompts if item.condition == trial.condition
+        )
+        if receipt.model != trial.model or (
+            not prompt.mute_audio and receipt.audio_sha256 != clip.wav_sha256
+        ):
+            raise ValueError("baseline receipt differs from frozen trial")
+        native_path = None
+        if receipt.native_output is not None:
+            matching = sorted(
+                item.path
+                for item in files.values()
+                if item.path.startswith(archived.prefix + "/")
+                and item.sha256 == receipt.native_output.sha256
+            )
+            if not matching:
+                raise ValueError("native baseline output is missing or mismatched")
+            native_path = matching[0]
+        db.execute(
+            sa.insert(BaselineReceiptRecord).values(
+                path=name,
+                trial_id=trial.id,
+                receipt_json=receipt.model_dump_json(),
+                native_sha256=receipt.native_output.sha256
+                if receipt.native_output
+                else None,
+                native_archive_path=native_path,
+            )
+        )
+
+
+def _index_queues(db: Connection, root: Path, files: dict[str, EvidenceFile]) -> None:
+    for name in files:
+        if not name.startswith("queues/") or not name.endswith("/queue.json"):
+            continue
+        prefix = name.rsplit("/", 1)[0]
+        snapshot = QueueSnapshot.model_validate_json(_read(root, files, name))
+        policy_path = f"{prefix}/spending-policy.json"
+        state_path = f"{prefix}/spending-state.json"
+        report_path = f"{prefix}/spending-report.json"
+        policy = (
+            parse_spending_policy(_read(root, files, policy_path))
+            if policy_path in files
+            else None
+        )
+        state = (
+            parse_spending_state(_read(root, files, state_path))
+            if state_path in files
+            else None
+        )
+        report = (
+            SpendingReport.model_validate_json(_read(root, files, report_path))
+            if report_path in files
+            else None
+        )
+        identity = digest(snapshot.model_dump_json().encode())
+        if policy is not None and {
+            entry.experiment_id for entry in policy.experiments
+        } != {plan.experiment_id for plan in snapshot.plans}:
+            raise ValueError("spending policy differs from archived queue")
+        if state is not None:
+            if (
+                policy is None
+                or state.queue_sha256 != identity
+                or state.policy_sha256 != digest(policy.model_dump_json().encode())
+            ):
+                raise ValueError("spending state differs from archived queue/policy")
+            for entry in state.reservations:
+                validate_evidence_path(entry.attempt)
+                if entry.receipt_file is not None:
+                    validate_evidence_path(entry.receipt_file)
+                    if (
+                        digest(_read(root, files, f"{prefix}/{entry.receipt_file}"))
+                        != entry.receipt_sha256
+                    ):
+                        raise ValueError("settled queue receipt is missing or changed")
+                    if entry.kind == ExpenseKind.SANDBOX:
+                        receipt = parse_verified_charge(
+                            _read(root, files, f"{prefix}/{entry.receipt_file}")
+                        )
+                        if (
+                            receipt.reservation_id != entry.id
+                            or receipt.amount_usd != entry.amount_usd
+                        ):
+                            raise ValueError(
+                                "settled sandbox amount differs from receipt"
+                            )
+                if entry.intent_sha256 is not None:
+                    intent = (
+                        f"{prefix}/{entry.attempt}/requests/{entry.call_id}/intent.json"
+                    )
+                    if digest(_read(root, files, intent)) != entry.intent_sha256:
+                        raise ValueError("queue spending intent is missing or changed")
+                if entry.call_id is not None and entry.amount_usd is not None:
+                    attempt = entry.attempt.rsplit("/", 1)[-1]
+                    call = db.execute(
+                        sa.select(
+                            CallRecord.cost_usd, CallRecord.verified_charge_json
+                        ).where(
+                            CallRecord.attempt_id == attempt,
+                            CallRecord.call_id == entry.call_id,
+                        )
+                    ).fetchone()
+                    if call is not None and call[1] is not None:
+                        charge = parse_verified_charge(call[1])
+                        if (
+                            charge.reservation_id != entry.id
+                            or charge.intent_sha256 != entry.intent_sha256
+                        ):
+                            raise ValueError(
+                                "verified charge differs from queue reservation"
+                            )
+                    if call is not None and (
+                        call[0] is None or Decimal(str(call[0])) != entry.amount_usd
+                    ):
+                        raise ValueError(
+                            "settled queue amount differs from call receipt"
+                        )
+                    if call is None and entry.amount_usd != 0:
+                        raise ValueError("settled queue expense has no archived call")
+        db.execute(
+            sa.insert(QueueRecord).values(
+                queue_sha256=identity,
+                archive_prefix=prefix,
+                queue_json=snapshot.model_dump_json(),
+                policy_json=policy.model_dump_json() if policy else None,
+                state_json=state.model_dump_json() if state else None,
+                report_json=report.model_dump_json() if report else None,
+            )
+        )
 
 
 def rebuild_index(root: Path, database: Path) -> RebuildReport:
@@ -759,6 +947,7 @@ def rebuild_index(root: Path, database: Path) -> RebuildReport:
                         )
                 for archived in experiments:
                     _index_experiment(db, root, files, archived)
+                _index_queues(db, root, files)
                 counts = [
                     db.execute(
                         sa.select(sa.func.count()).select_from(model)
