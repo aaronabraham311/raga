@@ -3,6 +3,7 @@ import io
 import math
 import os
 import wave
+from contextlib import nullcontext
 from decimal import Decimal
 from pathlib import Path
 from typing import Protocol
@@ -12,6 +13,8 @@ from evals.enums import ExecutionKind, ExperimentMode, ExperimentStop, TrialStat
 from evals.experiment_plan import sha256, trial_ledger, validate_experiment
 from evals.manifest import prepare_job
 from evals.parsers import parse_experiment_plan
+from evals.registry import ExperimentRegistry
+from evals.requests import RequestArchive
 from evals.schemas import (
     ExperimentClip,
     ExperimentPlan,
@@ -24,10 +27,16 @@ from evals.schemas import (
     TrialResponse,
 )
 from evals.score import score_attempt
-from evals.transcription import TranscriptionExecutor
+from evals.transcription import TranscriptionExecutor, recover_response, route_changed
 from evals.trial_trace import shareable_trace
 from runner.enums import ErrorCode, ResultStatus, TraceEventKind, TranscriptionMode
-from runner.schemas import CompletedResult, FailedResult, TranscriptionError
+from runner.schemas import (
+    CompletedResult,
+    FailedResult,
+    ModelUsage,
+    TranscriptionError,
+    TranscriptionTurn,
+)
 from runner.tracing import AttemptTrace, read_attempt, redact, write_private_file
 
 
@@ -109,6 +118,26 @@ def _grade(path: Path, clip: ExperimentClip, result: CompletedResult) -> TrialGr
     return grade
 
 
+def _recover_trial_response(path: Path) -> None:
+    saved = path / "trial-response.json"
+    if not saved.exists() or (path / "result.json").exists():
+        return
+    response = TrialResponse.model_validate_json(saved.read_bytes())
+    _, events, _ = read_attempt(path)
+    with AttemptTrace.resume(path) as trace:
+        if not any(e.kind == TraceEventKind.MODEL_RESPONSE for e in events):
+            trace.record(
+                TraceEventKind.MODEL_RESPONSE,
+                call_id="model-1",
+                usage=response.usage,
+                model_response=response.model_response,
+            )
+        marker = path / "recovered.json"
+        if not marker.exists():
+            write_private_file(marker, saved.name)
+        trace.finish(response.result)
+
+
 def _read_trial(
     root: Path,
     trial: ExperimentTrial,
@@ -122,6 +151,14 @@ def _read_trial(
     for path in sorted(directory.iterdir()) if directory.exists() else ():
         if not path.is_dir():
             raise ValueError("unexpected file in trial archive")
+        if not (path / "attempt.json").exists() or not (path / "events.jsonl").exists():
+            if (path / "result.json").exists() or any(
+                path.glob("requests/*/intent.json")
+            ):
+                raise ValueError(
+                    "dispatched attempt is missing initialization evidence"
+                )
+            continue
         metadata, events, result = read_attempt(path)
         if (
             metadata.trial_id != trial.id
@@ -142,13 +179,52 @@ def _read_trial(
         if receipt.exists():
             if receipt.read_text() != _request_digest(request):
                 raise ValueError("saved request differs from frozen trial")
-        elif requests:
+        elif requests or any(path.glob("requests/*/intent.json")):
             raise ValueError("attempt is missing its frozen request receipt")
+        if mode in (ExperimentMode.RUN, ExperimentMode.SCORE_ONLY) and result is None:
+            _recover_trial_response(path)
+            metadata, events, result = read_attempt(path)
+        archives = (
+            [
+                RequestArchive(item)
+                for item in sorted((path / "requests").iterdir())
+                if (item / "intent.json").exists()
+            ]
+            if (path / "requests").exists()
+            else []
+        )
+        for archive in archives:
+            archive.validate(request, path)
+        if (
+            mode in (ExperimentMode.RUN, ExperimentMode.SCORE_ONLY)
+            and result is None
+            and archives
+        ):
+            if recover_response(request, path):
+                shared = path / "shareable.json"
+                if not shared.exists():
+                    write_private_file(
+                        shared, shareable_trace(path).model_dump_json(indent=2)
+                    )
+            metadata, events, result = read_attempt(path)
+        requests.update(archive.intent.call_id for archive in archives)
         responses = {
             event.call_id: event.usage
             for event in events
             if event.kind == TraceEventKind.MODEL_RESPONSE
         }
+        turns = [
+            TranscriptionTurn(
+                usage=event.usage or ModelUsage(), model_response=event.model_response
+            )
+            for event in events
+            if event.kind == TraceEventKind.MODEL_RESPONSE
+        ]
+        for archive in archives:
+            turn = archive.load_turn()
+            if turn is not None:
+                turns.append(turn)
+                responses[archive.intent.call_id] = turn.usage
         usages = [usage for usage in responses.values() if usage is not None]
         missing = tuple(
             sorted(
@@ -184,7 +260,9 @@ def _read_trial(
                 grade = TrialGrade.model_validate_json(saved_grade.read_bytes())
                 if grade.prediction_sha256 != prediction_hash:
                     raise ValueError("grade does not match saved prediction")
-            if mode in (ExperimentMode.RUN, ExperimentMode.SCORE_ONLY):
+            if mode == ExperimentMode.SCORE_ONLY or (
+                mode == ExperimentMode.RUN and grade is None
+            ):
                 try:
                     grade = _grade(path, clip, result)
                 except (ValueError, OSError) as exc:
@@ -206,6 +284,8 @@ def _read_trial(
                 missing_cost_requests=missing,
                 grade=grade,
                 score_error=score_error,
+                recovered=(path / "recovered.json").exists(),
+                route_changed=any(route_changed(request, turn) for turn in turns),
             )
         )
     if sum(attempt.status == TrialStatus.COMPLETE for attempt in attempts) > 1:
@@ -237,6 +317,19 @@ def _save_report(
     reason: ExperimentStop,
     dispatched: int,
 ) -> ExperimentReport:
+    complete = sum(
+        any(a.status == TrialStatus.COMPLETE for a in r.attempts) for r in reports
+    )
+    failed = sum(
+        bool(r.attempts) and all(a.status != TrialStatus.COMPLETE for a in r.attempts)
+        for r in reports
+    )
+    latencies = [
+        a.latency_s
+        for r in reports
+        for a in r.attempts
+        if a.status == TrialStatus.COMPLETE
+    ]
     report = ExperimentReport(
         v=1,
         experiment_id=plan.experiment_id,
@@ -248,6 +341,17 @@ def _save_report(
         ),
         scored=sum(any(a.grade is not None for a in r.attempts) for r in reports),
         known_model_cost_usd=float(_spent(reports)),
+        eta_sample_count=len(latencies),
+        pending=len(reports) - complete - failed,
+        skipped=sum(not r.attempts for r in reports),
+        failed=failed,
+        unresolved=sum(any(a.cost_usd is None for a in r.attempts) for r in reports),
+        recovered=sum(any(a.recovered for a in r.attempts) for r in reports),
+        elapsed_s=sum(a.latency_s for r in reports for a in r.attempts),
+        estimated_remaining_s=(sum(latencies) / len(latencies))
+        * (len(reports) - complete - failed)
+        if latencies
+        else None,
         trials=tuple(reports),
     )
     _atomic_private(root / "report.json", report.model_dump_json(indent=2))
@@ -276,6 +380,15 @@ def _execute(
                 shareable_trace(trace.path).model_dump_json(indent=2),
             )
             return
+        RequestArchive.create(
+            trace.path,
+            request,
+            "model-1",
+            {
+                "max_output_tokens": request.route.max_output_tokens,
+                "request_digest": _request_digest(request),
+            },
+        )
         trace.record(
             TraceEventKind.MODEL_REQUEST, call_id="model-1", text=request.prompt
         )
@@ -294,6 +407,9 @@ def _execute(
                 )
             )
         else:
+            write_private_file(
+                trace.path / "trial-response.json", response.model_dump_json(indent=2)
+            )
             trace.record(
                 TraceEventKind.MODEL_RESPONSE,
                 call_id="model-1",
@@ -314,6 +430,7 @@ def run_experiment(
     max_trials: int | None = None,
     retry_failed: bool = False,
     reconciliations: dict[str, float] | None = None,
+    registry: ExperimentRegistry | None = None,
 ) -> ExperimentReport:
     if mode == ExperimentMode.RUN and executor is None:
         raise ValueError("run mode requires an explicitly supplied executor")
@@ -332,13 +449,24 @@ def run_experiment(
         raise ValueError("max_trials must be positive")
     validate_experiment(plan)
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with os.fdopen(
-        os.open(root / ".lock", os.O_CREAT | os.O_RDWR, 0o600), "r+"
-    ) as lock:
+    claim = (
+        nullcontext(registry)
+        if registry is not None
+        else ExperimentRegistry()
+        if mode == ExperimentMode.RUN
+        else nullcontext(None)
+    )
+    with (
+        claim as registration,
+        os.fdopen(os.open(root / ".lock", os.O_CREAT | os.O_RDWR, 0o600), "r+") as lock,
+    ):
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             raise ValueError("experiment is already running") from None
+        if mode == ExperimentMode.RUN:
+            assert registration is not None
+            registration.register(plan, root)
         target = root / "plan.json"
         try:
             write_private_file(target, plan.model_dump_json(indent=2))
@@ -408,6 +536,9 @@ def run_experiment(
             assert executor is not None
             assert budget_usd is not None and estimated_attempt_cost_usd is not None
             for index, trial in enumerate(ledger):
+                if any(a.route_changed for report in reports for a in report.attempts):
+                    reason = ExperimentStop.ROUTE_CHANGED
+                    break
                 if any(
                     a.cost_usd is None for report in reports for a in report.attempts
                 ):
@@ -418,7 +549,12 @@ def run_experiment(
                     break
                 previous = reports[index].attempts
                 if any(a.status == TrialStatus.COMPLETE for a in previous) or (
-                    previous and not retry_failed
+                    previous
+                    and not retry_failed
+                    and any(
+                        a.model_requests or a.status == TrialStatus.FAILED
+                        for a in previous
+                    )
                 ):
                     continue
                 if max_trials is not None and dispatched >= max_trials:
@@ -437,6 +573,8 @@ def run_experiment(
                 _save_report(root, plan, reports, reason, dispatched)
             if any(a.cost_usd is None for report in reports for a in report.attempts):
                 reason = ExperimentStop.RECONCILIATION_REQUIRED
+            elif any(a.route_changed for report in reports for a in report.attempts):
+                reason = ExperimentStop.ROUTE_CHANGED
             elif _spent(reports) > Decimal(str(budget_usd)):
                 reason = ExperimentStop.BUDGET_LIMIT
         return _save_report(root, plan, reports, reason, dispatched)
