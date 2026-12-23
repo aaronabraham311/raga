@@ -8,7 +8,15 @@ on:
       - .python-version
       - pyproject.toml
       - uv.lock
-      - runner/**
+      - runner/modal_sandbox.py
+      - runner/sandbox.py
+      - runner/python_kernel.py
+      - runner/python_cell.py
+      - runner/enums.py
+      - runner/__init__.py
+      - runner/schemas.py
+      - runner/parsers.py
+      - runner/tracing.py
       - scripts/sandbox_smoke.py
   workflow_dispatch:
 
