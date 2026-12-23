@@ -53,7 +53,8 @@ def no_network(monkeypatch):
 def cli(*args):
     code = (
         "import runpy,socket,sys;"
-        "socket.socket=lambda *a,**k:(_ for _ in ()).throw(AssertionError('network'));"
+        "socket.socket=type('BlockedSocket',(socket.socket,),"
+        "{'__init__':lambda *a,**k:(_ for _ in ()).throw(AssertionError('network'))});"
         "sys.argv=['evals.archive']+sys.argv[1:];"
         "runpy.run_module('evals.archive',run_name='__main__')"
     )
