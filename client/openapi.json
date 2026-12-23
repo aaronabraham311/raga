@@ -267,6 +267,25 @@
         "title": "GenerationConfiguration",
         "type": "object"
       },
+      "GenerationPreflight": {
+        "additionalProperties": false,
+        "properties": {
+          "compatible": {
+            "title": "Compatible",
+            "type": "boolean"
+          },
+          "message": {
+            "title": "Message",
+            "type": "string"
+          }
+        },
+        "required": [
+          "compatible",
+          "message"
+        ],
+        "title": "GenerationPreflight",
+        "type": "object"
+      },
       "GuitarEvent": {
         "maxItems": 5,
         "minItems": 5,
@@ -824,6 +843,19 @@
           "name"
         ],
         "title": "PerformanceSection",
+        "type": "object"
+      },
+      "PreflightRequest": {
+        "additionalProperties": false,
+        "properties": {
+          "model": {
+            "$ref": "#/components/schemas/ModelConfig"
+          }
+        },
+        "required": [
+          "model"
+        ],
+        "title": "PreflightRequest",
         "type": "object"
       },
       "ProgressMessage": {
@@ -2255,6 +2287,85 @@
           }
         },
         "summary": "Submit"
+      }
+    },
+    "/api/v1/songs/{song_id}/preflight": {
+      "post": {
+        "operationId": "generationPreflight",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "song_id",
+            "required": true,
+            "schema": {
+              "title": "Song Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreflightRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GenerationPreflight"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Preflight"
       }
     }
   }

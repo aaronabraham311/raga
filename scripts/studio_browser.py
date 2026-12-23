@@ -16,7 +16,7 @@ from runner.arrangement.schemas import (
     PerformanceSection,
     PerformanceSubmission,
 )
-from scripts.studio_worker_fixture import MODEL_CONFIGS, fixture_job
+from scripts.studio_worker_fixture import MODEL_CONFIGS, fixture_catalog, fixture_job
 from studio.api import create_app
 from studio.launch import client_directory, demo_directory
 from studio.schemas import WorkerSettings
@@ -142,7 +142,11 @@ def serve(root: Path, seeded: bool, port: int = PORT):
         socket.socket() as listener,
         patch(
             "studio.api.GenerationWorker",
-            partial(OfflineWorker, execute=partial(fixture_job, walkthrough=True)),
+            partial(
+                OfflineWorker,
+                execute=partial(fixture_job, walkthrough=True),
+                catalog_transport=fixture_catalog,
+            ),
         ),
     ):
         fd = None

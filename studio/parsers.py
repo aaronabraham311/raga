@@ -1,5 +1,6 @@
 from .schemas import (
     AttemptSummary,
+    EndpointCatalog,
     GenerationConfiguration,
     JobLedger,
     JobRequest,
@@ -12,6 +13,10 @@ from .schemas import (
 
 def parse_model_catalog(data: object) -> ModelCatalog:
     return ModelCatalog.model_validate(data)
+
+
+def parse_endpoint_catalog(data: object) -> EndpointCatalog:
+    return EndpointCatalog.model_validate(data)
 
 
 def parse_configuration(data: bytes) -> GenerationConfiguration:

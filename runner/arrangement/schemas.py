@@ -104,6 +104,9 @@ class ProviderRule(BaseModel):
     only: list[Annotated[str, Field(min_length=1)]] | None = Field(
         default=None, exclude_if=lambda value: value is None
     )
+    ignore: list[Annotated[str, Field(min_length=1)]] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
 
 
 class UsageFields(BaseModel):
