@@ -14,6 +14,7 @@ class ArrangementStage(StrEnum):
 class TranscriptionTask(StrEnum):
     CHORDS = "chords"
     MELODY = "melody"
+    NOTES = "notes"
 
 
 class ResultStatus(StrEnum):

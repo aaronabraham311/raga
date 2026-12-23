@@ -110,8 +110,24 @@ class MelodyReference(VersionedModel):
     unscored: tuple[UnscoredSpan, ...] = ()
 
 
+class NoteReferenceEvent(ReferenceNote):
+    source_start: float = Field(ge=0)
+    source_end: float = Field(gt=0)
+    track: int = Field(ge=0, le=5)
+    source_index: int = Field(ge=0)
+    onset_censored: bool
+    offset_censored: bool
+
+
+class NotesReference(VersionedModel):
+    task: Literal[TranscriptionTask.NOTES]
+    crop_start_s: float = Field(ge=0)
+    events: tuple[NoteReferenceEvent, ...]
+    unscored: tuple[UnscoredSpan, ...] = ()
+
+
 type Reference = Annotated[
-    ChordReference | MelodyReference, Field(discriminator="task")
+    ChordReference | MelodyReference | NotesReference, Field(discriminator="task")
 ]
 
 
@@ -192,6 +208,19 @@ class MelodyScorerConfig(SchemaModel):
     empty_event_f1: str = "undefined"
     annotator_selection: str = "max_offset_aware_f1_whole_reference"
     mir_eval_version: str = "0.8.2"
+
+
+class NotesScorerConfig(SchemaModel):
+    scorer: Literal[ScorerKind.NOTES] = ScorerKind.NOTES
+    version: str = "raga-notes-v1"
+    onset_tolerance_ms: float = 50.0
+    pitch_tolerance_cents: float = 50.0
+    offset_ratio: float = 0.2
+    offset_min_tolerance_ms: float = 50.0
+    mir_eval_version: str = "0.8.2"
+    boundary_policy: str = "scored_matches_then_boundary_explanations"
+    excluded_policy: str = "fixed_reference_onset_masks"
+    empty_event_f1: str = "undefined"
 
 
 class ModelRoute(SchemaModel):
@@ -295,7 +324,8 @@ class ExperimentClip(SchemaModel):
     wav_sha256: SHA256
     prompts: Annotated[tuple[TrialPrompt, ...], Field(min_length=1)]
     scorer: Annotated[
-        ChordScorerConfig | MelodyScorerConfig, Field(discriminator="scorer")
+        ChordScorerConfig | MelodyScorerConfig | NotesScorerConfig,
+        Field(discriminator="scorer"),
     ]
 
 
