@@ -287,6 +287,7 @@ export interface components {
         GenerationConfiguration: {
             arrangement: components["schemas"]["ArrangementConfig"];
             model: components["schemas"]["ModelConfig"];
+            narration?: components["schemas"]["NarrationConfig"] | null;
             /** Runtime Revision */
             runtime_revision: string;
         };
@@ -316,6 +317,8 @@ export interface components {
             id: string;
             /** Message */
             message?: string | null;
+            /** Narration */
+            narration?: components["schemas"]["ProgressMessage"][];
             /** Song Id */
             song_id: string;
             /** Song Version Id */
@@ -358,6 +361,8 @@ export interface components {
             id: string;
             /** Message */
             message?: string | null;
+            /** Narration */
+            narration?: components["schemas"]["ProgressMessage"][];
             /** Song Id */
             song_id: string;
             /** Song Title */
@@ -378,6 +383,38 @@ export interface components {
              */
             reasoning_effort: string;
         };
+        /** NarrationConfig */
+        NarrationConfig: {
+            /**
+             * Budget Usd
+             * @default 0.05
+             */
+            budget_usd: number;
+            /**
+             * Model Id
+             * @default openai/gpt-6-luna
+             */
+            model_id: string;
+        };
+        /** PerformanceChord */
+        PerformanceChord: {
+            /** Chord */
+            chord: string;
+            /** End */
+            end: number;
+            /**
+             * Fingers
+             * @description Low E to high E, 1–4 for fretted strings and 0 for open or muted strings.
+             */
+            fingers?: number[] | null;
+            /**
+             * Frets
+             * @description Low E to high E, relative to the capo. -1 mutes a string and 0 is open.
+             */
+            frets?: number[] | null;
+            /** Start */
+            start: number;
+        };
         /** PerformanceDiagnostics */
         PerformanceDiagnostics: {
             /** Relative Max Fret Span */
@@ -390,10 +427,14 @@ export interface components {
              * @default 0
              */
             capo: number;
+            /** Chords */
+            chords?: components["schemas"]["PerformanceChord"][];
             /** Guide */
             guide: string;
             /** Measures */
             measures: components["schemas"]["PerformanceMeasure"][];
+            /** Sections */
+            sections?: components["schemas"]["PerformanceSection"][];
         };
         /** PerformanceMeasure */
         PerformanceMeasure: {
@@ -405,6 +446,32 @@ export interface components {
             numerator: number;
             /** Start */
             start: number;
+        };
+        /** PerformanceSection */
+        PerformanceSection: {
+            /** End */
+            end: number;
+            /** Name */
+            name: string;
+            /** Start */
+            start: number;
+        };
+        /** ProgressMessage */
+        ProgressMessage: {
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at?: string;
+            /**
+             * Error
+             * @default false
+             */
+            error: boolean;
+            /** Text */
+            text: string;
+            /** Turn */
+            turn: number;
         };
         /** RenderMetrics */
         RenderMetrics: {

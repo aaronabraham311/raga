@@ -28,7 +28,7 @@ class ProviderRejected(RuntimeError):
         super().__init__(f"OpenRouter rejected request: HTTP {status_code}")
 
 
-def api(path, body=None, *, progress=None, response_path=None):
+def api(path, body=None, *, progress=None, response_path=None, timeout=None):
     request = urllib.request.Request(
         "https://openrouter.ai/api/v1/" + path,
         data=json.dumps(body).encode() if body is not None else None,
@@ -39,12 +39,12 @@ def api(path, body=None, *, progress=None, response_path=None):
         },
     )
     with urllib.request.urlopen(
-        request, timeout=1800 if body is not None else 30
+        request, timeout=timeout or (1800 if body is not None else 30)
     ) as response:
         if progress is not None:
             progress(response.headers.get("X-Generation-Id"))
         raw = bytearray()
-        deadline = time.monotonic() + 1800
+        deadline = time.monotonic() + (timeout or 1800)
         while chunk := response.read(65536):
             if time.monotonic() > deadline:
                 raise TimeoutError("Provider response exceeded 30 minutes")
@@ -58,6 +58,10 @@ def api(path, body=None, *, progress=None, response_path=None):
     if response_path is not None:
         Path(response_path).write_bytes(raw)
     return json.loads(raw)
+
+
+class RequestNotDispatched(RuntimeError):
+    pass
 
 
 def reported_cost(value):
@@ -260,6 +264,11 @@ class OpenRouterPythonModel:
                     if item.get("type") == "output_text"
                 )
                 receipt.reply = reply
+            except RequestNotDispatched:
+                receipt.state = RequestState.CANCELLED
+                receipt.cost = 0.0
+                receipt.error = "Cancelled before provider dispatch"
+                raise
             except urllib.error.HTTPError as exc:
                 receipt.state = RequestState.REJECTED
                 receipt.http = exc.code
@@ -295,7 +304,7 @@ class OpenRouterPythonModel:
             receipt.error = "Cancelled by user"
             raise
         except BaseException as exc:
-            if receipt.state != RequestState.REJECTED:
+            if receipt.state not in (RequestState.REJECTED, RequestState.CANCELLED):
                 receipt.state = RequestState.FAILED
                 receipt.error = redact(str(exc))
             raise

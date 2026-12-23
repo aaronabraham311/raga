@@ -36,8 +36,10 @@ class AgentTool(StrEnum):
 
 class TranscriptionMode(StrEnum):
     DIRECT = "direct"
+    DIRECT_MULTITURN = "direct_multiturn"
     PYTHON = "python"
     PYTHON_LISTEN = "python_listen"
+    AUTONOMOUS = "autonomous"
 
 
 class ListeningSource(StrEnum):
