@@ -62,6 +62,8 @@ Read the matching `skills/<name>/SKILL.md` when its workflow applies. These are 
 | `raga-evaluate` | Constructing a benchmark, comparing models, or measuring an improvement |
 | `raga-verify` | Verifying an implementation/refactor or preparing its PR evidence |
 
+For video proof or walkthroughs, use the recording workflow in `skills/raga-verify/SKILL.md` and the existing Playwright recorder.
+
 ## Handoff
 
 Express implementation behavior in code through clear names, types, declarative validation, explicit control flow, executable examples and tests, and CLI/schema interfaces. Do not add explanatory implementation documentation in comments, docstrings, or Markdown files. Keep agent workflow instructions in `AGENTS.md` and routed skills; keep task plans, progress, and verification evidence in the task tracker and PRs.
