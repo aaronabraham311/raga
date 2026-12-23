@@ -6,7 +6,7 @@ from evals.parsers import parse_reference
 from evals.schemas import NoteReferenceEvent, NotesReference
 from runner.enums import TranscriptionTask
 from runner.parsers import parse_prediction, parse_result
-from runner.schemas import NotesPrediction, TranscriptionJob
+from runner.schemas import CompletedResult, NotesPrediction, TranscriptionJob
 
 
 def job():
@@ -41,6 +41,7 @@ def test_polyphony_fractional_pitch_and_stable_multiplicity():
             }
         ),
     )
+    assert isinstance(completed, CompletedResult)
     assert completed.prediction == result
 
 

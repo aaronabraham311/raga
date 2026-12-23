@@ -11,16 +11,25 @@ from evals.schemas import (
     ChordScorerConfig,
     MelodyReference,
     MelodyScorerConfig,
+    NotesReference,
+    NotesScorerConfig,
 )
-from evals.scorers import chords, melody
+from evals.scorers import chords, melody, notes
 from runner.enums import TranscriptionTask
-from runner.schemas import ChordPrediction, CompletedResult, MelodyPrediction
+from runner.schemas import (
+    ChordPrediction,
+    CompletedResult,
+    MelodyPrediction,
+    NotesPrediction,
+)
 from runner.tracing import read_attempt, save_grade, write_private_file
 
 
 def scorer_config(
     task: TranscriptionTask, dataset: str
-) -> ChordScorerConfig | MelodyScorerConfig:
+) -> ChordScorerConfig | MelodyScorerConfig | NotesScorerConfig:
+    if task == TranscriptionTask.NOTES:
+        return NotesScorerConfig()
     if task == TranscriptionTask.CHORDS:
         return ChordScorerConfig(
             version=chords.SCORER_VERSION,
@@ -83,6 +92,14 @@ def score_attempt(dataset_root: Path, attempt_path: Path) -> dict:
                     note.model_dump(mode="json") for note in melody_score.extra_notes
                 ],
             }
+        elif isinstance(reference, NotesReference) and isinstance(
+            prediction, NotesPrediction
+        ):
+            notes_score = notes.score_notes(
+                reference, prediction.events, job.duration_s
+            )
+            metrics = notes_score.metrics
+            errors = notes_score.model_dump(mode="json", exclude={"metrics"})
         else:
             raise ValueError("prediction and reference tasks differ")
         reference_metrics.append((reference_file.id, metrics))
