@@ -1265,10 +1265,10 @@ form input::file-selector-button {
   border-radius: 12px;
   overflow: auto;
   overscroll-behavior: contain;
-  max-height: clamp(210px, 30svh, 380px);
   scrollbar-color: #b9b9b5 transparent;
 }
 .chord-sheet {
+  max-height: clamp(210px, 30svh, 380px);
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
   padding: 12px 24px 22px;
@@ -1323,8 +1323,39 @@ form input::file-selector-button {
   color: white;
   background: var(--blue);
 }
+body:has(.tab-panel) {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+main:has(.tab-panel),
+.stage:has(.tab-panel),
+.stage:has(.tab-panel) > .wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1 0 auto;
+}
+.tab-size {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 6px;
+}
+.tab-size:hover {
+  background: #ffffff23;
+}
+body:has(.stage[data-expanded="true"])
+  :is(header, .song-head, .missing-chords) {
+  display: none;
+}
+.stage[data-expanded="true"] > .wrap {
+  width: 96%;
+  padding-block: 12px;
+}
 .tab-panel {
-  min-height: 186px;
+  flex: 1 0 auto;
+  height: 186px;
   background: white;
 }
 .tab-panel p,
@@ -1423,6 +1454,10 @@ form input::file-selector-button {
   .measure-position [data-testid] {
     width: 100%;
   }
+  .stage:has(.tab-panel) .measure-position [data-testid] {
+    width: auto;
+    margin-right: auto;
+  }
   .grip-now {
     min-width: 0;
     max-width: 51%;
@@ -1483,22 +1518,17 @@ form input::file-selector-button {
 .print-grips {
   display: none;
 }
-.fret-target {
-  position: absolute;
-  pointer-events: none;
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  border: 1.6px solid var(--blue);
-}
-.fret-target[data-hit="true"] {
-  background: var(--blue);
-  box-shadow: 0 0 0 3px #243de14a;
-  mix-blend-mode: color;
-}
-@media (prefers-reduced-motion: reduce) {
-  .targets {
-    display: none;
+@media (min-width: 821px) and (height > 930px) {
+  body:has(.tab-panel) {
+    .song-head,
+    .stage .wrap,
+    .deck {
+      padding-block: 14px;
+    }
+    .deck-controls,
+    .stage-foot {
+      margin-top: 12px;
+    }
   }
 }
 @media (min-width: 821px) and (max-height: 930px) {
@@ -1529,8 +1559,7 @@ form input::file-selector-button {
   .stage-foot {
     margin-top: 10px;
   }
-  .chord-sheet,
-  .tab-panel {
+  .chord-sheet {
     max-height: clamp(184px, calc(100svh - 557px), 315px);
   }
   .deck {
@@ -1554,6 +1583,9 @@ form input::file-selector-button {
   }
 }
 @media (max-width: 820px) {
+  .stage[data-expanded="true"] .tab-panel {
+    min-height: 34dvh;
+  }
   .print-chart {
     display: none;
   }
