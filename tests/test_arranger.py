@@ -109,13 +109,28 @@ def test_loop_feedback_submission_and_teardown(tmp_path, monkeypatch):
         calls.append((text, audio, limit))
         return "```python\npass\n```", "test"
 
+    steps = []
     result = arranger.run_arrangement(
         synthetic_wav(),
         "test",
         tmp_path / "attempt",
         request,
         create_sandbox=lambda: sandbox,
+        progress=steps.append,
     )
+    assert [(step.stage, step.turn) for step in steps] == [
+        ("preparing", None),
+        ("arranging", 1),
+        ("executing", 1),
+        ("arranging", 2),
+        ("executing", 2),
+        ("extracting", 2),
+        ("listening", 3),
+        ("executing", 3),
+        ("rendering", 3),
+        ("saving", None),
+    ]
+    assert steps[6].clip_seconds == arranger.audio_duration(calls[2][1])
     assert result["status"] == "complete" and sandbox.terminated
     assert (
         calls[0][1] is None and calls[1][1] is None and calls[2][1].startswith(b"RIFF")

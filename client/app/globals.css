@@ -857,3 +857,144 @@ form input::file-selector-button {
     transition: none !important;
   }
 }
+
+.job-view {
+  display: grid;
+  grid-template-columns: 38% minmax(0, 1fr);
+  gap: 9%;
+  max-width: 910px;
+  padding-block: clamp(48px, 15vh, 160px);
+}
+.job-art {
+  position: relative;
+  width: 73%;
+  aspect-ratio: 1;
+  margin-bottom: 24px;
+}
+.job-art .cover {
+  position: relative;
+  border-radius: 6px;
+  box-shadow: 0 9px 24px #27160a20;
+}
+.vinyl {
+  position: absolute;
+  inset: 2% -35% 2% 39%;
+  border-radius: 50%;
+  background:
+    radial-gradient(
+      circle,
+      var(--paper) 2%,
+      var(--blue) 2.5% 24%,
+      transparent 24.5%
+    ),
+    repeating-radial-gradient(circle, #09091955 0 1px, transparent 1px 3px),
+    conic-gradient(
+      #191920,
+      #505057 14%,
+      #191920 25% 49%,
+      #4e4e56 62%,
+      #191920 74%
+    );
+}
+@media (prefers-reduced-motion: no-preference) {
+  .vinyl.spinning {
+    animation: spin-record 6s linear infinite;
+  }
+}
+@keyframes spin-record {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.job-album h1 {
+  font-size: 26px;
+  overflow-wrap: anywhere;
+}
+.job-view p:not([role="alert"]) {
+  color: var(--dim);
+  margin-top: 10px;
+}
+.job-status,
+.job-actions,
+.job-history li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.job-status,
+.job-history small {
+  font: 600 12px var(--mono);
+  text-transform: uppercase;
+  letter-spacing: 0.075em;
+}
+.job-status {
+  color: var(--blue);
+  margin: 6px 0 16px;
+}
+.job-status [role="timer"] {
+  margin-left: auto;
+}
+.job-status span + span:not([role="timer"]) {
+  border-left: 1px solid var(--line);
+  padding-left: 10px;
+}
+.job-view h2 {
+  font-size: clamp(29px, 3.4vw, 40px);
+  text-wrap: balance;
+}
+.job-view .active-job {
+  min-height: 2lh;
+}
+.job-history {
+  margin-top: 26px;
+  min-height: 135px;
+}
+.job-history li {
+  border-top: 1px solid var(--line);
+  min-height: 45px;
+  color: var(--dim);
+  justify-content: space-between;
+}
+.job-history small {
+  white-space: nowrap;
+  font-size: 11px;
+}
+.job-actions {
+  flex-wrap: wrap;
+  margin-top: 32px;
+}
+@media (max-width: 760px) {
+  .job-view {
+    max-width: 480px;
+    grid-template-columns: 100%;
+    padding-block: 36px;
+    gap: 30px;
+  }
+  .job-status {
+    gap: 6px;
+    font-size: 11px;
+    flex-wrap: wrap;
+  }
+  .job-album {
+    display: grid;
+    grid-template-columns: 110px 1fr;
+    align-items: end;
+  }
+  .job-art {
+    grid-row: span 2;
+    margin: 0;
+    width: 70px;
+  }
+  .job-album h1 {
+    font-size: 21px;
+  }
+  .job-album p {
+    align-self: start;
+    font-size: 14px;
+    margin-top: 4px;
+  }
+  .job-actions > * {
+    padding-inline: 12px;
+    font-size: 14px;
+  }
+}

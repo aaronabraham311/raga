@@ -13,7 +13,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from runner.arrangement.performance import publish_result
-from runner.arrangement.schemas import ArrangementConfig, ModelConfig
+from runner.arrangement.schemas import ArrangementConfig, ArrangementStep, ModelConfig
+from runner.enums import ArrangementStage
 from scripts.studio_worker_fixture import fixture_job
 from studio.api import create_app
 from studio.enums import BillingStatus, JobStatus, SongVersionOrigin
@@ -138,7 +139,17 @@ def test_real_worker_api_import_generate_reopen_and_no_duplicate_dispatch(
     with TestClient(
         create_app(directory), client=("127.0.0.1", 1), base_url="http://127.0.0.1:8000"
     ) as client:
-        assert client.get(f"/api/v1/jobs/{job_id}").json()["status"] == "completed"
+        job_url = f"/api/v1/jobs/{job_id}"
+        saved = client.get(job_url).json()
+        assert saved["status"] == "completed"
+        stream = client.get(job_url + "/events")
+        assert stream.headers["content-type"].startswith("text/event-stream")
+        assert [
+            json.loads(line[6:])
+            for line in stream.text.splitlines()
+            if line.startswith("data: ")
+        ] == [saved]
+        assert client.get("/api/v1/jobs/" + "0" * 32 + "/events").status_code == 404
         assert client.get(f"/api/v1/song-versions/{version_id}").json() == version
         assert len(list((directory / "jobs").rglob("*.response"))) == 2
 
@@ -187,7 +198,7 @@ def test_running_cancel_waits_for_boundary_and_suppresses_publication(tmp_path):
     library, song_id, _, _ = setup_song(tmp_path)
     entered, release = threading.Event(), threading.Event()
 
-    def executing(library, job, cancelled):
+    def executing(library, job, cancelled, progress):
         entered.set()
         assert release.wait(5)
         assert cancelled()
@@ -385,7 +396,7 @@ def test_restart_reuses_identical_bundle_left_before_database_commit(
 def test_accepted_part_remains_playable_after_cleanup_failure(tmp_path):
     library, song_id, _, _ = setup_song(tmp_path)
 
-    def cleanup_failure(library, job, cancelled):
+    def cleanup_failure(library, job, cancelled, progress):
         fixture_job(library, job, cancelled)
         path = library.root / "jobs" / job.id / "attempt/session.json"
         metadata = json.loads(path.read_text())
@@ -423,3 +434,51 @@ def test_provider_credit_rejection_is_actionable_without_automatic_retry(tmp_pat
         assert calls == [1] and failed.cost_usd == 0
     finally:
         worker.close()
+
+
+def test_job_events_replay_only_recent_public_activity_and_stop_on_failure(
+    tmp_path, monkeypatch
+):
+    library, song_id, _, _ = setup_song(tmp_path)
+    library.close()
+    ready, release = threading.Event(), threading.Event()
+
+    def execute(library, job, cancelled, progress):
+        for turn in range(1, 7):
+            progress(ArrangementStep(stage=ArrangementStage.ARRANGING, turn=turn))
+        ready.set()
+        assert release.wait(5)
+        raise ValueError("private failure text")
+
+    monkeypatch.setattr(
+        "studio.api.GenerationWorker", partial(GenerationWorker, execute=execute)
+    )
+    app = create_app(library.root, generation=SETTINGS)
+    with TestClient(
+        app, client=("127.0.0.1", 1), base_url="http://127.0.0.1:8000"
+    ) as client:
+        job = app.state.jobs.submit(song_id, request())
+        assert ready.wait(5)
+        url = f"/api/v1/jobs/{job.id}"
+        snapshot = client.get(url).json()
+        assert [step["turn"] for step in snapshot["activity"]] == [3, 4, 5, 6]
+        assert "configuration" not in snapshot and "submission" not in snapshot
+        with ThreadPoolExecutor(max_workers=1) as pool:
+            response = pool.submit(client.get, url + "/events")
+            try:
+                deadline = time.monotonic() + 3
+                while job.id not in app.state.jobs._listeners:
+                    assert time.monotonic() < deadline
+                    time.sleep(0.01)
+            finally:
+                release.set()
+            stream = response.result(timeout=5)
+        updates = [
+            json.loads(line[6:])
+            for line in stream.text.splitlines()
+            if line.startswith("data: ")
+        ]
+        assert updates[0] == snapshot
+        assert updates[-1]["status"] == "failed" and not updates[-1]["activity"]
+        assert "private failure text" not in stream.text
+        assert not app.state.jobs._listeners

@@ -55,6 +55,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs/{job_id}/events": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Job Events */
+        get: operations["jobEvents"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/song-versions/{song_version_id}": {
         parameters: {
             query?: never;
@@ -208,6 +225,24 @@ export interface components {
             single_threaded: boolean;
         };
         /**
+         * ArrangementStage
+         * @enum {string}
+         */
+        ArrangementStage: "preparing" | "arranging" | "executing" | "extracting" | "listening" | "rendering" | "saving";
+        /** ArrangementStep */
+        ArrangementStep: {
+            /** Clip Seconds */
+            clip_seconds?: number | null;
+            stage: components["schemas"]["ArrangementStage"];
+            /**
+             * Started At
+             * Format: date-time
+             */
+            started_at?: string;
+            /** Turn */
+            turn?: number | null;
+        };
+        /**
          * ArtifactKind
          * @enum {string}
          */
@@ -247,6 +282,8 @@ export interface components {
         ];
         /** Job */
         Job: {
+            /** Activity */
+            activity?: components["schemas"]["ArrangementStep"][];
             /** @default not_started */
             billing_status: components["schemas"]["BillingStatus"];
             /**
@@ -432,6 +469,11 @@ export interface components {
             imports: boolean;
             /** Models */
             models: components["schemas"]["ModelConfig"][];
+            /**
+             * Offline Fixture
+             * @default false
+             */
+            offline_fixture: boolean;
         };
         /** WideSpanExample */
         WideSpanExample: {
@@ -619,6 +661,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    jobEvents: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                job_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": unknown;
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": components["schemas"]["ApiError"];
                 };
             };
         };

@@ -71,6 +71,10 @@ def seed(library: Library, root: Path) -> None:
             library.import_song_version(source, root / "2", title)
 
 
+class OfflineWorker(GenerationWorker):
+    offline_fixture = True
+
+
 def serve(root: Path, seeded: bool):
     library = Library(root / "library")
     if seeded:
@@ -78,7 +82,8 @@ def serve(root: Path, seeded: bool):
     library.close()
     settings = WorkerSettings(models=[ModelConfig(model_id=model) for model in MODELS])
     with patch(
-        "studio.api.GenerationWorker", partial(GenerationWorker, execute=fixture_job)
+        "studio.api.GenerationWorker",
+        partial(OfflineWorker, execute=partial(fixture_job, walkthrough=True)),
     ):
         uvicorn.run(
             create_app(
@@ -91,6 +96,7 @@ def serve(root: Path, seeded: bool):
             host="127.0.0.1",
             port=PORT,
             proxy_headers=False,
+            timeout_graceful_shutdown=5,
             log_level="warning",
         )
 
