@@ -143,12 +143,16 @@ class AttemptMetadata(VersionedModel):
 
 
 class ModelUsage(SchemaModel):
+    reasoning_tokens: int | None = Field(default=None, ge=0)
     input_tokens: int | None = Field(default=None, ge=0)
     output_tokens: int | None = Field(default=None, ge=0)
     cost_usd: float | None = Field(default=None, ge=0)
 
 
 class ModelResponseMetadata(SchemaModel):
+    status: str | None = Field(default=None, max_length=200)
+    incomplete_reason: str | None = Field(default=None, max_length=200)
+    finish_reason: str | None = Field(default=None, max_length=200)
     model: str | None = Field(default=None, max_length=200)
     provider: str | None = Field(default=None, max_length=200)
     generation_id: str | None = Field(default=None, max_length=200)

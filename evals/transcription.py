@@ -8,9 +8,16 @@ from functools import partial
 from pathlib import Path
 
 from evals.enums import ExecutionKind
+from evals.parsers import parse_direct_revision
 from evals.persistence import save_private
 from evals.requests import RequestArchive
-from evals.schemas import TranscriptionProgram, TrialRequest
+from evals.resources import save_resources
+from evals.schemas import (
+    DirectObservation,
+    DirectRevision,
+    TranscriptionProgram,
+    TrialRequest,
+)
 from evals.transcription_audio import listening_excerpt
 from evals.transcription_model import provider_request, send_request
 from evals.transcription_program import run_cell, save_cell, save_program, start_program
@@ -31,6 +38,7 @@ from runner.schemas import (
     CompletedResult,
     Listen,
     MelodyPrediction,
+    ModelUsage,
     RunPython,
     Submit,
     TranscriptionObservation,
@@ -49,6 +57,19 @@ def instructions(request: TrialRequest) -> str:
         if request.job.task == TranscriptionTask.CHORDS
         else MelodyPrediction
     )
+    if request.mode == TranscriptionMode.DIRECT_MULTITURN:
+        return (
+            f"Transcribe {request.job.task.value} from the {request.job.duration_s}-second recording. "
+            "Use clip-relative seconds and concert pitch. Chords must cover the full clip; use N for silence. "
+            "Original native audio is available on every turn. You have no tools or code execution. "
+            "Return one JSON object with prediction and final fields. "
+            "Set final=false to save a draft and continue revising, or final=true when finished. "
+            "A valid final prediction ends the trial immediately. No revision is required. "
+            f"Schema: {json.dumps(DirectRevision.model_json_schema())}. "
+            f"Limits: {request.route.max_turns} model turns, "
+            f"{request.route.max_output_tokens} total output tokens, "
+            f"{request.route.wall_time_s} seconds."
+        )
     if request.mode == TranscriptionMode.AUTONOMOUS:
         return (
             f"Transcribe chords from the {request.job.duration_s}-second recording at {CLIP_PATH}. "
@@ -255,6 +276,33 @@ class TranscriptionExecutor:
         self.create_sandbox = create_sandbox
 
     def run(self, request: TrialRequest, trace: AttemptTrace) -> TranscriptionResult:
+        if request.mode not in (
+            TranscriptionMode.AUTONOMOUS,
+            TranscriptionMode.DIRECT_MULTITURN,
+        ):
+            return self._run(request, trace)
+        started = time.monotonic()
+        result = None
+        try:
+            result = self._run(
+                request, trace, deadline=started + request.route.wall_time_s
+            )
+            return result
+        finally:
+            save_resources(
+                trace.path,
+                request,
+                time.monotonic() - started,
+                interrupted=result is None,
+            )
+
+    def _run(
+        self,
+        request: TrialRequest,
+        trace: AttemptTrace,
+        *,
+        deadline: float | None = None,
+    ) -> TranscriptionResult:
         autonomous = request.mode == TranscriptionMode.AUTONOMOUS
         if autonomous and request.job.task != TranscriptionTask.CHORDS:
             raise ValueError("autonomous mode currently supports chords")
@@ -265,8 +313,22 @@ class TranscriptionExecutor:
             audio=request.audio,
             max_output_tokens=request.route.max_output_tokens,
         )
-        if request.mode == TranscriptionMode.DIRECT:
-            return self._loop(request, trace, None)
+        if request.mode in (
+            TranscriptionMode.DIRECT,
+            TranscriptionMode.DIRECT_MULTITURN,
+        ):
+            if (
+                request.mode == TranscriptionMode.DIRECT_MULTITURN
+                and request.audio is None
+            ):
+                raise ValueError("multi-turn direct control requires native audio")
+            return self._loop(request, trace, None, deadline=deadline)
+        if (
+            autonomous
+            and request.audio is not None
+            and request.audio != request.sandbox_audio
+        ):
+            raise ValueError("native and sandbox audio must match")
         if request.sandbox_audio is None:
             raise ValueError("agent condition requires audio")
         factory = self.create_sandbox or self._sandbox_factory(request)
@@ -276,7 +338,9 @@ class TranscriptionExecutor:
         result = None
         try:
             with open_clip(factory, request.sandbox_audio, trace=trace) as sandbox:
-                result = self._loop(request, trace, sandbox, program=program)
+                result = self._loop(
+                    request, trace, sandbox, program=program, deadline=deadline
+                )
         except TimeoutError:
             result = _failure(request.job, ErrorCode.TIMEOUT, "sandbox timed out")
         except Exception:
@@ -312,10 +376,17 @@ class TranscriptionExecutor:
         sandbox: Sandbox | None,
         *,
         program: TranscriptionProgram | None = None,
+        deadline: float | None = None,
     ) -> TranscriptionResult:
         remaining = request.route.max_output_tokens
-        deadline = time.monotonic() + request.route.wall_time_s
+        deadline = (
+            deadline
+            if deadline is not None
+            else time.monotonic() + request.route.wall_time_s
+        )
         history: list[TranscriptionObservation] = []
+        drafts: list[DirectObservation] = []
+        no_code = request.mode == TranscriptionMode.DIRECT_MULTITURN
         audio = request.audio
         first: CompletedResult | None = None
         listened_after_first = False
@@ -331,12 +402,19 @@ class TranscriptionExecutor:
             body = provider_request(
                 request,
                 instructions(request),
-                ("" if program is not None else request.prompt)
+                ("" if program is not None or no_code else request.prompt)
                 + "\n"
-                + json.dumps([item.model_dump(mode="json") for item in history]),
+                + json.dumps(
+                    [
+                        item.model_dump(mode="json")
+                        for item in (drafts if no_code else history)
+                    ]
+                ),
                 audio=audio,
                 max_output_tokens=remaining,
             )
+            if (program is not None or no_code) and time.monotonic() >= deadline:
+                break
             call_id = f"model-{turn}"
             archive = RequestArchive.create(trace.path, request, call_id, body)
             trace.record(
@@ -344,13 +422,30 @@ class TranscriptionExecutor:
                 call_id=call_id,
                 text=f"mode={request.mode.value}; max_output_tokens={remaining}; audio_attached={audio is not None}",
             )
+            timeout_s = deadline - time.monotonic()
+            if (program is not None or no_code) and timeout_s <= 0:
+                response = TranscriptionTurn(
+                    usage=ModelUsage(
+                        input_tokens=0, output_tokens=0, reasoning_tokens=0, cost_usd=0
+                    ),
+                    error="deadline elapsed before transport",
+                )
+                archive.save_turn(response)
+                trace.record(
+                    TraceEventKind.MODEL_RESPONSE,
+                    call_id=call_id,
+                    usage=response.usage,
+                    text=response.error,
+                    exit_code=1,
+                )
+                return _failure(
+                    request.job, ErrorCode.TIMEOUT, "deadline elapsed before transport"
+                )
             try:
                 response = (
-                    self.transport(body, deadline - time.monotonic())
+                    self.transport(body, timeout_s)
                     if self.transport is not None
-                    else send_request(
-                        body, deadline - time.monotonic(), archive=archive
-                    )
+                    else send_request(body, timeout_s, archive=archive)
                 )
                 archive.save_turn(response)
             except Exception as exc:
@@ -401,7 +496,34 @@ class TranscriptionExecutor:
                 )
             if time.monotonic() >= deadline:
                 break
-            audio = None
+            audio = request.audio if program is not None or no_code else None
+            if no_code:
+                try:
+                    revision = parse_direct_revision(response.text or "")
+                    result = _prediction(request, revision.prediction.model_dump_json())
+                except ValueError:
+                    feedback = "invalid prediction JSON; repair format"
+                    trace.record(TraceEventKind.VALIDATION_ERROR, text=feedback)
+                else:
+                    trace.record(
+                        TraceEventKind.SUBMISSION,
+                        text=result.prediction.model_dump_json(),
+                    )
+                    write_private_file(
+                        trace.path / f"direct-turn-{turn:04}.json",
+                        result.prediction.model_dump_json(),
+                    )
+                    if revision.final:
+                        return result
+                    feedback = (
+                        "draft accepted; revise or finish within the remaining budget"
+                    )
+                drafts.append(
+                    DirectObservation(
+                        response=redact(response.text or ""), feedback=feedback
+                    )
+                )
+                continue
             action = response.action
             if action is None or (
                 isinstance(action, Listen)
