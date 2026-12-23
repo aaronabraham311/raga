@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import {
   ArrowRight,
   AudioLines,
@@ -87,6 +93,30 @@ export function JobView({ id, offline }: { id: string; offline?: boolean }) {
         : active && current
           ? description(current)
           : job && guidance[job.status];
+  const history = useRef<HTMLOListElement>(null);
+  const lastTop = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => {
+    const list = history.current;
+    const previousTop = lastTop.current;
+    lastTop.current = list?.offsetTop;
+    if (
+      !list ||
+      previousTop === undefined ||
+      matchMedia("(prefers-reduced-motion: reduce)").matches
+    )
+      return;
+    const delta = previousTop - list.offsetTop;
+    if (!delta) return;
+    const motion = list.animate(
+      [{ transform: `translateY(${delta}px)` }, { transform: "translateY(0)" }],
+      {
+        duration: 420,
+        easing: getComputedStyle(list).getPropertyValue("--step-ease"),
+      },
+    );
+    return () => motion.cancel();
+  }, [headline, live]);
+
   const Icon = active
     ? AudioLines
     : job?.status === "completed"
@@ -101,69 +131,71 @@ export function JobView({ id, offline }: { id: string; offline?: boolean }) {
         {!job && !error && <p role="status">Checking job…</p>}
         {job && (
           <>
-            <div>
-              <div className="job-status">
-                <Icon size={19} />
-                <span aria-live="polite">{job.status}</span>
-                {offline && <span>Offline demo</span>}
-                {live && current?.turn && <span>Pass {current.turn}</span>}
-                {live && current?.started_at && (
-                  <StageTimer
-                    key={current.started_at}
-                    start={current.started_at}
-                  />
-                )}
-              </div>
-              <h2
-                className={active ? "active-job" : undefined}
-                aria-live="polite"
-                aria-atomic="true"
-              >
+            <div className="job-status">
+              <Icon size={19} />
+              <span aria-live="polite">{job.status}</span>
+              {offline && <span>Offline demo</span>}
+              {live && current?.turn && <span>Pass {current.turn}</span>}
+              {live && current?.started_at && (
+                <StageTimer
+                  key={current.started_at}
+                  start={current.started_at}
+                />
+              )}
+            </div>
+            <div className="job-summary">
+              <h2 aria-live="polite" aria-atomic="true">
                 <span key={headline}>{headline}</span>
               </h2>
+              {live && (
+                <ol
+                  ref={history}
+                  className="job-history"
+                  aria-label="Recent activity"
+                >
+                  {previous.map((step) => (
+                    <li key={step.started_at}>
+                      <div>
+                        <span>{description(step)}</span>
+                        <small>
+                          {step.turn ? "Pass " + step.turn : "Setup"}
+                        </small>
+                      </div>
+                    </li>
+                  ))}
+                </ol>
+              )}
+              {offline && cancelling ? (
+                <p>
+                  {active
+                    ? "Waiting for the current demo step to finish."
+                    : "Your saved arrangements are still available."}
+                </p>
+              ) : (
+                job.message && <p>{job.message}</p>
+              )}
+              {!offline && job.status === "cancelled" && (
+                <p>In-flight requests may still incur charges.</p>
+              )}
+              {job.billing_status === "unknown" && (
+                <p role="alert">
+                  Model billing is unresolved. Further generation is paused
+                  until the charge is verified.
+                </p>
+              )}
+              {job.cleanup_confirmed === false && (
+                <p role="alert">
+                  Sandbox cleanup was not confirmed. Check the local run record.
+                </p>
+              )}
+              {job.cost_usd != null && (
+                <p>
+                  {offline
+                    ? "Offline demo · No charges"
+                    : "Recorded model cost $" + job.cost_usd.toFixed(4)}
+                </p>
+              )}
             </div>
-            {live && (
-              <ol className="job-history" aria-label="Recent activity">
-                {previous.map((step) => (
-                  <li key={step.started_at}>
-                    <div>
-                      <span>{description(step)}</span>
-                      <small>{step.turn ? "Pass " + step.turn : "Setup"}</small>
-                    </div>
-                  </li>
-                ))}
-              </ol>
-            )}
-            {offline && cancelling ? (
-              <p>
-                {active
-                  ? "Waiting for the current demo step to finish."
-                  : "Your saved arrangements are still available."}
-              </p>
-            ) : (
-              job.message && <p>{job.message}</p>
-            )}
-            {!offline && job.status === "cancelled" && (
-              <p>In-flight requests may still incur charges.</p>
-            )}
-            {job.billing_status === "unknown" && (
-              <p role="alert">
-                Model billing is unresolved. Further generation is paused until
-                the charge is verified.
-              </p>
-            )}
-            {job.cleanup_confirmed === false && (
-              <p role="alert">
-                Sandbox cleanup was not confirmed. Check the local run record.
-              </p>
-            )}
-            {job.cost_usd != null && (
-              <p>
-                {offline
-                  ? "Offline demo · No charges"
-                  : "Recorded model cost $" + job.cost_usd.toFixed(4)}
-              </p>
-            )}
             <div className="job-actions">
               <a
                 className={job.song_version_id ? "primary" : "outline-btn"}
@@ -195,7 +227,7 @@ export function JobView({ id, offline }: { id: string; offline?: boolean }) {
                   }}
                 >
                   <CircleStop />
-                  {cancelling ? "Cancellation requested…" : "Cancel job"}
+                  {cancelling ? "Stopping…" : "Cancel job"}
                 </button>
               )}
             </div>

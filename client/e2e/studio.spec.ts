@@ -210,9 +210,24 @@ test("narrow player opens a completed fixture job and retains prior versions", a
     .first();
   await expect(title).toHaveCSS("animation-name", "slide-step");
   await expect(newest).toHaveCSS("animation-name", /insert-step/);
-  const cancelTop = await button(page, "Cancel job").evaluate(
-    (el) => el.getBoundingClientRect().top,
-  );
+  const layout = () =>
+    page.locator(".job-summary").evaluate((summary) => {
+      const heading = summary.querySelector("h2")!;
+      const list = summary.querySelector("ol")!;
+      const actions = summary.nextElementSibling!;
+      return {
+        gap:
+          list.getBoundingClientRect().top -
+          heading.getBoundingClientRect().bottom,
+        titleSpace:
+          heading.getBoundingClientRect().height -
+          heading.firstElementChild!.getBoundingClientRect().height,
+        controls: actions.getBoundingClientRect().top,
+      };
+    });
+  const planning = await layout();
+  expect(planning.gap).toBeCloseTo(16, 0);
+  expect(planning.titleSpace).toBeCloseTo(0, 0);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.reload();
   await expect(
@@ -221,11 +236,9 @@ test("narrow player opens a completed fixture job and retains prior versions", a
   await expect(title).toHaveCSS("animation-name", "none");
   await expect(newest).toHaveCSS("animation-name", "none");
   await expect(page.locator(".vinyl")).toHaveCSS("animation-name", "none");
-  expect(
-    await button(page, "Cancel job").evaluate(
-      (el) => el.getBoundingClientRect().top,
-    ),
-  ).toBeCloseTo(cancelTop, 0);
+  const reviewing = await layout();
+  expect(reviewing.gap).toBeCloseTo(16, 0);
+  expect(reviewing.controls).toBeCloseTo(planning.controls, 0);
   await expect(page.getByLabel("Recent activity")).toContainText(
     "Preparing an audio excerpt",
   );
