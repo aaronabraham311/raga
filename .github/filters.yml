@@ -1,13 +1,14 @@
 shared: &shared
-  - '.github/filters.yml'
   - '.github/workflows/python-checks.yml'
   - '.github/actions/**'
   - '.python-version'
-  - 'pyproject.toml'
   - 'uv.lock'
 
 python:
   - *shared
+  - '.github/filters.yml'
+  - 'pyproject.toml'
+  - 'pytest.ini'
   - '**/*.{py,pyi}'
   - 'runner/**'
   - 'evals/**'

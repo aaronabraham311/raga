@@ -41,6 +41,7 @@ class SignalChecks(unittest.TestCase):
                     result = estimate(
                         tone_chord([48 + root, 48 + root + third, 55 + root]), 11025
                     )
+                    self.assertTrue(result)
                     self.assertTrue(
                         all(s["chord"] == name + suffix for s in result), result
                     )
@@ -53,6 +54,7 @@ class SignalChecks(unittest.TestCase):
 
     def test_cd_rate_input(self):
         result = estimate(tone_chord([48, 52, 55], rate=44100), 44100)
+        self.assertTrue(result)
         self.assertTrue(all(s["chord"] == "C" for s in result), result)
 
     def test_progression_and_boundaries(self):
