@@ -56,25 +56,15 @@ test("find, switch and reopen a saved version without generating", async ({
 test("both decoded tracks share the playhead through mix, seek, loop, rate and end changes", async ({
   page,
 }) => {
-  // Observe the real Web Audio graph without substituting the clock or output.
   await page.addInitScript(() => {
-    const start = AudioBufferSourceNode.prototype.start;
+    const create = AudioContext.prototype.createMediaElementSource;
     const sets = AudioParam.prototype.setTargetAtTime;
-    const starts: number[][] = [],
+    const media: HTMLMediaElement[] = [],
       levels: number[] = [];
-    Object.assign(window, { starts, levels });
-    AudioBufferSourceNode.prototype.start = function (...args) {
-      const buffer = this.buffer!;
-      starts.push([
-        buffer.numberOfChannels,
-        +buffer.getChannelData(0).some(Boolean),
-        +buffer.getChannelData(1).some(Boolean),
-        args[1] ?? 0,
-        this.loopStart,
-        this.loopEnd,
-        this.playbackRate.value,
-      ]);
-      return start.apply(this, args);
+    Object.assign(window, { media, levels });
+    AudioContext.prototype.createMediaElementSource = function (element) {
+      media.push(element);
+      return create.call(this, element);
     };
     AudioParam.prototype.setTargetAtTime = function (...args) {
       levels.push(args[0]);
@@ -101,14 +91,24 @@ test("both decoded tracks share the playhead through mix, seek, loop, rate and e
   await button(page, "Play").click();
   await expect.poll(() => clock(page)).toBeGreaterThan(1.35);
   await expect.poll(() => clock(page)).toBeLessThan(1.25);
-  const { starts, levels } = await page.evaluate(() => {
-    const { starts, levels } = window as unknown as {
-      starts: number[][];
+  const { state, levels } = await page.evaluate(() => {
+    const { media, levels } = window as unknown as {
+      media: HTMLMediaElement[];
       levels: number[];
     };
-    return { starts, levels };
+    const element = media.at(-1)!;
+    return {
+      state: [
+        element.duration,
+        element.loop,
+        element.playbackRate,
+        element.preservesPitch,
+      ],
+      levels,
+    };
   });
-  expect(starts.at(-1)).toEqual([2, 1, 1, 1, 1, 1.6, 0.75]);
+  expect(state[0]).toBeCloseTo(0.6, 4);
+  expect(state.slice(1)).toEqual([true, 0.75, true]);
   expect(levels.slice(-2)).toEqual([0.25, 0.7]);
   await seek(page).fill("15.85");
   await expect(button(page, "Play")).toBeVisible();
