@@ -344,7 +344,7 @@ export default function Studio() {
                 <span className="jobs-count">{activeJobs}</span>
               )}
             </a>
-            {!match && route !== "jobs" && (
+            {!match && (
               <button className="primary" onClick={() => modal(true)}>
                 <Plus />
                 Import song
