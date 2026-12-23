@@ -41,7 +41,8 @@ class RequestArchive:
             ).hexdigest(),
             model=request.route.model,
             provider=request.route.provider,
-            direct=request.mode == TranscriptionMode.DIRECT,
+            direct=request.mode
+            in (TranscriptionMode.DIRECT, TranscriptionMode.DIRECT_MULTITURN),
             max_output_tokens=body["max_output_tokens"],
             started_at=datetime.now(UTC),
         )
@@ -66,7 +67,8 @@ class RequestArchive:
                 request.trial_id,
                 request.route.model,
                 request.route.provider,
-                request.mode == TranscriptionMode.DIRECT,
+                request.mode
+                in (TranscriptionMode.DIRECT, TranscriptionMode.DIRECT_MULTITURN),
             )
             or self.path.name != intent.call_id
             or intent.max_output_tokens > request.route.max_output_tokens

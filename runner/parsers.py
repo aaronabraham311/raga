@@ -34,6 +34,9 @@ def parse_openrouter_turn(raw_json: bytes) -> ModelTurn:
         input_tokens=reported_usage.get("input_tokens"),
         output_tokens=reported_usage.get("output_tokens"),
         cost_usd=reported_usage.get("cost"),
+        reasoning_tokens=(reported_usage.get("output_tokens_details") or {}).get(
+            "reasoning_tokens"
+        ),
     )
     routing = response.get("openrouter_metadata") or {}
     endpoints = routing.get("endpoints") or {}
@@ -46,6 +49,9 @@ def parse_openrouter_turn(raw_json: bytes) -> ModelTurn:
         None,
     )
     model_response = ModelResponseMetadata(
+        status=response.get("status"),
+        incomplete_reason=(response.get("incomplete_details") or {}).get("reason"),
+        finish_reason=response.get("finish_reason"),
         model=response.get("model"),
         provider=provider,
         generation_id=response.get("id"),
