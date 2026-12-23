@@ -138,6 +138,15 @@ jobs:
           npx playwright install --with-deps --only-shell chromium
           npm run test:e2e
 
+      - name: Upload browser failure evidence
+        if: failure()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: studio-browser-failures
+          path: client/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
   database:
     name: Database migrations and schema
     needs: changes
