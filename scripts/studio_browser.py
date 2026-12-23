@@ -39,15 +39,15 @@ TITLES = (
 
 
 PROGRESSION = (
-    (0, 2, "Am", "Bm", (-1, 0, 2, 2, 1, 0)),
-    (2, 3, "C", "D", (-1, 3, 2, 0, 1, 0)),
-    (3, 4, "G", "A", (3, 2, 0, 0, 0, 3)),
-    (4, 6, "Em", "F#m", (0, 2, 2, 0, 0, 0)),
-    (6, 8, "Am", "Bm", (-1, 0, 2, 2, 1, 0)),
-    (8, 10, "C", "D", (-1, 3, 2, 0, 1, 0)),
-    (10, 12, "G", "A", (3, 2, 0, 0, 3, 3)),
-    (12, 14, "Em", "F#m", (0, 2, 2, 0, 0, 0)),
-    (14, 16, "Am", "Bm", (-1, 0, 2, 2, 1, 0)),
+    (0, 2, "Am", "Bm", (-1, 0, 2, 2, 1, 0), (0, 0, 2, 3, 1, 0)),
+    (2, 3, "C", "D", (-1, 3, 2, 0, 1, 0), (0, 3, 2, 0, 1, 0)),
+    (3, 4, "G", "A", (3, 2, 0, 0, 0, 3), (3, 2, 0, 0, 0, 4)),
+    (4, 6, "Em", "F#m", (0, 2, 2, 0, 0, 0), (0, 2, 3, 0, 0, 0)),
+    (6, 8, "Am", "Bm", (-1, 0, 2, 2, 1, 0), (0, 0, 2, 3, 1, 0)),
+    (8, 10, "C", "D", (-1, 3, 2, 0, 1, 0), (0, 3, 2, 0, 1, 0)),
+    (10, 12, "G", "A", (3, 2, 0, 0, 3, 3), (2, 1, 0, 0, 3, 4)),
+    (12, 14, "Em", "F#m", (0, 2, 2, 0, 0, 0), (0, 2, 3, 0, 0, 0)),
+    (14, 16, "Am", "Bm", (-1, 0, 2, 2, 1, 0), (0, 0, 2, 3, 1, 0)),
 )
 
 
@@ -67,8 +67,9 @@ def seed(library: Library, root: Path) -> None:
                     end=end,
                     chord=concert if capo else shape,
                     frets=list(frets),
+                    fingers=list(fingers),
                 )
-                for start, end, shape, concert, frets in PROGRESSION
+                for start, end, shape, concert, frets, fingers in PROGRESSION
             ],
             sections=[
                 PerformanceSection(start=0, end=8, name="Verse"),
@@ -76,7 +77,7 @@ def seed(library: Library, root: Path) -> None:
             ],
             events=[
                 (step * 0.5, string, fret + capo, length, 0.62)
-                for start, end, _, _, frets in PROGRESSION
+                for start, end, _, _, frets, _ in PROGRESSION
                 for step in range(start * 2, end * 2)
                 if step % 8 < 7
                 for string, length in (
