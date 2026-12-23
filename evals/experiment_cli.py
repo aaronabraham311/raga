@@ -5,6 +5,7 @@ from pathlib import Path
 from evals.enums import ExecutionKind, ExperimentMode
 from evals.experiment import run_experiment
 from evals.experiment_plan import create_experiment_plan, trial_ledger
+from evals.experiment_queue import run_queue
 from evals.parsers import parse_experiment_plan
 from evals.pilot import create_pilot_plan
 from evals.schemas import ModelRoute, TrialRequest, TrialResponse
@@ -44,6 +45,46 @@ class OfflineMock:
         )
 
 
+def _execution_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "plan",
+        type=Path,
+        help="Frozen plan, or JSON queue configuration for the queue command.",
+    )
+    parser.add_argument("root", type=Path)
+    parser.add_argument(
+        "--mode",
+        choices=["preview", "run", "mock", "replay", "score-only"],
+        default="preview",
+        help="run dispatches provider requests with explicit budget and transfer permissions; preview makes no inference; mock uses constant zero-cost responses; replay reads saved grades; score-only rebuilds grades from saved predictions.",
+    )
+    parser.add_argument(
+        "--budget-usd",
+        type=float,
+        help="Explicit approved model budget per experiment; excludes sandbox charges and is not a shared queue cap.",
+    )
+    parser.add_argument(
+        "--estimated-attempt-cost-usd",
+        type=float,
+        help="Existing per-trial cost estimate, including all agent turns; shared cross-experiment accounting is not applied.",
+    )
+    parser.add_argument(
+        "--stop-after", type=int, help="Maximum new attempts this invocation."
+    )
+    parser.add_argument(
+        "--retry-failed",
+        action="store_true",
+        help="Explicitly retry failed/interrupted trials after any unknown charges are reconciled.",
+    )
+    parser.add_argument(
+        "--reconcile",
+        action="append",
+        default=[],
+        metavar="ATTEMPT_ID=TOTAL_USD",
+        help="Record the verified total cost of an attempt with missing billing data.",
+    )
+
+
 def main(argv: list[str]) -> None:
     parser = argparse.ArgumentParser(
         description="Freeze, preview, execute and replay private experiment trials."
@@ -63,7 +104,7 @@ def main(argv: list[str]) -> None:
             "  python -m evals.batch experiment runs/one/plan.json runs/one --mode preview\n\n"
             "Condition text in a recording prompt file overrides common text.\n"
             "Freeze after editing or committing. Changes to frozen inputs or code\n"
-            "require a new plan and run directory. Keep private files under runs/\n"
+            "require a new plan, explicit new experiment_id and run directory. Keep private files under runs/\n"
             "and datasets/. Provider routes require a capability snapshot and explicit transfer permissions."
         ),
     )
@@ -100,39 +141,13 @@ def main(argv: list[str]) -> None:
         help="Preview, execute, mock, replay or score a frozen plan.",
         description="Use the original local audio, references and source revision. Completed predictions are never dispatched again, including after grading failures.",
     )
-    experiment.add_argument("plan", type=Path)
-    experiment.add_argument("root", type=Path)
-    experiment.add_argument(
-        "--mode",
-        choices=["preview", "run", "mock", "replay", "score-only"],
-        default="preview",
-        help="run dispatches provider requests with explicit budget and transfer permissions; preview makes no inference; mock uses constant zero-cost responses; replay reads saved grades; score-only rebuilds grades from saved predictions.",
+    queue = commands.add_parser(
+        "queue",
+        help="Run an ordered collection of frozen experiments serially and resume it safely.",
+        description='JSON: {"v": 1, "plans": ["guidance-plan.json", "repeatability-plan.json"]}. Paths resolve from the queue file. Experiments bind to one archive across all worktrees of this repository. RAGA_EXPERIMENT_REGISTRY explicitly selects a separate registry scope.',
     )
-    experiment.add_argument(
-        "--budget-usd",
-        type=float,
-        help="Explicit approved model budget for provider execution; excludes sandbox charges.",
-    )
-    experiment.add_argument(
-        "--estimated-attempt-cost-usd",
-        type=float,
-        help="Conservative reservation per trial, including all agent turns.",
-    )
-    experiment.add_argument(
-        "--stop-after", type=int, help="Maximum new attempts this invocation."
-    )
-    experiment.add_argument(
-        "--retry-failed",
-        action="store_true",
-        help="Explicitly retry failed/interrupted trials after any unknown charges are reconciled.",
-    )
-    experiment.add_argument(
-        "--reconcile",
-        action="append",
-        default=[],
-        metavar="ATTEMPT_ID=TOTAL_USD",
-        help="Record the verified total cost of an attempt with missing billing data.",
-    )
+    _execution_arguments(experiment)
+    _execution_arguments(queue)
     try:
         args = parser.parse_args(argv)
         if args.command in ("plan", "pilot"):
@@ -167,7 +182,6 @@ def main(argv: list[str]) -> None:
                 )
             )
             return
-        plan = parse_experiment_plan(args.plan.read_bytes())
         reconciliations = {}
         for item in args.reconcile:
             attempt_id, cost = item.split("=", 1)
@@ -176,6 +190,32 @@ def main(argv: list[str]) -> None:
             reconciliations[attempt_id] = float(cost)
         mock = args.mode == "mock"
         provider = args.mode == "run"
+        if args.command == "queue" and reconciliations:
+            raise ValueError(
+                "reconcile the individual experiment archive, then resume the queue"
+            )
+        if args.command == "queue":
+            report = run_queue(
+                args.plan,
+                args.root,
+                mode=ExperimentMode.RUN
+                if mock or provider
+                else ExperimentMode(args.mode),
+                executor=OfflineMock()
+                if mock
+                else TranscriptionExecutor()
+                if provider
+                else None,
+                budget_usd=1.0 if mock else args.budget_usd,
+                estimated_attempt_cost_usd=0.01
+                if mock
+                else args.estimated_attempt_cost_usd,
+                max_trials=args.stop_after,
+                retry_failed=args.retry_failed,
+            )
+            print(report.model_dump_json(indent=2))
+            return
+        plan = parse_experiment_plan(args.plan.read_bytes())
         report = run_experiment(
             args.root,
             plan,

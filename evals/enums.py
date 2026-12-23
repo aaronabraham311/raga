@@ -41,3 +41,4 @@ class ExperimentStop(StrEnum):
     BUDGET_LIMIT = "budget_limit"
     RECONCILIATION_REQUIRED = "reconciliation_required"
     TRIAL_LIMIT = "trial_limit"
+    ROUTE_CHANGED = "route_changed"
