@@ -276,3 +276,38 @@ def test_invalid_chord_voicing_rejected(tmp_path, change):
     )
     with pytest.raises(ValueError, match="chords"):
         submit_bytes(json.dumps(score).encode(), 1, tmp_path / "bad.wav")
+
+
+@pytest.mark.parametrize("fingers", [None, "missing"])
+def test_saved_frets_require_fingers_on_submission_but_old_results_open(
+    tmp_path, fingers
+):
+    change: dict[str, object] = dict(
+        start=0,
+        end=1,
+        chord="B7/D#",
+        frets=[-1, -1, 1, 2, 0, 2],
+        fingers=[0, 0, 1, 2, 0, 3],
+    )
+    score = dict(
+        guide="Synthetic",
+        events=[[0, 4, 1, 0.2, 0.5]],
+        measures=[dict(start=0, end=1, numerator=4, denominator=4)],
+        chords=[change],
+    )
+    target = tmp_path / "guitar.wav"
+    accepted = submit_bytes(json.dumps(score).encode(), 1, target).model_dump()
+    previous_audio = target.read_bytes()
+    for chord in (change, accepted["score"]["chords"][0]):
+        if fingers is None:
+            chord["fingers"] = None
+        else:
+            del chord["fingers"]
+    with pytest.raises(
+        ValueError, match=r"chords\[0\]: Supply fingers for the saved frets"
+    ):
+        submit_bytes(json.dumps(score).encode(), 1, target)
+    assert target.read_bytes() == previous_audio
+    reopened = parse_accepted_result(json.dumps(accepted).encode())
+    assert reopened.score.chords[0].fingers is None
+    assert reopened.score.chords[0].frets == change["frets"]
