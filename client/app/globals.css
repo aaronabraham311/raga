@@ -136,6 +136,137 @@ header {
   font-weight: 450;
   margin-left: 6px;
 }
+.studio-nav {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+}
+.studio-nav > a {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  color: var(--dim);
+  font-weight: 600;
+}
+.studio-nav > a:hover,
+.studio-nav > a[aria-current] {
+  color: var(--blue);
+}
+.jobs-count {
+  background: var(--blue);
+  color: white;
+  border-radius: 20px;
+  padding: 1px 6px;
+  font-size: 12px;
+}
+.jobs-page {
+  padding-block: 60px;
+  max-width: 1000px;
+}
+.jobs-heading {
+  margin-bottom: 44px;
+}
+.jobs-heading h1 {
+  font-size: clamp(56px, 6vw, 80px);
+  margin-bottom: 12px;
+}
+.jobs-heading p,
+.job-row-info p,
+.job-row-info time {
+  color: var(--dim);
+}
+.jobs-page section + section {
+  margin-top: 44px;
+}
+.jobs-page h2,
+.song-jobs h2 {
+  font-size: 20px;
+  margin-bottom: 16px;
+}
+.jobs-list {
+  border-top: 1px solid var(--line);
+}
+.job-row {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+  padding: 22px 8px;
+  border-bottom: 1px solid var(--line);
+}
+.job-row:hover {
+  background: #efeee8;
+}
+.job-marker {
+  background: #eaeae4;
+  padding: 12px;
+  border-radius: 50%;
+}
+.job-marker.active {
+  color: var(--blue);
+  background: #243de110;
+}
+.job-row-info {
+  min-width: 0;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+.job-row h3 {
+  font-family: var(--display);
+  font-size: 18px;
+  font-weight: 700;
+}
+.job-row-info p {
+  margin-block: 4px;
+  font-size: 14px;
+}
+.job-row-info time {
+  font-size: 12px;
+}
+.job-row-status {
+  font: 12px var(--mono);
+}
+.jobs-empty {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 18px;
+  padding: 28px 0;
+  color: var(--dim);
+}
+.jobs-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px;
+  padding-block: 20px;
+}
+.song-jobs {
+  padding-top: 28px;
+}
+@media (max-width: 600px) {
+  .top:has(.studio-nav) {
+    height: auto;
+    min-height: 80px;
+    flex-wrap: wrap;
+    gap: 12px;
+    padding-block: 16px;
+  }
+  .studio-nav {
+    gap: 16px;
+  }
+  .job-row {
+    gap: 10px;
+    padding-inline: 0;
+  }
+  .job-marker {
+    display: none;
+  }
+  .job-row-status {
+    max-width: 85px;
+    overflow-wrap: anywhere;
+  }
+}
 .local {
   color: var(--dim);
   gap: 8px;

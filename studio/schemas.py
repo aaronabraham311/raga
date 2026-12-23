@@ -113,6 +113,11 @@ class Job(Schema):
     message: str | None = None
 
 
+class JobSummary(Job):
+    song_title: str
+    created_at: str
+
+
 class StoredJob(Job):
     submission: JobRequest
     configuration: GenerationConfiguration

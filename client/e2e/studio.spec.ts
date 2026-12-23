@@ -218,12 +218,49 @@ test("import a WAV, reject invalid audio and cancel a queued or running fixture 
     model: { model_id: "fixture/slow" },
   });
   await expect(page.getByText("running", { exact: true })).toBeVisible();
+  const jobURL = page.url();
+  await page.getByRole("link", { name: /^Jobs/ }).click();
+  await expect(
+    page.getByRole("heading", { name: "Jobs", exact: true }),
+  ).toBeVisible();
+  const active = page.getByRole("region", { name: "In progress" });
+  await expect(
+    active.getByRole("link", { name: /Studio Sketch/ }),
+  ).toContainText("running");
+  await page.reload();
+  await active.getByRole("link", { name: /Studio Sketch/ }).click();
+  await expect(page).toHaveURL(jobURL);
+  await page.getByRole("link", { name: "Return to song" }).click();
+  await page
+    .getByRole("region", { name: "Arrangement jobs" })
+    .getByRole("link", { name: /Studio Sketch/ })
+    .click();
+  await expect(page).toHaveURL(jobURL);
+  expect(jobs).toHaveLength(1);
   await page.route("**/jobs/*/events", (route) => route.abort());
   const fallback = page.waitForResponse(/\/jobs\/[a-f0-9]{32}$/);
   await page.reload();
   expect((await fallback).ok()).toBeTruthy();
   await button(page, "Cancel job").click();
   await expect(page.getByText("cancelled", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: /^Jobs/ }).click();
+  await expect(page.getByRole("region", { name: "Past jobs" })).toContainText(
+    "cancelled",
+  );
+  await expect(page.getByText("No arrangements in progress.")).toBeVisible();
+  await page.route("**/api/v1/jobs?*", (route) =>
+    route.fulfill({ status: 503 }),
+  );
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(
+    "Job updates paused",
+  );
+  await expect(page.getByRole("region", { name: "Past jobs" })).toContainText(
+    "cancelled",
+  );
+  await page.unroute("**/api/v1/jobs?*");
+  await button(page, "Refresh jobs").click();
+  await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
+  expect(jobs).toHaveLength(1);
 });
 
 test("narrow player opens a completed fixture job and retains prior versions", async ({
@@ -252,6 +289,18 @@ test("narrow player opens a completed fixture job and retains prior versions", a
     "text/event-stream",
   );
   await page.reload();
+  await page.getByRole("link", { name: /^Jobs/ }).click();
+  await expect(page.getByRole("region", { name: "Past jobs" })).toContainText(
+    "completed",
+    { timeout: 15000 },
+  );
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
+  await page
+    .getByRole("region", { name: "Past jobs" })
+    .getByRole("link", { name: /Dusk on the Ghats/ })
+    .click();
   await page.getByText("Open arrangement").click();
   expect(polls).toEqual([]);
   await expect(

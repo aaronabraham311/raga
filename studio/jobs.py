@@ -15,7 +15,7 @@ from .parsers import (
     parse_job_ledger,
     parse_job_request,
 )
-from .schemas import GenerationConfiguration, Job, JobRequest, StoredJob
+from .schemas import GenerationConfiguration, Job, JobRequest, JobSummary, StoredJob
 from .store import Conflict, CorruptLibrary, Library, NotFound, _configuration_id, _id
 
 ACTIVE = (JobStatus.QUEUED, JobStatus.RUNNING)
@@ -56,6 +56,30 @@ class Jobs:
             if row is None:
                 raise NotFound("Unknown job")
             return _stored(row)
+
+    def list_jobs(self, *, limit: int = 100, offset: int = 0) -> list[JobSummary]:
+        if not 1 <= limit <= 100 or offset < 0:
+            raise ValueError("Invalid pagination")
+        with Session(self.library.engine) as session:
+            rows = session.execute(
+                select(JobRecord, SongRecord.title)
+                .join(SongRecord, JobRecord.song_id == SongRecord.id)
+                .order_by(
+                    JobRecord.status.in_(ACTIVE).desc(),
+                    JobRecord.created_at.desc(),
+                    JobRecord.id.desc(),
+                )
+                .limit(limit)
+                .offset(offset)
+            ).all()
+            return [
+                JobSummary(
+                    **public_job(_stored(row)).model_dump(),
+                    song_title=title,
+                    created_at=row.created_at,
+                )
+                for row, title in rows
+            ]
 
     def submit(
         self, song_id: str, request: JobRequest, configuration: GenerationConfiguration
