@@ -13,8 +13,10 @@ from runner.arrangement.performance import publish_result
 from runner.arrangement.schemas import (
     ModelConfig,
     PerformanceMeasure,
+    PerformanceSection,
     PerformanceSubmission,
 )
+from runner.schemas import ChordEvent
 from scripts.studio_worker_fixture import MODELS, fixture_job
 from studio.api import create_app
 from studio.launch import client_directory, demo_directory
@@ -36,6 +38,19 @@ TITLES = (
 )
 
 
+PROGRESSION = (
+    (0, 2, "Am", "Bm", (-1, 0, 2, 2, 1, 0)),
+    (2, 3, "C", "D", (-1, 3, 2, 0, 1, 0)),
+    (3, 4, "G", "A", (3, 2, 0, 0, 0, 3)),
+    (4, 6, "Em", "F#m", (0, 2, 2, 0, 0, 0)),
+    (6, 8, "Am", "Bm", (-1, 0, 2, 2, 1, 0)),
+    (8, 10, "C", "D", (-1, 3, 2, 0, 1, 0)),
+    (10, 12, "G", "A", (3, 2, 0, 0, 0, 3)),
+    (12, 14, "Em", "F#m", (0, 2, 2, 0, 0, 0)),
+    (14, 16, "Am", "Bm", (-1, 0, 2, 2, 1, 0)),
+)
+
+
 def seed(library: Library, root: Path) -> None:
     """Synthetic recordings and performances only. Exercise the real importer."""
     for capo in (0, 2):
@@ -46,17 +61,27 @@ def seed(library: Library, root: Path) -> None:
                 if capo
                 else "Pick softly with your thumb. Let the open strings ring."
             ),
+            chords=[
+                ChordEvent(start=start, end=end, chord=concert if capo else shape)
+                for start, end, shape, concert, _ in PROGRESSION
+            ],
+            sections=[
+                PerformanceSection(start=0, end=8, name="Verse"),
+                PerformanceSection(start=8, end=16, name="Refrain"),
+            ],
             events=[
                 (step * 0.5, string, fret + capo, length, 0.62)
-                for step in range(DURATION * 2)
+                for start, end, _, _, frets in PROGRESSION
+                for step in range(start * 2, end * 2)
                 if step % 8 < 7
-                for string, fret, length in (
-                    [(5, 0, 1.6), (2, 1, 0.8)]
+                for string, length in (
+                    [(5, 1.6), (2, 0.8)]
                     if step % 8 == 0
-                    else [(3, 2, 0.65), (1, 0, 0.4)]
+                    else [(3, 0.65), (1, 0.4)]
                     if step % 2
-                    else [(4, 2, 0.75), (2, 1, 0.6)]
+                    else [(4, 0.75), (2, 0.6)]
                 )
+                if (fret := frets[6 - string]) >= 0
             ],
             measures=[
                 PerformanceMeasure(

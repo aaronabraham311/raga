@@ -11,6 +11,7 @@ from runner.enums import (
     ProviderDataCollection,
     RequestState,
 )
+from runner.schemas import ChordEvent, TimedEvent
 
 
 class ArrangementStep(BaseModel):
@@ -158,12 +159,18 @@ class PerformanceMeasure(BaseModel):
     denominator: int = Field(ge=1, le=64)
 
 
+class PerformanceSection(TimedEvent):
+    name: str = Field(pattern=r"\S", max_length=80)
+
+
 class PerformanceGuide(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
 
     capo: int = Field(default=0, ge=0, le=7)
     guide: str = Field(pattern=r"\S")
     measures: list[PerformanceMeasure] = Field(min_length=1, max_length=10000)
+    chords: list[ChordEvent] = Field(default_factory=list, max_length=30000)
+    sections: list[PerformanceSection] = Field(default_factory=list, max_length=10000)
 
 
 class PerformanceSubmission(PerformanceGuide):

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from "./fixtures";
+import { importer, Settings } from "@coderline/alphatab";
 import { readFile } from "node:fs/promises";
 
 const button = (page: Page, name: string) =>
@@ -260,4 +261,87 @@ test("narrow player opens a completed fixture job and retains prior versions", a
   await button(page, "Play").click();
   await expect.poll(() => clock(page)).toBeGreaterThan(0.1);
   await button(page, "Pause").click();
+});
+
+test("capo shapes, chord changes and engraved tab follow one playback position", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await openSong(page);
+  await expect(button(page, "Chords")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByRole("img", { name: /Am low to high/ })).toBeVisible();
+  await expect(page.getByText("Sounds Bm")).toBeVisible();
+  await page.getByRole("button", { name: /Measure 2 · G at/ }).click();
+  expect(await clock(page)).toBe(3);
+  await expect(page.getByTestId("shape")).toHaveText("G");
+  await expect(page.getByText("Sounds A")).toBeVisible();
+  await button(page, "Tab").click();
+  const cursor = page.locator(".beat-cursor");
+  await expect(page.locator(".tab-paper svg").first()).toBeVisible();
+  await expect(cursor).toHaveAttribute("data-bar", "2");
+  expect(await clock(page)).toBe(3);
+  await expect(page.locator('.fret-target[data-hit="true"]')).toHaveCount(2);
+  const upcoming = page.locator('.fret-target[data-hit="false"]');
+  await expect(upcoming).toHaveCount(0);
+  const x = (await cursor.boundingBox())!.x;
+  await seek(page).fill("2.5");
+  await expect(page.getByTestId("shape")).toHaveText("C");
+  await expect(upcoming).toHaveCount(2);
+  await expect(upcoming.first()).toBeVisible();
+  await expect
+    .poll(async () => (await cursor.boundingBox())!.x)
+    .toBeLessThan(x);
+  await seek(page).fill("8.25");
+  await expect(cursor).toBeHidden();
+  await page.getByLabel("Jump to section").selectOption({ label: "Verse" });
+  expect(await clock(page)).toBe(0);
+  await button(page, "Play").click();
+  await expect(cursor).toBeVisible();
+  await button(page, "Chords").click();
+  await expect(button(page, "Pause")).toBeVisible();
+  await button(page, "Pause").click();
+  await page.setViewportSize({ width: 375, height: 760 });
+  await button(page, "Tab").click();
+  await expect(cursor).toBeVisible();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(375);
+  await button(page, "Export").click();
+  const pending = page.waitForEvent("download");
+  await button(page, "Guitar Pro").click();
+  const download = await pending;
+  expect(download.suggestedFilename()).toBe("arrangement.gp");
+  const bytes = await readFile(await download.path());
+  const gp = importer.ScoreLoader.loadScoreFromBytes(bytes, new Settings());
+  const staff = gp.tracks[0].staves[0];
+  expect(staff.capo).toBe(2);
+  expect(staff.bars).toHaveLength(8);
+  expect(
+    staff.bars[1].voices[0].beats[0].notes.map((n) => n.fret).sort(),
+  ).toEqual([1, 2]);
+  expect(gp.masterBars[2].timeSignatureNumerator).toBe(7);
+  expect(errors).toEqual([]);
+});
+
+test("an older arrangement opens on tab without inferred chords or motion", async ({
+  page,
+}) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.route("**/api/v1/song-versions/*", async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    delete json.performance.score.chords;
+    delete json.performance.score.sections;
+    await route.fulfill({ response, json });
+  });
+  await openSong(page);
+  await expect(button(page, "Tab")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByText(/No chord labels saved/)).toBeVisible();
+  await seek(page).fill("2");
+  await expect(page.locator(".beat-cursor")).toBeVisible();
+  await expect(page.locator(".targets")).toBeHidden();
+  await button(page, "Live").click();
+  await expect(page.getByText("Upcoming frets")).toBeVisible();
+  expect(await clock(page)).toBe(2);
 });

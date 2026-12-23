@@ -48,6 +48,7 @@ def fixture_job(library, job, cancelled, progress=None, *, walkthrough=False):
     submission = dict(
         capo=0,
         guide="Offline worker fixture. Synthetic picking verifies the application flow; this is not a transcription of the recording.",
+        chords=[dict(start=0, end=duration, chord="Am")],
         measures=[
             dict(
                 start=float(t),

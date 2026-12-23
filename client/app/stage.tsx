@@ -1,4 +1,7 @@
-import { useMemo } from "react";
+import { ChordSheet, Cue } from "./chords";
+import { chartFor, indexAt } from "./harmony";
+import { Tab } from "./tab";
+import { useMemo, useState, useCallback, useRef, useEffect } from "react";
 import type { Version } from "./api";
 
 type Event = Version["performance"]["events"][number];
@@ -29,7 +32,22 @@ export function Stage({
 }) {
   const { events, score, metrics } = version.performance;
   const measures = score.measures;
-  const measureIndex = measures.findIndex((m) => m.start <= now && now < m.end);
+  const chart = useMemo(
+    () => chartFor(score, metrics.duration),
+    [score, metrics.duration],
+  );
+  const [mode, select] = useState(chart.chords.length ? "Chords" : "Tab");
+  const row = chart.rows[indexAt(chart.rows, now)];
+  const selected = row?.cells[indexAt(row.cells, now)]?.start ?? -1;
+  const section = chart.sections[indexAt(chart.sections, now)];
+  const jump = useRef(seek);
+  useEffect(() => {
+    jump.current = seek;
+  }, [seek]);
+  const go = useCallback((t: number) => jump.current(t), []);
+  const active: React.ReactNode[] = [];
+  const at = indexAt(measures, now);
+  const measureIndex = measures[at]?.start <= now ? at : -1;
   const currentMeasure = measures[measureIndex];
   const rows = useMemo(() => strings(events), [events]);
   let sounding = false;
@@ -44,7 +62,26 @@ export function Stage({
     }
     const current =
       now < metrics.duration && notes[lo]?.start <= now ? notes[lo] : null;
-    if (current) sounding = true;
+    if (current) {
+      sounding = true;
+      active.push(
+        <b
+          key={i}
+          aria-label={
+            "String " +
+            (i + 1) +
+            ", fret " +
+            current.fret +
+            " absolute, " +
+            (current.fret - score.capo) +
+            " relative"
+          }
+        >
+          {i + 1}·{current.fret - score.capo}
+        </b>,
+      );
+    }
+    if (mode !== "Live") return null;
     const upcoming = [];
     for (let k = lo; k < notes.length && notes[k].start < now + 4; k++) {
       const note = notes[k];
@@ -83,6 +120,17 @@ export function Stage({
     <section className="stage" aria-label="Live guitar part">
       <div className="wrap">
         <div className="measure-position">
+          <div className="view-select" role="group" aria-label="Practice view">
+            {["Chords", "Tab", "Live"].map((name) => (
+              <button
+                key={name}
+                aria-pressed={mode === name}
+                onClick={() => select(name)}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
           <span data-testid="measure-position">
             {currentMeasure
               ? `Measure ${measureIndex + 1} of ${measures.length} · ${currentMeasure.numerator}/${currentMeasure.denominator}`
@@ -92,6 +140,31 @@ export function Stage({
                   ? "After last measure"
                   : "Between measures"}
           </span>
+          {mode === "Chords" && chart.chords.length > 0 && (
+            <button className="print-chart" onClick={() => window.print()}>
+              Print chart
+            </button>
+          )}
+          {chart.sections.length > 0 && (
+            <label className="picker">
+              {section?.start <= now ? section.name : "Sections"} ▾
+              <select
+                aria-label="Jump to section"
+                value={section?.start <= now ? section.start : ""}
+                disabled={!ready}
+                onChange={(e) => seek(+e.target.value)}
+              >
+                <option value="" disabled>
+                  Jump to section
+                </option>
+                {chart.sections.map((s) => (
+                  <option key={s.start} value={s.start}>
+                    {s.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
           <label className="picker">
             Jump to measure
             <select
@@ -111,38 +184,97 @@ export function Stage({
             </select>
           </label>
         </div>
-        <div className="stage-head">
-          <span>String</span>
-          <span>Now</span>
-          <span>Upcoming frets</span>
-        </div>
-        <div className="lanes metered">
-          <div className="measure-lines" aria-hidden="true">
-            {measures.flatMap((m, i) => [
-              m.start >= now && m.start < now + 4 && (
-                <i
-                  key={"start" + i}
-                  style={{ left: (m.start - now) * 25 + "%" }}
-                >
-                  <span>{i + 1}</span>
-                </i>
-              ),
-              m.end !== measures[i + 1]?.start &&
-                m.end >= now &&
-                m.end < now + 4 && (
-                  <i
-                    key={"end" + i}
-                    style={{ left: (m.end - now) * 25 + "%" }}
-                  />
-                ),
-            ])}
-          </div>
-          {lanes}
-        </div>
+        {mode === "Live" ? (
+          <>
+            <div className="stage-head">
+              <span>String</span>
+              <span>Now</span>
+              <span>Upcoming frets</span>
+            </div>
+            <div className="lanes metered">
+              <div className="measure-lines" aria-hidden="true">
+                {measures.flatMap((m, i) => [
+                  m.start >= now && m.start < now + 4 && (
+                    <i
+                      key={"start" + i}
+                      style={{ left: (m.start - now) * 25 + "%" }}
+                    >
+                      <span>{i + 1}</span>
+                    </i>
+                  ),
+                  m.end !== measures[i + 1]?.start &&
+                    m.end >= now &&
+                    m.end < now + 4 && (
+                      <i
+                        key={"end" + i}
+                        style={{ left: (m.end - now) * 25 + "%" }}
+                      />
+                    ),
+                ])}
+              </div>
+              {lanes}
+            </div>
+          </>
+        ) : (
+          <>
+            {chart.chords.length ? (
+              <Cue
+                part={version.performance}
+                chart={chart}
+                now={now}
+                live={
+                  sounding ? (
+                    <span className="live-frets">String · fret {active}</span>
+                  ) : (
+                    "Rest"
+                  )
+                }
+              />
+            ) : (
+              <p className="missing-chords">
+                No chord labels saved for this version. Tab and Live use the
+                original notes.
+              </p>
+            )}
+            {mode === "Chords" ? (
+              chart.chords.length > 0 && (
+                <ChordSheet
+                  chart={chart}
+                  selected={selected}
+                  seek={go}
+                  ready={ready}
+                />
+              )
+            ) : (
+              <Tab
+                part={version.performance}
+                chart={chart}
+                now={now}
+                measure={measureIndex}
+                seek={go}
+              />
+            )}
+          </>
+        )}
         <div className="stage-foot">
-          <span>{sounding ? "Active frets" : "Rest"}</span>
           <span>
-            {score.capo ? "Capo " + score.capo : "No capo"} · Absolute frets
+            {mode === "Live"
+              ? sounding
+                ? "Active frets"
+                : "Rest"
+              : mode === "Tab"
+                ? currentMeasure
+                  ? "Rounded rhythm · Tap a note to seek"
+                  : "Outside tab · See Live"
+                : "Fingers 1–4 · ○ Open · × Mute"}
+          </span>
+          <span>
+            {score.capo ? "Capo " + score.capo : "No capo"} ·{" "}
+            {mode === "Live"
+              ? "Absolute frets"
+              : score.capo
+                ? "Relative frets"
+                : "Standard tuning"}
           </span>
         </div>
       </div>
