@@ -1,14 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { CloudUpload, FileMusic } from "lucide-react";
-import {
-  cancel,
-  poll,
-  startJob,
-  upload,
-  type Job,
-  type Detail,
-  type Capabilities,
-} from "./api";
+import { startJob, upload, type Detail, type Capabilities } from "./api";
 
 function message(error: unknown) {
   return error instanceof Error && !(error instanceof TypeError)
@@ -137,12 +129,14 @@ export function Import({ generation }: { generation: boolean }) {
 export function Generation({
   detail,
   models,
+  offline,
 }: {
+  offline?: boolean;
   detail: Detail;
   models: Capabilities["models"];
 }) {
   const [index, select] = useState(0);
-  const [budget, amount] = useState("");
+  const [budget, amount] = useState(offline ? "1" : "");
   const [busy, working] = useState(false);
   const [error, fail] = useState("");
   const key = useRef("");
@@ -188,7 +182,7 @@ export function Generation({
         </select>
       </label>
       <label>
-        Model budget (USD)
+        {offline ? "Model budget (simulated USD)" : "Model budget (USD)"}
         <input
           type="number"
           step="0.01"
@@ -202,13 +196,15 @@ export function Generation({
         />
       </label>
       <p>
-        Generation can send audio to Modal and remote model providers via
-        OpenRouter. Model costs are estimated. Sandbox costs are separate. Your
-        saved arrangements stay available.
+        {offline
+          ? "Offline demo with simulated responses and a local guitar render. No uploads or charges."
+          : "Generation can send audio to Modal and remote model providers via OpenRouter. Model costs are estimated. Sandbox costs are separate. Your saved arrangements stay available."}
       </p>
       <label className="check">
-        <input type="checkbox" required />I approve remote processing and
-        charges.
+        <input type="checkbox" required />
+        {offline
+          ? "Use the offline demo."
+          : "I approve remote processing and charges."}
       </label>
       {error && <p role="alert">{error}</p>}
       <button disabled={busy} className="primary">
@@ -219,105 +215,5 @@ export function Generation({
             : "Generate arrangement"}
       </button>
     </form>
-  );
-}
-
-const guidance = {
-  queued: "Waiting for the worker.",
-  running: "The worker is arranging your song.",
-  failed: "Check the model configuration and budget before submitting again.",
-  interrupted:
-    "Check usage and billing before starting a new job. Nothing will restart automatically.",
-  cancelled:
-    "Existing arrangements are still available. In-flight requests may still incur charges.",
-  completed: "Your arrangement is ready.",
-};
-export function JobView({ id }: { id: string }) {
-  const [job, update] = useState<Job>();
-  const [error, fail] = useState("");
-  const [stopping, stop] = useState(false);
-  const [attempt, retry] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    let timer: ReturnType<typeof setTimeout>;
-    async function refresh() {
-      try {
-        const data = await poll(id, controller.signal);
-        if (controller.signal.aborted) return;
-        update(data);
-        if (["queued", "running"].includes(data.status))
-          timer = setTimeout(refresh, 1000);
-      } catch (e) {
-        if (!controller.signal.aborted) fail(message(e));
-      }
-    }
-    if (!stopping) void refresh();
-    return () => {
-      controller.abort();
-      clearTimeout(timer);
-    };
-  }, [id, attempt, stopping]);
-  return (
-    <main className="empty wrap" aria-live="polite">
-      <h2 className="capitalize">{job?.status ?? "Checking job…"}</h2>
-      {job && (
-        <>
-          <p>{guidance[job.status]}</p>
-          {job.message && <p>{job.message}</p>}
-          {job.billing_status === "unknown" && (
-            <p role="alert">Model billing is unresolved. Further generation is paused until the charge is verified.</p>
-          )}
-          {job.cleanup_confirmed === false && (
-            <p role="alert">Sandbox cleanup was not confirmed. Check the local run record.</p>
-          )}
-          {job.cost_usd != null && (
-            <p>Recorded model cost ${job.cost_usd.toFixed(4)}</p>
-          )}
-          {["queued", "running"].includes(job.status) && (
-            <button
-              className="outline-btn"
-              disabled={stopping || job.cancel_requested}
-              onClick={async () => {
-                stop(true);
-                fail("");
-                try {
-                  update(await cancel(id));
-                } catch (e) {
-                  fail(message(e));
-                } finally {
-                  stop(false);
-                }
-              }}
-            >
-              {stopping || job.cancel_requested ? "Cancellation requested…" : "Cancel job"}
-            </button>
-          )}
-          <a
-            className="primary"
-            href={
-              "#song/" +
-              job.song_id +
-              (job.song_version_id ? "/" + job.song_version_id : "")
-            }
-          >
-            {job.song_version_id ? "Open arrangement" : "Return to song"}
-          </a>
-        </>
-      )}
-      {error && (
-        <>
-          <p role="alert">{error}</p>
-          <button
-            className="outline-btn"
-            onClick={() => {
-              fail("");
-              retry((v) => v + 1);
-            }}
-          >
-            Check status again
-          </button>
-        </>
-      )}
-    </main>
   );
 }
