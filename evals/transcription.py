@@ -8,6 +8,7 @@ from pathlib import Path
 
 from evals.enums import ExecutionKind
 from evals.schemas import TrialRequest
+from evals.transcription_audio import listening_excerpt
 from evals.transcription_model import provider_request, send_request
 from runner.controller import PREDICTION_PATH, _failure, _run_python
 from runner.enums import (
@@ -33,7 +34,6 @@ from runner.schemas import (
     TranscriptionTurn,
 )
 from runner.tracing import AttemptTrace, redact, write_private_file
-from runner.transcription_audio import listening_excerpt
 
 CANDIDATE_PATH = "/tmp/raga/listen.wav"
 EXCERPT_PATH = "/tmp/raga/listen-excerpt.wav"
@@ -97,7 +97,7 @@ def _listen(request: TrialRequest, sandbox: Sandbox, action: Listen) -> bytes:
         return listening_excerpt(
             request.sandbox_audio, request.job.duration_s, action.start, action.end
         )
-    program = Path(__file__).parents[1] / "runner" / "transcription_audio.py"
+    program = Path(__file__).with_name("transcription_audio.py")
     status = sandbox.run(
         "python",
         "-c",
