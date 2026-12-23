@@ -262,6 +262,7 @@ def test_application_job_composes_adapter_and_engine(tmp_path, monkeypatch):
     transport = Transport(response())
     budget, adapter = model(tmp_path, transport)
     score = dict(
+        measures=[dict(start=0, end=1, numerator=4, denominator=4)],
         capo=0,
         guide="Synthetic",
         events=[[i * 0.09, 1, 0, 0.05, 0.5] for i in range(10)],

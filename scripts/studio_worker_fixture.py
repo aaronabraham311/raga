@@ -1,4 +1,5 @@
 import json
+import math
 import time
 from unittest.mock import patch
 
@@ -47,6 +48,15 @@ def fixture_job(library, job, cancelled, progress=None, *, walkthrough=False):
     submission = dict(
         capo=0,
         guide="Offline worker fixture. Synthetic picking verifies the application flow; this is not a transcription of the recording.",
+        measures=[
+            dict(
+                start=float(t),
+                end=min(float(t + 2), duration),
+                numerator=4,
+                denominator=4,
+            )
+            for t in range(0, math.ceil(duration), 2)
+        ],
         events=[
             [round(i * 0.5, 6), string, fret, min(0.35, duration - i * 0.5), 0.65]
             for i in range(max(1, int(duration * 2) - 1))

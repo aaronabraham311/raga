@@ -219,7 +219,12 @@ def test_prepared_upload_engine_and_invalid_short_circuit(
     prepared = prepare_audio(uploaded, ffmpeg=ffmpeg)
     sandbox = Mock(sandbox_id="test", image_revision="test")
     factory.return_value = sandbox
-    score = {"capo": 0, "guide": "Let ring", "events": [[0.1, 1, 0, 0.2, 0.5]]}
+    score = {
+        "measures": [dict(start=0, end=1, numerator=4, denominator=4)],
+        "capo": 0,
+        "guide": "Let ring",
+        "events": [[0.1, 1, 0, 0.2, 0.5]],
+    }
     studio = Mock()
     studio.execute.return_value = (0, "", {"submit": "part.json"})
     studio.artifact.return_value = json.dumps(score).encode()

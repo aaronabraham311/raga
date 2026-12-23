@@ -346,6 +346,19 @@ export interface components {
             capo: number;
             /** Guide */
             guide: string;
+            /** Measures */
+            measures: components["schemas"]["PerformanceMeasure"][];
+        };
+        /** PerformanceMeasure */
+        PerformanceMeasure: {
+            /** Denominator */
+            denominator: number;
+            /** End */
+            end: number;
+            /** Numerator */
+            numerator: number;
+            /** Start */
+            start: number;
         };
         /** RenderMetrics */
         RenderMetrics: {

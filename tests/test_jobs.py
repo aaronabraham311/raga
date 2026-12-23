@@ -205,7 +205,7 @@ def test_running_cancel_waits_for_boundary_and_suppresses_publication(tmp_path):
         directory = library.root / "jobs" / job.id / "attempt"
         directory.mkdir()
         publish_result(
-            b'{"capo":0,"guide":"Fixture","events":[[0.1,1,0,0.2,0.5]]}',
+            b'{"capo": 0, "guide": "Fixture", "events": [[0.1, 1, 0, 0.2, 0.5]], "measures": [{"start": 0, "end": 1, "numerator": 4, "denominator": 4}]}',
             1.0,
             directory / "result",
         )
