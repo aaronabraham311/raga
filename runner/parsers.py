@@ -1,11 +1,14 @@
 import json
+from itertools import pairwise
 
 from pydantic import TypeAdapter
 
-from runner.enums import TraceEventKind
+from runner.enums import TraceEventKind, TranscriptionTask
 from runner.schemas import (
     AgentAction,
     AttemptMetadata,
+    ChordEvent,
+    ChordOnsets,
     ChordPrediction,
     CompletedResult,
     Grade,
@@ -16,6 +19,7 @@ from runner.schemas import (
     TraceEvent,
     TranscriptionJob,
     TranscriptionResult,
+    TranscriptionTurn,
 )
 
 _prediction_adapter = TypeAdapter[Prediction](Prediction)
@@ -49,7 +53,11 @@ def parse_openrouter_turn(raw_json: bytes) -> ModelTurn:
     turn = ModelTurn(action=None, usage=usage, model_response=model_response)
     if response.get("status") != "completed" or response.get("error") is not None:
         return turn.model_copy(update={"error": "model response incomplete"})
-    calls = [item for item in response["output"] if item["type"] == "function_call"]
+    calls = [
+        item
+        for item in response.get("output", [])
+        if item.get("type") == "function_call"
+    ]
     if len(calls) != 1:
         return turn.model_copy(update={"error": "expected one tool call"})
     try:
@@ -63,6 +71,48 @@ def parse_openrouter_turn(raw_json: bytes) -> ModelTurn:
     except KeyError, TypeError, ValueError:
         return turn.model_copy(update={"error": "invalid model tool call"})
     return turn.model_copy(update={"action": action})
+
+
+def parse_transcription_turn(raw_json: bytes, *, direct: bool) -> TranscriptionTurn:
+    response = json.loads(raw_json)
+    receipt = parse_openrouter_turn(raw_json)
+    turn = TranscriptionTurn(usage=receipt.usage, model_response=receipt.model_response)
+    if response.get("status") != "completed" or response.get("error") is not None:
+        return turn.model_copy(update={"error": "model response incomplete"})
+    outputs = response.get("output", [])
+    calls = [item for item in outputs if item.get("type") == "function_call"]
+    if direct:
+        texts = [
+            part.get("text", "")
+            for item in outputs
+            if item.get("type") == "message"
+            for part in item.get("content", [])
+            if part.get("type") == "output_text"
+        ]
+        if calls or len(texts) != 1 or not isinstance(texts[0], str):
+            return turn.model_copy(
+                update={"error": "expected one JSON text response without tools"}
+            )
+        return turn.model_copy(update={"text": texts[0]})
+    if len(calls) != 1:
+        return turn.model_copy(update={"error": "expected one tool call"})
+    try:
+        arguments = json.loads(calls[0]["arguments"])
+        if not isinstance(arguments, dict) or "name" in arguments:
+            raise ValueError("invalid tool arguments")
+        return TranscriptionTurn.model_validate_json(
+            json.dumps(
+                {
+                    "usage": turn.usage.model_dump(mode="json"),
+                    "model_response": turn.model_response.model_dump(mode="json")
+                    if turn.model_response
+                    else None,
+                    "action": {"name": calls[0]["name"], **arguments},
+                }
+            )
+        )
+    except KeyError, TypeError, ValueError:
+        return turn.model_copy(update={"error": "invalid model tool call"})
 
 
 def validate_prediction(job: TranscriptionJob, prediction: Prediction) -> None:
@@ -79,6 +129,25 @@ def validate_prediction(job: TranscriptionJob, prediction: Prediction) -> None:
 
 def parse_prediction(job: TranscriptionJob, raw_json: str | bytes) -> Prediction:
     prediction = _prediction_adapter.validate_json(raw_json, strict=True)
+    validate_prediction(job, prediction)
+    return prediction
+
+
+def parse_direct_prediction(job: TranscriptionJob, raw_json: str | bytes) -> Prediction:
+    try:
+        return parse_prediction(job, raw_json)
+    except ValueError:
+        if job.task != TranscriptionTask.CHORDS:
+            raise
+    onsets = ChordOnsets.model_validate_json(raw_json).root
+    prediction = ChordPrediction(
+        v=1,
+        task=TranscriptionTask.CHORDS,
+        events=tuple(
+            ChordEvent(start=start, end=end, chord=chord)
+            for (start, chord), (end, _) in pairwise((*onsets, (job.duration_s, "N")))
+        ),
+    )
     validate_prediction(job, prediction)
     return prediction
 
