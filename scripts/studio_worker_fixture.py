@@ -50,7 +50,15 @@ def fixture_job(
     submission = dict(
         capo=0,
         guide="Offline worker fixture. Synthetic picking verifies the application flow; this is not a transcription of the recording.",
-        chords=[dict(start=0, end=duration, chord="Am")],
+        chords=[
+            dict(
+                start=0,
+                end=duration,
+                chord="Am",
+                frets=[-1, 0, 2, 2, 1, 0],
+                fingers=[0, 0, 2, 3, 1, 0],
+            )
+        ],
         measures=[
             dict(
                 start=float(t),

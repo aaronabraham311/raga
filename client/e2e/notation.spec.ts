@@ -2,7 +2,7 @@ import { test, expect } from "@playwright/test";
 import { importer, Settings } from "@coderline/alphatab";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { chartFor, shapeName, fingering } from "../app/harmony";
+import { chartFor, shapeName } from "../app/harmony";
 import type { Version } from "../app/api";
 import { notation } from "../app/notation";
 
@@ -52,11 +52,10 @@ test("Sakhi's 100 bars keep the experiment's capo-relative attacks", () => {
   expect(rendered.capo).toBe(1);
   expect(rendered.bars).toHaveLength(100);
   expect(attacks(rendered)).toEqual(attacks(original));
-  for (const [name, [chord, frets]] of Object.entries<[string, string]>(
+  for (const [name, [chord]] of Object.entries<[string, string]>(
     source.shapes,
   )) {
     expect(shapeName(chord, 1)).toBe(name);
-    expect(fingering(name)?.frets).toBe(frets);
   }
 });
 
@@ -81,7 +80,7 @@ test("chart separates held chords, unlabelled time and no chord", () => {
     [1.25, 1.5, "—"],
     [1.5, 2, "N.C."],
   ]);
-  expect(fingering("G13")).toBeUndefined();
+  expect(chart.chords.every((chord) => !chord.grip)).toBe(true);
   const part = notation(
     {
       score,
@@ -103,45 +102,31 @@ test("chart separates held chords, unlabelled time and no chord", () => {
   );
 });
 
-test("movable chord diagrams spell their chords in standard tuning", () => {
-  const roots = [
-    "C",
-    "C#",
-    "D",
-    "Eb",
-    "E",
-    "F",
-    "F#",
-    "G",
-    "Ab",
-    "A",
-    "Bb",
-    "B",
-  ];
-  for (const [suffix, intervals] of Object.entries({
-    "": [0, 4, 7],
-    m: [0, 3, 7],
-    "7": [0, 4, 7, 10],
-    m7: [0, 3, 7, 10],
-    maj7: [0, 4, 7, 11],
-  })) {
-    roots.forEach((name, i) => {
-      const { frets, fingers, base } = fingering(name + suffix)!;
-      const notes = new Set<number>();
-      [...frets].forEach((f, string) => {
-        if (f === "x") return;
-        expect(+fingers[string] > 0).toBe(f !== "0");
-        notes.add(
-          ([4, 9, 2, 7, 11, 4][string] + base - 1 + Number(f) + 12 - i) % 12,
-        );
-      });
-      const expected = name + suffix === "C7" ? [0, 4, 10] : intervals;
-      expect(notes, name + suffix).toEqual(new Set(expected));
-    });
-  }
+test("chord names never supply unsaved shapes or fingers", () => {
+  const score = {
+    capo: 0,
+    guide: "Existing saved arrangement",
+    measures: [{ start: 0, end: 4, numerator: 4, denominator: 4 }],
+    chords: [
+      { start: 0, end: 1, chord: "Em" },
+      { start: 1, end: 2, chord: "F" },
+      { start: 2, end: 3, chord: "Em", frets: [0, 2, 2, 0, 0, 0] },
+      { start: 3, end: 4, chord: "G", frets: [3, 2, 0, 0, 3, 3] },
+    ],
+  };
+  const chords = chartFor(score, 4).chords;
+  expect(chords.slice(0, 2).map((c) => c.grip)).toEqual([undefined, undefined]);
+  expect(chords.slice(2).map((c) => c.grip?.fingers)).toEqual([
+    undefined,
+    undefined,
+  ]);
+  expect(chords.slice(2).map((c) => c.grip?.code)).toEqual([
+    "022000",
+    "320033",
+  ]);
 });
 
-test("saved shapes and finger numbers override suggested diagrams without changing tab attacks", () => {
+test("saved shapes and finger numbers drive diagrams without changing tab attacks", () => {
   const score = {
     capo: 1,
     guide: "Fixture",
@@ -164,8 +149,8 @@ test("saved shapes and finger numbers override suggested diagrams without changi
     chart.chords.map((c) => [c.shape, c.grip?.code, c.grip?.fingers]),
   ).toEqual([
     ["Cadd9", "x32030", "021030"],
-    ["Cadd9", "x32033", "021034"],
-    ["Em/B", "x22000", "023000"],
+    ["Cadd9", undefined, undefined],
+    ["Em/B", "x22000", undefined],
     ["Em", "12 14 14 12 12 12", undefined],
   ]);
   expect(chart.chords[3].grip?.base).toBe(12);
@@ -187,4 +172,32 @@ test("saved shapes and finger numbers override suggested diagrams without changi
   expect(
     staff.bars[0].voices[0].beats.flatMap((b) => b.notes.map((n) => n.fret)),
   ).toEqual([0, 3]);
+});
+
+test("saved assignments cover slash chords, partial shapes and barres", () => {
+  const changes = [
+    {
+      chord: "B7/D#",
+      frets: [-1, -1, 1, 2, 0, 2],
+      fingers: [0, 0, 1, 2, 0, 3],
+    },
+    { chord: "D/F#", frets: [2, -1, 0, 2, 3, 2], fingers: [1, 0, 0, 2, 4, 3] },
+    { chord: "Gmaj7", frets: [3, 2, 0, 0, 0, 2], fingers: [3, 2, 0, 0, 0, 1] },
+    { chord: "Eb", frets: [-1, -1, 1, 3, 4, 3], fingers: [0, 0, 1, 2, 4, 3] },
+    { chord: "F", frets: [-1, -1, 3, 2, 1, 1], fingers: [0, 0, 3, 2, 1, 1] },
+    { chord: "E/G#", frets: [4, -1, 2, 4, 0, 0], fingers: [3, 0, 1, 4, 0, 0] },
+  ];
+  const chart = chartFor(
+    {
+      capo: 0,
+      guide: "Synthetic saved assignments",
+      measures: [{ start: 0, end: 6, numerator: 6, denominator: 4 }],
+      chords: changes.map((c, i) => ({ ...c, start: i, end: i + 1 })),
+    },
+    6,
+  );
+  expect(chart.chords.map((c) => c.grip?.fingers)).toEqual(
+    changes.map((c) => c.fingers.join("")),
+  );
+  expect(chart.chords[4].grip?.barres).toEqual([{ from: 4, to: 5, fret: 1 }]);
 });

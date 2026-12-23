@@ -7,7 +7,7 @@ type Change = Chart["chords"][number];
 function Diagram({ change }: { change: Change }) {
   const { shape, grip } = change;
   if (!grip) return shape === "N.C." ? null : <small>Shape unavailable</small>;
-  const { frets, fingers, base, barre, rows } = grip;
+  const { frets, fingers, base, barres, rows } = grip;
   const label = frets
     .map((n, i) =>
       n < 0
@@ -25,9 +25,8 @@ function Diagram({ change }: { change: Change }) {
       className="grip"
     >
       <title>
-        {shape} · {grip.code} ·{" "}
-        {change.frets ? "Saved frets" : "Suggested shape"}
-        {fingers && !change.fingers ? " · Suggested fingers" : ""}
+        {shape} · {grip.code} · Saved frets ·{" "}
+        {fingers ? "Saved fingers" : "Finger numbers not saved"}
       </title>
       <g fill="none" stroke="currentColor">
         {Array.from({ length: rows + 1 }, (_, i) => (
@@ -46,14 +45,15 @@ function Diagram({ change }: { change: Change }) {
           {base}
         </text>
       )}
-      {barre >= 0 && (
+      {barres.map((barre) => (
         <path
-          d={"M" + (22 + 18 * barre) + " 32H112"}
+          key={barre.from}
+          d={`M${22 + 18 * barre.from} ${32 + 20 * (barre.fret - base)}H${22 + 18 * barre.to}`}
           stroke="var(--lime)"
           strokeWidth="16"
           strokeLinecap="round"
         />
-      )}
+      ))}
       {frets.map((n, i) => {
         const x = 22 + 18 * i,
           y = 32 + 20 * (n - base);
@@ -102,13 +102,17 @@ export const ChordSheet = memo(function ChordSheet({
           new Map(
             chart.chords
               .filter((c) => c.grip)
-              .map((c) => [c.shape + " " + c.grip!.code, c]),
+              .map((c) => [
+                c.shape + " " + c.grip!.code + " " + c.grip!.fingers,
+                c,
+              ]),
           ),
         ).map(([key, change]) => (
           <figure key={key}>
             <figcaption>{change.shape}</figcaption>
             <Diagram change={change} />
             <code>{change.grip?.code}</code>
+            {!change.grip?.fingers && <small>Finger numbers not saved</small>}
           </figure>
         ))}
       </div>
@@ -204,11 +208,12 @@ export function Cue({
       <div className="grip-now" key={current?.start ?? -1}>
         {current && <Diagram change={current} />}
         <div>
-          <small>
-            {current?.grip && !current.frets ? "Now · Suggested shape" : "Now"}
-          </small>
+          <small>Now</small>
           <strong data-testid="shape">{current?.shape ?? "—"}</strong>
           {current?.grip && <code>{current.grip.code}</code>}
+          {current?.grip && !current.grip.fingers && (
+            <small>Finger numbers not saved</small>
+          )}
           <small>
             {current?.chord === "N"
               ? "No chord"
