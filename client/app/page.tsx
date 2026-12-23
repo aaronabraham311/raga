@@ -9,6 +9,7 @@ import {
   Music2,
   Plus,
   Search,
+  Trash2,
 } from "lucide-react";
 import {
   capabilities,
@@ -20,18 +21,29 @@ import {
   version,
   type Capabilities,
   type Detail,
+  type Song,
 } from "./api";
 import { Dialog, Loading } from "./components";
 import { Cover } from "./cover";
+import { DeleteSong } from "./deletion";
 import { Generation, Import } from "./import";
 import { JobView } from "./job";
 import { isActive, JobsError, JobsTable, JobsView } from "./jobs";
 import { Player } from "./player";
 
-function Library({ open }: { open: () => void }) {
+function Library({
+  open,
+  config,
+  jobs,
+}: {
+  open: () => void;
+  config: Capabilities;
+  jobs: ReturnType<typeof useJobs>;
+}) {
   const request = useLoad(library);
   const [query, search] = useState("");
   const [grid, setGrid] = useState(true);
+  const [deleting, showDeletion] = useState<Song>();
   const songs = request.data;
   if (!songs) return <Loading {...request} />;
   const filtered = songs.filter((s) =>
@@ -92,28 +104,54 @@ function Library({ open }: { open: () => void }) {
       ) : (
         <div className={grid ? "sleeves" : "rows"}>
           {filtered.map((s) => (
-            <a className="record" href={"#song/" + s.id} key={s.id}>
-              <div className="art">
-                <Cover song={s.title} />
-              </div>
-              <div className="record-info">
-                <h2>{s.title}</h2>
-                <p>
-                  {s.version_count
-                    ? s.version_count +
-                      " arrangement" +
-                      (s.version_count === 1 ? "" : "s")
-                    : "Source only"}
-                  <span>·</span>
-                  {time(s.duration_seconds)}
-                </p>
-              </div>
-              <span className="go">
-                <ArrowUpRight />
-              </span>
-            </a>
+            <div className="record-item" key={s.id}>
+              <a className="record" href={"#song/" + s.id}>
+                <div className="art">
+                  <Cover song={s.title} />
+                </div>
+                <div className="record-info">
+                  <h2>{s.title}</h2>
+                  <p>
+                    {s.version_count
+                      ? s.version_count +
+                        " arrangement" +
+                        (s.version_count === 1 ? "" : "s")
+                      : "Source only"}
+                    <span>·</span>
+                    {time(s.duration_seconds)}
+                  </p>
+                </div>
+                <span className="go">
+                  <ArrowUpRight />
+                </span>
+              </a>
+              {config.imports && (
+                <button
+                  className="icon library-delete"
+                  aria-label={"Delete " + s.title}
+                  title={"Delete " + s.title}
+                  onClick={() => showDeletion(s)}
+                >
+                  <Trash2 />
+                </button>
+              )}
+            </div>
           ))}
         </div>
+      )}
+      {deleting && (
+        <DeleteSong
+          detail={deleting}
+          jobs={jobs}
+          canCancel={config.models.length > 0}
+          close={() => showDeletion(undefined)}
+          deleted={() => {
+            request.update((songs) =>
+              songs?.filter((song) => song.id !== deleting.id),
+            );
+            showDeletion(undefined);
+          }}
+        />
       )}
     </main>
   );
@@ -136,6 +174,7 @@ function SongView({
     useCallback((signal: AbortSignal) => song(id, signal), [id]),
   );
   const [generating, generate] = useState(arrange && config.models.length > 0);
+  const [deleting, showDeletion] = useState(false);
   const detail = request.data;
   const current = selected ?? detail?.versions.at(-1)?.id;
   useEffect(() => {
@@ -143,13 +182,27 @@ function SongView({
       history.replaceState(history.state, "", "#song/" + id + "/" + current);
   }, [current, id, selected]);
   if (!detail) return <Loading {...request} />;
-  const action =
+  const newArrangement =
     config.models.length > 0 ? (
       <button className="outline-btn" onClick={() => generate(true)}>
         <Plus />
         New arrangement
       </button>
     ) : null;
+  const action = (
+    <>
+      {newArrangement}
+      {config.imports && (
+        <button
+          className="outline-btn danger"
+          onClick={() => showDeletion(true)}
+        >
+          <Trash2 />
+          Delete song
+        </button>
+      )}
+    </>
+  );
   return (
     <>
       {jobs.error && (
@@ -181,12 +234,12 @@ function SongView({
           ) : (
             <p>
               Source saved.{" "}
-              {action
+              {newArrangement
                 ? "Create your first arrangement."
                 : "Arrangement generation is disabled on this server. Enable a generation model to turn this recording into a guitar part."}
             </p>
           )}
-          {action}
+          <div className="song-tools">{action}</div>
         </div>
       )}
       {generating && (
@@ -203,6 +256,17 @@ function SongView({
             offline={config.offline_fixture}
           />
         </Dialog>
+      )}
+      {deleting && (
+        <DeleteSong
+          detail={detail}
+          jobs={jobs}
+          canCancel={config.models.length > 0}
+          close={() => showDeletion(false)}
+          deleted={() => {
+            location.hash = "";
+          }}
+        />
       )}
     </>
   );
@@ -319,7 +383,7 @@ export default function Studio() {
           jobs={jobs}
         />
       ) : (
-        <Library open={() => modal(true)} />
+        <Library open={() => modal(true)} config={config.data} jobs={jobs} />
       )}
       {show && config.data && (
         <Dialog title="Import song" close={() => modal(false)}>

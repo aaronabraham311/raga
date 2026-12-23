@@ -36,7 +36,9 @@ class FixtureStudio:
         raise NotImplementedError
 
 
-def fixture_job(library, job, cancelled, progress=None, *, walkthrough=False):
+def fixture_job(
+    library, job, cancelled, progress=None, notify=None, *, walkthrough=False
+):
     if job.configuration.model.model_id == MODELS[1]:
         for _ in range(400):
             if cancelled():
@@ -73,17 +75,17 @@ def fixture_job(library, job, cancelled, progress=None, *, walkthrough=False):
         requested_clip = False
 
         def prepare(self):
-            pause(1.4)
+            pause(1.0)
 
         def execute(self, code):
-            pause(1.2)
+            pause(0.8)
             if walkthrough and not self.requested_clip:
                 self.requested_clip = True
                 return 0, "", {"listen": ["song.wav", 0, 6]}
             return super().execute(code)
 
         def artifact(self, path, *, playback=None):
-            pause(1.5)
+            pause(1.0)
             if playback:
                 return listen_bytes(audio, *playback)
             return json.dumps(submission).encode()
@@ -99,6 +101,13 @@ def fixture_job(library, job, cancelled, progress=None, *, walkthrough=False):
                     }
                     for model in MODELS
                 ]
+                + [
+                    {
+                        "id": "openai/gpt-6-luna",
+                        "architecture": {"input_modalities": ["text"]},
+                        "pricing": {"prompt": "0.0000001", "completion": "0.0000005"},
+                    }
+                ]
             }
         if path in ("credits", "auth/key"):
             return {
@@ -106,7 +115,9 @@ def fixture_job(library, job, cancelled, progress=None, *, walkthrough=False):
             }
         if path != "responses":
             raise AssertionError(path)
-        pause(2.5)
+        assert body is not None
+        narration = body["model"] == "openai/gpt-6-luna"
+        pause(0.4 if narration else 2.0)
         response = {
             "id": "offline-fixture",
             "model": job.configuration.model.model_id,
@@ -116,7 +127,12 @@ def fixture_job(library, job, cancelled, progress=None, *, walkthrough=False):
                 {
                     "type": "message",
                     "content": [
-                        {"type": "output_text", "text": "```python\npass\n```"}
+                        {
+                            "type": "output_text",
+                            "text": "Preparing an opening excerpt for the arranger to review."
+                            if narration
+                            else "```python\npass\n```",
+                        }
                     ],
                 }
             ],
@@ -131,4 +147,4 @@ def fixture_job(library, job, cancelled, progress=None, *, walkthrough=False):
         patch.object(arranger, "ModalStudio", Studio),
         patch("runner.arranger.ModalSandbox.create", return_value=FixtureSandbox()),
     ):
-        execute_job(library, job, cancelled, progress)
+        execute_job(library, job, cancelled, progress, notify)

@@ -14,6 +14,7 @@ from .parsers import (
     parse_configuration,
     parse_job_ledger,
     parse_job_request,
+    parse_progress_log,
 )
 from .schemas import GenerationConfiguration, Job, JobRequest, JobSummary, StoredJob
 from .store import Conflict, CorruptLibrary, Library, NotFound, _configuration_id, _id
@@ -52,10 +53,25 @@ class Jobs:
 
     def get(self, job_id: str) -> StoredJob:
         with Session(self.library.engine) as session:
-            row = session.get(JobRecord, _id(job_id))
+            row = session.scalar(
+                select(JobRecord)
+                .join(SongRecord, JobRecord.song_id == SongRecord.id)
+                .where(JobRecord.id == _id(job_id), SongRecord.deleted_at.is_(None))
+            )
             if row is None:
                 raise NotFound("Unknown job")
-            return _stored(row)
+            return self._with_progress(_stored(row))
+
+    def _with_progress(self, job: StoredJob) -> StoredJob:
+        path = self.directory(job.id) / "progress.json"
+        try:
+            if path.exists():
+                job.narration.extend(
+                    parse_progress_log(read_regular(path, 131072)).messages
+                )
+        except OSError, ValueError:
+            pass
+        return job
 
     def list_jobs(self, *, limit: int = 100, offset: int = 0) -> list[JobSummary]:
         if not 1 <= limit <= 100 or offset < 0:
@@ -64,6 +80,7 @@ class Jobs:
             rows = session.execute(
                 select(JobRecord, SongRecord.title)
                 .join(SongRecord, JobRecord.song_id == SongRecord.id)
+                .where(SongRecord.deleted_at.is_(None))
                 .order_by(
                     JobRecord.status.in_(ACTIVE).desc(),
                     JobRecord.created_at.desc(),
@@ -74,7 +91,7 @@ class Jobs:
             ).all()
             return [
                 JobSummary(
-                    **public_job(_stored(row)).model_dump(),
+                    **public_job(self._with_progress(_stored(row))).model_dump(),
                     song_title=title,
                     created_at=row.created_at,
                 )
@@ -85,6 +102,9 @@ class Jobs:
         self, song_id: str, request: JobRequest, configuration: GenerationConfiguration
     ) -> Job:
         with self.library._write() as session:
+            song = session.get(SongRecord, _id(song_id))
+            if song is None or song.deleted_at is not None:
+                raise NotFound("Unknown song")
             previous = session.scalar(
                 select(JobRecord).where(JobRecord.request_id == request.request_id)
             )
@@ -93,9 +113,6 @@ class Jobs:
                 if job.song_id != song_id or job.submission != request:
                     raise Conflict("Request ID was already used for different work")
                 return public_job(job)
-            song = session.get(SongRecord, _id(song_id))
-            if song is None:
-                raise NotFound("Unknown song")
             if session.scalar(
                 select(JobRecord.id)
                 .where(JobRecord.billing_status == BillingStatus.UNKNOWN)
@@ -162,7 +179,11 @@ class Jobs:
                 return None
             row = session.scalar(
                 select(JobRecord)
-                .where(JobRecord.status == JobStatus.QUEUED)
+                .join(SongRecord, JobRecord.song_id == SongRecord.id)
+                .where(
+                    JobRecord.status == JobStatus.QUEUED,
+                    SongRecord.deleted_at.is_(None),
+                )
                 .order_by(JobRecord.created_at, JobRecord.id)
                 .limit(1)
             )
@@ -174,7 +195,11 @@ class Jobs:
 
     def cancel(self, job_id: str) -> Job:
         with self.library._write() as session:
-            row = session.get(JobRecord, _id(job_id))
+            row = session.scalar(
+                select(JobRecord)
+                .join(SongRecord, JobRecord.song_id == SongRecord.id)
+                .where(JobRecord.id == _id(job_id), SongRecord.deleted_at.is_(None))
+            )
             if row is None:
                 raise NotFound("Unknown job")
             if row.status in ACTIVE:
@@ -190,12 +215,19 @@ class Jobs:
 
     def record_accounting(self, job_id: str) -> None:
         directory = self.directory(job_id)
-        ledger = directory / "ledger.json"
+        ledgers = (directory / "ledger.json", directory / "narration/ledger.json")
         status, cost = BillingStatus.NOT_STARTED, 0.0
         cleanup = None
         try:
-            if ledger.exists():
-                entries = parse_job_ledger(read_regular(ledger, 1024**2)).root.values()
+            entries = [
+                entry
+                for ledger in ledgers
+                if ledger.exists()
+                for entry in parse_job_ledger(
+                    read_regular(ledger, 1024**2)
+                ).root.values()
+            ]
+            if entries:
                 known = [entry.cost for entry in entries if entry.cost is not None]
                 cost = sum(known)
                 if any(
@@ -262,7 +294,12 @@ class Jobs:
         with Session(self.library.engine) as session:
             ids = list(
                 session.scalars(
-                    select(JobRecord.id).where(JobRecord.status == JobStatus.RUNNING)
+                    select(JobRecord.id)
+                    .join(SongRecord, JobRecord.song_id == SongRecord.id)
+                    .where(
+                        JobRecord.status == JobStatus.RUNNING,
+                        SongRecord.deleted_at.is_(None),
+                    )
                 )
             )
         for job_id in ids:

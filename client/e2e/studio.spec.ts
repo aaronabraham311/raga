@@ -30,9 +30,7 @@ test("find, switch and reopen a saved version without generating", async ({
   await expect(page.getByText(/No capo/)).toBeVisible();
   await page.reload();
   await expect(page.getByText(/No capo/)).toBeVisible();
-  await button(page, "Guide").click();
-  await expect(page.getByText(/Pick softly/)).toBeVisible();
-  await page.keyboard.press("Escape");
+  await expect(button(page, "Guide")).toHaveCount(0);
   await button(page, "Play").click();
   await expect.poll(() => clock(page)).toBeGreaterThan(0.1);
   await button(page, "Pause").click();
