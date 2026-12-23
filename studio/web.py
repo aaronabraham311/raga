@@ -7,7 +7,16 @@ from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import Annotated, Protocol
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    HTTPException,
+    Query,
+    Request,
+    UploadFile,
+)
 from fastapi.sse import EventSourceResponse
 
 from runner.arrangement.audio import MAX_UPLOAD_BYTES
@@ -15,7 +24,7 @@ from runner.arrangement.schemas import ModelConfig
 from runner.arrangement.studio_tools import MAX_SCORE_BYTES
 
 from .jobs import ACTIVE, Jobs, public_job
-from .schemas import Job, JobRequest, SongDetail, StudioCapabilities
+from .schemas import Job, JobRequest, JobSummary, SongDetail, StudioCapabilities
 from .store import Library
 
 
@@ -92,6 +101,27 @@ def web_router(imports: bool) -> APIRouter:
             raise HTTPException(422, "Choose an available model")
         request.app.state.library.get_song(song_id)
         return service.submit(song_id, submission)
+
+    @router.get("/jobs", operation_id="listJobs")
+    def list_jobs(
+        request: Request,
+        limit: Annotated[int, Query(ge=1, le=100)] = 100,
+        offset: Annotated[int, Query(ge=0)] = 0,
+    ) -> list[JobSummary]:
+        summaries = Jobs(request.app.state.library).list_jobs(
+            limit=limit, offset=offset
+        )
+        service = request.app.state.jobs
+        if service:
+            summaries = [
+                JobSummary(
+                    **service.get(summary.id).model_dump(),
+                    song_title=summary.song_title,
+                    created_at=summary.created_at,
+                )
+                for summary in summaries
+            ]
+        return summaries
 
     @router.get("/jobs/{job_id}", operation_id="getJob")
     def get_job(job_id: str, request: Request) -> Job:

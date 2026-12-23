@@ -21,6 +21,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/jobs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Jobs */
+        get: operations["listJobs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/jobs/{job_id}": {
         parameters: {
             query?: never;
@@ -320,6 +337,35 @@ export interface components {
          * @enum {string}
          */
         JobStatus: "queued" | "running" | "failed" | "interrupted" | "cancelled" | "completed";
+        /** JobSummary */
+        JobSummary: {
+            /** Activity */
+            activity?: components["schemas"]["ArrangementStep"][];
+            /** @default not_started */
+            billing_status: components["schemas"]["BillingStatus"];
+            /**
+             * Cancel Requested
+             * @default false
+             */
+            cancel_requested: boolean;
+            /** Cleanup Confirmed */
+            cleanup_confirmed?: boolean | null;
+            /** Cost Usd */
+            cost_usd?: number | null;
+            /** Created At */
+            created_at: string;
+            /** Id */
+            id: string;
+            /** Message */
+            message?: string | null;
+            /** Song Id */
+            song_id: string;
+            /** Song Title */
+            song_title: string;
+            /** Song Version Id */
+            song_version_id?: string | null;
+            status: components["schemas"]["JobStatus"];
+        };
         /** ModelConfig */
         ModelConfig: {
             /** Model Id */
@@ -522,6 +568,65 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StudioCapabilities"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listJobs: {
+        parameters: {
+            query?: {
+                limit?: number;
+                offset?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["JobSummary"][];
                 };
             };
             /** @description Forbidden */

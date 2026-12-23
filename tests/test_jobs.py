@@ -11,6 +11,7 @@ from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy.orm import Session
 
 from runner.arrangement.performance import publish_result
 from runner.arrangement.schemas import ArrangementConfig, ArrangementStep, ModelConfig
@@ -19,6 +20,7 @@ from scripts.studio_worker_fixture import fixture_job
 from studio.api import create_app
 from studio.enums import BillingStatus, JobStatus, SongVersionOrigin
 from studio.jobs import Jobs
+from studio.models import JobRecord
 from studio.schemas import GenerationConfiguration, JobRequest, WorkerSettings
 from studio.store import Conflict, Library
 from studio.worker import GenerationWorker, runtime_revision
@@ -485,6 +487,10 @@ def test_job_events_replay_only_recent_public_activity_and_stop_on_failure(
         snapshot = client.get(url).json()
         assert [step["turn"] for step in snapshot["activity"]] == [3, 4, 5, 6]
         assert "configuration" not in snapshot and "submission" not in snapshot
+        listed = client.get("/api/v1/jobs").json()
+        assert len(listed) == 1
+        assert listed[0]["song_title"] == "Worker study"
+        assert listed[0]["activity"] == snapshot["activity"]
         with ThreadPoolExecutor(max_workers=1) as pool:
             response = pool.submit(client.get, url + "/events")
             try:
@@ -504,3 +510,57 @@ def test_job_events_replay_only_recent_public_activity_and_stop_on_failure(
         assert updates[-1]["status"] == "failed" and not updates[-1]["activity"]
         assert "private failure text" not in stream.text
         assert not app.state.jobs._listeners
+
+
+def test_job_list_is_paginated_active_first_and_survives_read_only_restart(tmp_path):
+    library, song_id, jobs, config = setup_song(tmp_path)
+    cancelled = jobs.submit(song_id, request(), config)
+    jobs.cancel(cancelled.id)
+    failed = jobs.submit(song_id, request(), config)
+    jobs.finish(failed.id, JobStatus.FAILED, "Could not finish")
+    queued = jobs.submit(song_id, request(), config)
+    with Session(library.engine) as session:
+        row = session.get(JobRecord, queued.id)
+        assert row is not None
+        row.created_at = "2000-01-01T00:00:00+00:00"
+        session.commit()
+    library.close()
+
+    for _ in range(2):
+        with TestClient(
+            create_app(library.root),
+            client=("127.0.0.1", 1),
+            base_url="http://127.0.0.1:8000",
+        ) as client:
+            response = client.get("/api/v1/jobs")
+            assert response.status_code == 200
+            summaries = response.json()
+            assert [row["id"] for row in summaries] == [
+                queued.id,
+                failed.id,
+                cancelled.id,
+            ]
+            assert all(row["song_title"] == "Worker study" for row in summaries)
+            assert summaries[0]["status"] == "queued"
+            assert summaries[1]["message"] == "Could not finish"
+            for row in summaries:
+                assert set(row) == {
+                    "song_title",
+                    "created_at",
+                    *client.get("/api/v1/jobs/" + row["id"]).json(),
+                }
+            assert str(tmp_path) not in response.text
+            assert client.get("/api/v1/jobs?limit=1").json() == summaries[:1]
+            assert client.get("/api/v1/jobs?limit=2&offset=1").json() == summaries[1:]
+            assert client.get("/api/v1/jobs?offset=3").json() == []
+            for query in ("limit=0", "limit=101", "offset=-1"):
+                assert client.get("/api/v1/jobs?" + query).status_code == 422
+
+
+def test_empty_job_list_without_generation(tmp_path):
+    with TestClient(
+        create_app(tmp_path / "library"),
+        client=("127.0.0.1", 1),
+        base_url="http://127.0.0.1:8000",
+    ) as client:
+        assert client.get("/api/v1/jobs").json() == []

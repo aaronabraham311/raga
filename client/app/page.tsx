@@ -1,11 +1,9 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import {
-  ArrowLeft,
   ArrowUpRight,
   AudioLines,
   ChevronRight,
-  HardDrive,
   LayoutGrid,
   List,
   Music2,
@@ -17,6 +15,7 @@ import {
   library,
   song,
   time,
+  useJobs,
   useLoad,
   version,
   type Capabilities,
@@ -26,6 +25,7 @@ import { Dialog, Loading } from "./components";
 import { Cover } from "./cover";
 import { Generation, Import } from "./import";
 import { JobView } from "./job";
+import { isActive, JobList, JobsError, JobsView } from "./jobs";
 import { Player } from "./player";
 
 function Library({ open }: { open: () => void }) {
@@ -124,11 +124,13 @@ function SongView({
   selected,
   config,
   arrange = false,
+  jobs,
 }: {
   id: string;
   selected?: string;
   config: Capabilities;
   arrange?: boolean;
+  jobs: ReturnType<typeof useJobs>;
 }) {
   const request = useLoad(
     useCallback((signal: AbortSignal) => song(id, signal), [id]),
@@ -150,6 +152,17 @@ function SongView({
     ) : null;
   return (
     <>
+      {jobs.error && (
+        <div className="wrap">
+          <JobsError retry={jobs.retry} />
+        </div>
+      )}
+      {jobs.data?.some((job) => job.song_id === id) && (
+        <section className="song-jobs wrap" aria-label="Arrangement jobs">
+          <h2>Arrangement jobs</h2>
+          <JobList jobs={jobs.data.filter((job) => job.song_id === id)} />
+        </section>
+      )}
       {current && detail.versions.some((v) => v.id === current) ? (
         <Arrangement
           key={current}
@@ -217,6 +230,8 @@ export default function Studio() {
   const [route, navigate] = useState<string>();
   const [show, modal] = useState(false);
   const config = useLoad(capabilities);
+  const jobs = useJobs();
+  const activeJobs = jobs.data?.filter(isActive).length ?? 0;
   useEffect(() => {
     const update = () => {
       navigate(location.hash.slice(1));
@@ -249,23 +264,29 @@ export default function Studio() {
             </svg>
             Raga<span>Studio</span>
           </a>
-          {match ? (
-            <a className="outline-btn" href="#">
-              <ArrowLeft />
+          <nav className="studio-nav" aria-label="Studio">
+            <a
+              href="#"
+              aria-current={!match && route !== "jobs" ? "page" : undefined}
+            >
               Library
             </a>
-          ) : (
-            <div className="flex items-center gap-6">
-              <span className="local">
-                <HardDrive size={16} />
-                Local library
-              </span>
+            <a
+              href="#jobs"
+              aria-current={route === "jobs" ? "page" : undefined}
+            >
+              Jobs
+              {activeJobs > 0 && (
+                <span className="jobs-count">{activeJobs}</span>
+              )}
+            </a>
+            {!match && route !== "jobs" && (
               <button className="primary" onClick={() => modal(true)}>
                 <Plus />
                 Import song
               </button>
-            </div>
-          )}
+            )}
+          </nav>
         </div>
       </header>
       {config.data?.offline_fixture && (
@@ -280,6 +301,8 @@ export default function Studio() {
       )}
       {route === undefined || !config.data ? (
         <Loading {...config} />
+      ) : route === "jobs" ? (
+        <JobsView request={jobs} />
       ) : match?.[1] === "job" ? (
         <JobView
           key={route}
@@ -293,6 +316,7 @@ export default function Studio() {
           selected={match[3] === "arrange" ? undefined : match[3]}
           arrange={match[3] === "arrange"}
           config={config.data}
+          jobs={jobs}
         />
       ) : (
         <Library open={() => modal(true)} />
