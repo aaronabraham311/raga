@@ -20,6 +20,7 @@ from evals.transcription import (
     TranscriptionExecutor,
     _listen,
 )
+from evals.transcription_audio import listening_excerpt
 from evals.transcription_model import provider_request
 from runner.controller import OUTPUT_PATH, PREDICTION_PATH
 from runner.enums import (
@@ -41,7 +42,6 @@ from runner.schemas import (
     RouteCapabilities,
 )
 from runner.tracing import read_attempt
-from runner.transcription_audio import listening_excerpt
 
 BASE = "Transcribe the synthetic clip with clip-relative seconds."
 CORRECT = [
@@ -681,7 +681,7 @@ def test_listening_export_handles_realistic_25s_wav_in_trusted_subprocess(tmp_pa
     output = tmp_path / "excerpt.wav"
     source.write_bytes(raw.getvalue())
     assert source.stat().st_size > MAX_READ_BYTES
-    program = Path(__file__).parents[1] / "runner/transcription_audio.py"
+    program = Path(__file__).parents[1] / "evals/transcription_audio.py"
     subprocess.run(
         [sys.executable, str(program), str(source), str(output), "25", "0", "25"],
         check=True,
