@@ -24,8 +24,15 @@ from runner.arrangement.schemas import ModelConfig
 from runner.arrangement.studio_tools import MAX_SCORE_BYTES
 
 from .jobs import ACTIVE, Jobs, public_job
-from .schemas import Job, JobRequest, JobSummary, SongDetail, StudioCapabilities
-from .store import Library
+from .schemas import (
+    ApiError,
+    Job,
+    JobRequest,
+    JobSummary,
+    SongDetail,
+    StudioCapabilities,
+)
+from .store import Library, NotFound
 
 
 class JobService(Protocol):
@@ -113,14 +120,20 @@ def web_router(imports: bool) -> APIRouter:
         )
         service = request.app.state.jobs
         if service:
-            summaries = [
-                JobSummary(
-                    **service.get(summary.id).model_dump(),
-                    song_title=summary.song_title,
-                    created_at=summary.created_at,
+            refreshed = []
+            for summary in summaries:
+                try:
+                    job = service.get(summary.id)
+                except NotFound:
+                    continue
+                refreshed.append(
+                    JobSummary(
+                        **job.model_dump(),
+                        song_title=summary.song_title,
+                        created_at=summary.created_at,
+                    )
                 )
-                for summary in summaries
-            ]
+            summaries = refreshed
         return summaries
 
     @router.get("/jobs/{job_id}", operation_id="getJob")
@@ -148,7 +161,10 @@ def web_router(imports: bool) -> APIRouter:
             previous = initial
             while True:
                 changed.clear()
-                current = await asyncio.to_thread(service.get, initial.id)
+                try:
+                    current = await asyncio.to_thread(service.get, initial.id)
+                except NotFound:
+                    return
                 if current != previous:
                     yield current
                     previous = current
@@ -160,10 +176,23 @@ def web_router(imports: bool) -> APIRouter:
     def cancel(job_id: str, request: Request) -> Job:
         return worker(request).cancel(job_id)
 
-    @router.delete("/songs/{song_id}", operation_id="deleteSong", status_code=204)
+    @router.delete(
+        "/songs/{song_id}",
+        operation_id="deleteSong",
+        status_code=204,
+        responses={
+            503: {"model": ApiError, "description": "Local file cleanup is pending"}
+        },
+    )
     def delete_song(song_id: str, request: Request) -> None:
         if not imports:
             raise HTTPException(405, "Operation disabled")
-        request.app.state.library.delete_song(song_id)
+        try:
+            request.app.state.library.delete_song(song_id)
+        except OSError as exc:
+            raise HTTPException(
+                503,
+                "Song removed from the library, but file cleanup is pending. Retry deletion or restart Studio after checking disk access.",
+            ) from exc
 
     return router

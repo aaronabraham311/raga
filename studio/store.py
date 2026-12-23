@@ -1,4 +1,5 @@
 import json
+import logging
 import re
 import shutil
 import tempfile
@@ -26,11 +27,18 @@ from .enums import (
     SourceAssociation,
 )
 from .files import confined_file, digest, read_regular
-from .models import AudioRecord, JobRecord, SongRecord, SongVersionRecord
-from .parsers import parse_song_version_provenance
+from .models import (
+    AudioRecord,
+    JobRecord,
+    SongDeletionRecord,
+    SongRecord,
+    SongVersionRecord,
+)
+from .parsers import parse_song_deletion_artifacts, parse_song_version_provenance
 from .schemas import (
     GenerationConfiguration,
     LibraryExport,
+    SongDeletionArtifacts,
     SongDetail,
     SongSummary,
     SongVersion,
@@ -103,6 +111,7 @@ class Library:
             upgrade_database(self.engine)
             for name in ("audio", "song_versions", ".staging"):
                 (self.root / name).mkdir(mode=0o700, exist_ok=True)
+            self._resume_deletions()
         except BaseException:
             self.engine.dispose()
             raise
@@ -460,46 +469,95 @@ class Library:
                     raise
 
     def delete_song(self, song_id: str) -> None:
-        if any((self.root / name).is_symlink() for name in ("audio", "song_versions")):
+        song_id = _id(song_id)
+        self._check_deletion_storage()
+        with self._write() as session:
+            song = session.get(SongRecord, song_id)
+            if song is not None:
+                jobs = session.scalars(
+                    select(JobRecord).where(JobRecord.song_id == song_id)
+                ).all()
+                if any(
+                    job.status in (JobStatus.QUEUED, JobStatus.RUNNING) for job in jobs
+                ):
+                    raise Conflict(
+                        "Cancel active jobs and wait for them to stop before deletion"
+                    )
+                if any(job.billing_status == BillingStatus.UNKNOWN for job in jobs):
+                    raise Conflict("Resolve unknown job billing before deletion")
+                if any(job.cleanup_confirmed is False for job in jobs):
+                    raise Conflict("Confirm remote sandbox cleanup before deletion")
+                artifacts = SongDeletionArtifacts(
+                    audio_sha256=song.audio_sha256,
+                    song_version_ids=list(
+                        session.scalars(
+                            select(SongVersionRecord.id).where(
+                                SongVersionRecord.song_id == song_id
+                            )
+                        )
+                    ),
+                    job_ids=[job.id for job in jobs],
+                )
+                session.add(
+                    SongDeletionRecord(
+                        song_id=song_id, artifacts_json=artifacts.model_dump_json()
+                    )
+                )
+                session.execute(delete(SongRecord).where(SongRecord.id == song_id))
+        self._finish_deletion(song_id)
+
+    def _check_deletion_storage(self) -> None:
+        if any(
+            (self.root / name).is_symlink()
+            for name in ("audio", "song_versions", "jobs")
+        ):
             raise CorruptLibrary("Symlink in library storage")
+
+    def _finish_deletion(self, song_id: str) -> None:
+        self._check_deletion_storage()
         with self._write() as session:
-            song = session.get(SongRecord, _id(song_id))
-            if song is None:
-                raise NotFound("Unknown song")
-            if session.scalar(
-                select(JobRecord.id)
-                .where(
-                    JobRecord.song_id == song_id,
-                    (JobRecord.status.in_([JobStatus.QUEUED, JobStatus.RUNNING]))
-                    | (JobRecord.billing_status == BillingStatus.UNKNOWN),
-                )
-                .limit(1)
+            pending = session.get(SongDeletionRecord, song_id)
+            if pending is None:
+                return
+            artifacts = parse_song_deletion_artifacts(pending.artifacts_json)
+            for folder, ids in (
+                ("song_versions", artifacts.song_version_ids),
+                ("jobs", artifacts.job_ids),
             ):
-                raise Conflict(
-                    "Cancel active jobs and reconcile unknown billing before deletion"
-                )
-            sha256 = song.audio_sha256
-            if not re.fullmatch(r"[0-9a-f]{64}", sha256):
-                raise CorruptLibrary("Invalid recording identity")
-            song_version_ids = session.scalars(
-                select(SongVersionRecord.id).where(SongVersionRecord.song_id == song_id)
-            ).all()
-            session.execute(delete(SongRecord).where(SongRecord.id == song_id))
-        for song_version_id in song_version_ids:
-            directory = self.root / "song_versions" / _id(song_version_id)
-            if directory.is_symlink():
-                directory.unlink()
-            elif directory.exists():
-                shutil.rmtree(directory)
-        with self._write() as session:
+                for identifier in ids:
+                    directory = self.root / folder / _id(identifier)
+                    if directory.is_symlink() or directory.is_file():
+                        directory.unlink()
+                    elif directory.exists():
+                        shutil.rmtree(directory)
             if (
                 session.scalar(
-                    select(SongRecord.id).where(SongRecord.audio_sha256 == sha256)
+                    select(SongRecord.id).where(
+                        SongRecord.audio_sha256 == artifacts.audio_sha256
+                    )
                 )
                 is None
             ):
-                (self.root / "audio" / f"{sha256}.wav").unlink(missing_ok=True)
-                session.execute(delete(AudioRecord).where(AudioRecord.sha256 == sha256))
+                (self.root / "audio" / f"{artifacts.audio_sha256}.wav").unlink(
+                    missing_ok=True
+                )
+                session.execute(
+                    delete(AudioRecord).where(
+                        AudioRecord.sha256 == artifacts.audio_sha256
+                    )
+                )
+            session.delete(pending)
+
+    def _resume_deletions(self) -> None:
+        with Session(self.engine) as session:
+            ids = list(session.scalars(select(SongDeletionRecord.song_id)))
+        for song_id in ids:
+            try:
+                self._finish_deletion(song_id)
+            except OSError:
+                logging.getLogger(__name__).warning(
+                    "Song file cleanup is pending; retry deletion or restart after resolving disk access"
+                )
 
     def source_audio(self, song_id: str) -> Path:
         with Session(self.engine) as session:

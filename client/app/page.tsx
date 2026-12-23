@@ -9,6 +9,7 @@ import {
   Music2,
   Plus,
   Search,
+  Trash2,
 } from "lucide-react";
 import {
   capabilities,
@@ -23,6 +24,7 @@ import {
 } from "./api";
 import { Dialog, Loading } from "./components";
 import { Cover } from "./cover";
+import { DeleteSong } from "./deletion";
 import { Generation, Import } from "./import";
 import { JobView } from "./job";
 import { isActive, JobsError, JobsTable, JobsView } from "./jobs";
@@ -136,6 +138,7 @@ function SongView({
     useCallback((signal: AbortSignal) => song(id, signal), [id]),
   );
   const [generating, generate] = useState(arrange && config.models.length > 0);
+  const [deleting, showDeletion] = useState(false);
   const detail = request.data;
   const current = selected ?? detail?.versions.at(-1)?.id;
   useEffect(() => {
@@ -143,13 +146,27 @@ function SongView({
       history.replaceState(history.state, "", "#song/" + id + "/" + current);
   }, [current, id, selected]);
   if (!detail) return <Loading {...request} />;
-  const action =
+  const newArrangement =
     config.models.length > 0 ? (
       <button className="outline-btn" onClick={() => generate(true)}>
         <Plus />
         New arrangement
       </button>
     ) : null;
+  const action = (
+    <>
+      {newArrangement}
+      {config.imports && (
+        <button
+          className="outline-btn danger"
+          onClick={() => showDeletion(true)}
+        >
+          <Trash2 />
+          Delete song
+        </button>
+      )}
+    </>
+  );
   return (
     <>
       {jobs.error && (
@@ -181,12 +198,12 @@ function SongView({
           ) : (
             <p>
               Source saved.{" "}
-              {action
+              {newArrangement
                 ? "Create your first arrangement."
                 : "Arrangement generation is disabled on this server. Enable a generation model to turn this recording into a guitar part."}
             </p>
           )}
-          {action}
+          <div className="song-tools">{action}</div>
         </div>
       )}
       {generating && (
@@ -203,6 +220,14 @@ function SongView({
             offline={config.offline_fixture}
           />
         </Dialog>
+      )}
+      {deleting && (
+        <DeleteSong
+          detail={detail}
+          jobs={jobs}
+          canCancel={config.models.length > 0}
+          close={() => showDeletion(false)}
+        />
       )}
     </>
   );

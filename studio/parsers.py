@@ -3,9 +3,14 @@ from .schemas import (
     GenerationConfiguration,
     JobLedger,
     JobRequest,
+    SongDeletionArtifacts,
     SongVersionProvenance,
     WorkerSettings,
 )
+
+
+def parse_song_deletion_artifacts(data: str) -> SongDeletionArtifacts:
+    return SongDeletionArtifacts.model_validate_json(data)
 
 
 def parse_configuration(data: bytes) -> GenerationConfiguration:
