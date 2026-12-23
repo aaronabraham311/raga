@@ -6,7 +6,7 @@ from .picked_guitar import RATE
 from .schemas import (
     AcceptedPerformance,
     GuitarEvent,
-    PerformanceMeasure,
+    PerformanceGuide,
     PerformanceSubmission,
 )
 from .studio_tools import MAX_SCORE_BYTES
@@ -48,7 +48,9 @@ def _submission_errors(exc: ValidationError) -> str:
                 field += f".{_EVENT_FIELDS[loc[2]]}"
         elif error["type"] == "extra_forbidden":
             # Avoid echoing arbitrary field names from untrusted submissions.
-            messages.append("Supply only events, capo, guide and measures")
+            messages.append(
+                "Supply only events, capo, guide, measures, chords and sections"
+            )
             continue
         elif loc == ("events",) and error["type"] == "missing":
             messages.append("events: Supply timed guitar events")
@@ -75,9 +77,35 @@ def _check_event_bounds(events: list[GuitarEvent], capo: int, duration: float) -
             )
 
 
-def _check_measure_bounds(measures: list[PerformanceMeasure], duration: float) -> None:
+def _check_score_bounds(score: PerformanceGuide, duration: float) -> None:
+    for field, spans in (("chords", score.chords), ("sections", score.sections)):
+        previous_end = 0.0
+        for index, span in enumerate(spans):
+            if span.start < previous_end or span.end > duration:
+                raise ValueError(
+                    f"{field}[{index}]: Require ordered, non-overlapping spans within recording"
+                )
+            previous_end = span.end
+    for index, change in enumerate(score.chords):
+        if len(change.chord) > 32:
+            raise ValueError(f"chords[{index}]: Chord symbol too long")
+        frets, fingers = change.frets, change.fingers
+        if frets is None:
+            if fingers is not None:
+                raise ValueError(f"chords[{index}]: Fingers require frets")
+            continue
+        if change.chord == "N" or max(frets) < 0 or max(frets) + score.capo > 24:
+            raise ValueError(f"chords[{index}]: Invalid voicing for chord or capo")
+        if fingers is not None:
+            positions = {}
+            for fret, finger in zip(frets, fingers, strict=True):
+                if (fret > 0) != (finger > 0) or (
+                    finger and positions.setdefault(finger, fret) != fret
+                ):
+                    raise ValueError(f"chords[{index}]: Fingers must match the frets")
+
     previous_end = 0.0
-    for index, measure in enumerate(measures):
+    for index, measure in enumerate(score.measures):
         if measure.denominator & (measure.denominator - 1):
             raise ValueError(f"measures[{index}].denominator: Must be a power of two")
         if not measure.start < measure.end <= duration:
@@ -101,7 +129,7 @@ def parse_submission(data: bytes, duration: float) -> PerformanceSubmission:
     except ValidationError as exc:
         raise ValueError(_submission_errors(exc)) from None
     _check_event_bounds(submission.events, submission.capo, duration)
-    _check_measure_bounds(submission.measures, duration)
+    _check_score_bounds(submission, duration)
     return submission
 
 
@@ -111,7 +139,7 @@ def parse_accepted_result(data: bytes) -> AcceptedPerformance:
     except ValidationError as exc:
         raise ValueError("Invalid or unsupported accepted performance result") from exc
     _check_event_bounds(result.events, result.score.capo, result.metrics.duration)
-    _check_measure_bounds(result.score.measures, result.metrics.duration)
+    _check_score_bounds(result.score, result.metrics.duration)
     if (
         not len(result.events)
         == result.metrics.valid_notes

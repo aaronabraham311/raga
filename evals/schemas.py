@@ -28,6 +28,7 @@ from runner.schemas import (
     SchemaModel,
     TimedEvent,
     TranscriptionJob,
+    TranscriptionObservation,
     TranscriptionResult,
     TranscriptionTurn,
     VersionedModel,
@@ -220,7 +221,9 @@ class FrozenFile(SchemaModel):
 
 class TrialPrompt(SchemaModel):
     condition: str = Field(pattern=r"^[A-Za-z0-9_-]+$")
-    text: NonEmptyString
+    text: NonEmptyString = Field(
+        description="Condition prompt; autonomous mode uses only its fixed task/schema/limits instructions."
+    )
     mute_audio: bool = False
     include_audio: bool = True
     mode: TranscriptionMode = TranscriptionMode.DIRECT
@@ -235,7 +238,7 @@ class ExperimentCondition(SchemaModel):
     )
     text: NonEmptyString | None = Field(
         default=None,
-        description="Common instruction; recording-specific condition text takes precedence.",
+        description="Common instruction; recording-specific condition text takes precedence. Autonomous mode ignores custom text and uses fixed task/schema/limits instructions.",
     )
     mute_audio: bool = False
     include_audio: bool = Field(
@@ -331,6 +334,22 @@ class TrialRequest(SchemaModel):
     prompt: NonEmptyString
     route: ModelRoute
     mode: TranscriptionMode = TranscriptionMode.DIRECT
+
+
+class TranscriptionProgram(VersionedModel):
+    model_config = ConfigDict(frozen=False, validate_assignment=True)
+
+    mode: Literal[TranscriptionMode.AUTONOMOUS] = TranscriptionMode.AUTONOMOUS
+    trial_id: SHA256
+    job: TranscriptionJob
+    route: ModelRoute
+    dependencies: tuple[FrozenFile, ...]
+    cells: tuple[FrozenFile, ...] = ()
+    observations: tuple[TranscriptionObservation, ...] = ()
+    model_usage: tuple[ModelUsage, ...] = ()
+    elapsed_s: float = Field(default=0, ge=0)
+    sandbox_cpu_s: float | None = Field(default=None, ge=0)
+    result: TranscriptionResult | None = None
 
 
 class TrialResponse(SchemaModel):
