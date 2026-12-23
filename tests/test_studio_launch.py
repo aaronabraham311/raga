@@ -152,6 +152,35 @@ def test_retained_demo_restarts_without_duplicate_versions(
     library.close()
 
 
+@pytest.mark.parametrize("entrypoint", ["studio", "legacy"])
+def test_demo_reports_assigned_port_and_accepts_its_origin(
+    monkeypatch, launch, capsys, entrypoint
+):
+    ports = []
+
+    def inspect(app, **options):
+        port = options["port"]
+        assert 0 < port <= 65535
+        ports.append(port)
+        origin = f"http://127.0.0.1:{port}"
+        with TestClient(app, base_url=origin, client=("127.0.0.1", 1)) as client:
+            response = client.get("/api/v1/capabilities", headers={"Origin": origin})
+            assert response.status_code == 200
+            assert response.json()["offline_fixture"] is True
+
+    monkeypatch.setattr(cli.uvicorn, "run", inspect)
+    if entrypoint == "studio":
+        monkeypatch.setattr(sys, "argv", ["studio", "demo", "--port", "0"])
+        cli.main()
+    else:
+        monkeypatch.setattr(sys, "argv", ["studio_browser", "--port", "0"])
+        studio_browser.main()
+    assert len(ports) == 1
+    output = capsys.readouterr().out
+    assert f"RAGA_FIXTURE_URL=http://127.0.0.1:{ports[0]}" in output
+    assert f"Open http://127.0.0.1:{ports[0]}" in output
+
+
 @pytest.mark.parametrize("target", ["personal", "personal/nested", "."])
 def test_demo_rejects_personal_overlap(tmp_path, monkeypatch, target):
     monkeypatch.setenv("RAGA_DATA_DIR", str(tmp_path / "personal"))

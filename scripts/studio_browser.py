@@ -1,4 +1,5 @@
 import argparse
+import socket
 import tempfile
 from functools import partial
 from pathlib import Path
@@ -106,15 +107,25 @@ def serve(root: Path, seeded: bool, port: int = PORT):
     finally:
         library.close()
     print(f"Demo environment: {root}", flush=True)
-    print(
-        f"Open http://127.0.0.1:{port} · Simulated generation; no uploads or charges",
-        flush=True,
-    )
     settings = WorkerSettings(models=[ModelConfig(model_id=model) for model in MODELS])
-    with patch(
-        "studio.api.GenerationWorker",
-        partial(OfflineWorker, execute=partial(fixture_job, walkthrough=True)),
+    with (
+        socket.socket() as listener,
+        patch(
+            "studio.api.GenerationWorker",
+            partial(OfflineWorker, execute=partial(fixture_job, walkthrough=True)),
+        ),
     ):
+        fd = None
+        if port == 0:
+            listener.bind(("127.0.0.1", 0))
+            listener.listen(128)
+            port = listener.getsockname()[1]
+            fd = listener.fileno()
+        print(f"RAGA_FIXTURE_URL=http://127.0.0.1:{port}", flush=True)
+        print(
+            f"Open http://127.0.0.1:{port} · Simulated generation; no uploads or charges",
+            flush=True,
+        )
         uvicorn.run(
             create_app(
                 root / "library",
@@ -125,6 +136,7 @@ def serve(root: Path, seeded: bool, port: int = PORT):
             ),
             host="127.0.0.1",
             port=port,
+            fd=fd,
             proxy_headers=False,
             timeout_graceful_shutdown=5,
             log_level="warning",
@@ -147,8 +159,8 @@ def main():
     parser.add_argument("--empty", action="store_true")
     parser.add_argument("--port", type=int, default=PORT)
     args = parser.parse_args()
-    if not 1 <= args.port <= 65535:
-        parser.error("Port must be between 1 and 65535")
+    if not 0 <= args.port <= 65535:
+        parser.error("Port must be between 0 and 65535")
     try:
         run_demo(args.data_dir, not args.empty, args.port)
     except (OSError, ValueError) as exc:

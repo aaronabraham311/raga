@@ -37,7 +37,9 @@ def main() -> None:
         "demo",
         help="Isolated synthetic library and simulated generation; no credentials",
     )
-    demo.add_argument("--port", type=int, default=8135)
+    demo.add_argument(
+        "--port", type=int, default=8135, help="Use 0 for an OS-assigned port"
+    )
     demo.add_argument("--empty", action="store_true", help="Start without sample songs")
     serve = commands.add_parser(
         "serve", help="Local library API (read-only by default)"
@@ -85,8 +87,9 @@ def main() -> None:
     arguments = parser.parse_args()
     try:
         if arguments.command in ("start", "serve", "demo"):
-            if not 1 <= arguments.port <= 65535:
-                parser.error("Port must be between 1 and 65535")
+            minimum_port = 0 if arguments.command == "demo" else 1
+            if not minimum_port <= arguments.port <= 65535:
+                parser.error(f"Port must be between {minimum_port} and 65535")
             if arguments.command == "demo":
                 from scripts.studio_browser import run_demo
 
