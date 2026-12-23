@@ -79,6 +79,14 @@ export function JobView({ id, offline }: { id: string; offline?: boolean }) {
   const cancelling = stopping || job?.cancel_requested;
   const live = active && !cancelling && !error;
   const [current, ...previous] = job?.activity?.slice().reverse() ?? [];
+  const headline =
+    active && cancelling
+      ? "Stopping at the next safe point"
+      : active && error
+        ? "Updates paused"
+        : active && current
+          ? description(current)
+          : job && guidance[job.status];
   const Icon = active
     ? AudioLines
     : job?.status === "completed"
@@ -111,21 +119,17 @@ export function JobView({ id, offline }: { id: string; offline?: boolean }) {
                 aria-live="polite"
                 aria-atomic="true"
               >
-                {active && cancelling
-                  ? "Stopping at the next safe point"
-                  : active && error
-                    ? "Updates paused"
-                    : active && current
-                      ? description(current)
-                      : guidance[job.status]}
+                <span key={headline}>{headline}</span>
               </h2>
             </div>
             {live && (
               <ol className="job-history" aria-label="Recent activity">
                 {previous.map((step) => (
                   <li key={step.started_at}>
-                    <span>{description(step)}</span>
-                    <small>{step.turn ? "Pass " + step.turn : "Setup"}</small>
+                    <div>
+                      <span>{description(step)}</span>
+                      <small>{step.turn ? "Pass " + step.turn : "Setup"}</small>
+                    </div>
                   </li>
                 ))}
               </ol>
