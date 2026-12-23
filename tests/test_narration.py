@@ -91,15 +91,15 @@ def test_provider_failure_stops_requests_but_keeps_error_updates():
         narrator.close()
 
 
-def test_repeated_tasks_are_grouped_but_errors_and_the_next_action_remain():
+def test_same_subject_updates_remain_and_only_exact_repeats_are_suppressed():
     messages = []
     complete = threading.Event()
     replies = iter(
         [
             "Mapping bass movement for chord choices.",
             "Mapping bass and midrange harmony across another section.",
-            "SKIP",
             "Mapping bass movement for chord choices.",
+            "Revising the guitar part.",
         ]
     )
 
@@ -119,12 +119,10 @@ def test_repeated_tasks_are_grouped_but_errors_and_the_next_action_remain():
                     turn=turn,
                     code="pass",
                     output="",
-                    error="failed check" if turn == 3 else "",
                 )
             )
         assert complete.wait(5)
-        assert {message.turn for message in messages} == {1, 3, 4}
-        assert next(message for message in messages if message.turn == 3).error
+        assert [message.turn for message in messages] == [1, 2, 4]
     finally:
         narrator.close()
 
