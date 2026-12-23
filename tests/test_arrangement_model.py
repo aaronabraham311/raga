@@ -212,6 +212,24 @@ def test_configured_effort_tokens_and_text_only_input(tmp_path):
     assert record["provider_rule"] == body["provider"]
 
 
+def test_verified_routes_are_applied_to_actual_provider_request(tmp_path):
+    transport = Transport(response())
+    adapter = OpenRouterPythonModel(
+        config=ModelConfig(model_id="test/selected"),
+        request_prefix="route-check",
+        folder=tmp_path / "attempt",
+        budget=Budget(tmp_path, 1, transport=transport),
+        catalog_entry=INFO,
+        transport=transport,
+        allowed_providers=["provider/region"],
+        ignored_providers=["provider/region/short"],
+    )
+    adapter("Synthetic", synthetic_wav(), 123)
+    body = transport.calls[-1][1]
+    assert body["provider"]["only"] == ["provider/region"]
+    assert body["provider"]["ignore"] == ["provider/region/short"]
+
+
 def test_incomplete_is_charged_but_not_executable(tmp_path):
     transport = Transport(response(status="incomplete"))
     budget, adapter = model(tmp_path, transport)

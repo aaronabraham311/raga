@@ -1,6 +1,13 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CloudUpload, FileMusic } from "lucide-react";
-import { startJob, upload, type Detail, type Capabilities } from "./api";
+import {
+  checkGeneration,
+  startJob,
+  upload,
+  type Detail,
+  type Capabilities,
+  type Preflight,
+} from "./api";
 
 function message(error: unknown) {
   return error instanceof Error && !(error instanceof TypeError)
@@ -155,6 +162,28 @@ export function Generation({
   const [error, fail] = useState("");
   const key = useRef("");
   const selected = models[index];
+  const [attempt, retry] = useState(0);
+  const [compatibility, checked] = useState<{
+    index: number;
+    result?: Preflight;
+    error?: string;
+  }>();
+  const ready =
+    compatibility?.index === index && compatibility.result?.compatible === true;
+  useEffect(() => {
+    const controller = new AbortController();
+    checked(undefined);
+    checkGeneration(detail.id, selected, controller.signal).then(
+      (result) => {
+        if (!controller.signal.aborted) checked({ index, result });
+      },
+      (error) => {
+        if (!controller.signal.aborted)
+          checked({ index, error: message(error) });
+      },
+    );
+    return () => controller.abort();
+  }, [detail.id, index, selected, attempt]);
   const choices = models.filter(
     (model, i) =>
       models.findIndex((m) => modelKey(m) === modelKey(model)) === i,
@@ -170,7 +199,7 @@ export function Generation({
     <form
       onSubmit={async (e) => {
         e.preventDefault();
-        if (busy) return;
+        if (busy || !ready) return;
         working(true);
         fail("");
         key.current ||= crypto.randomUUID();
@@ -253,6 +282,22 @@ export function Generation({
           </div>
         )}
       </fieldset>
+      <div aria-label="Generation compatibility">
+        {!compatibility || compatibility.index !== index ? (
+          <p role="status">Checking model compatibility…</p>
+        ) : (
+          <>
+            <p role={ready ? "status" : "alert"}>
+              {compatibility.error ?? compatibility.result?.message}
+            </p>
+            {!ready && (
+              <button type="button" onClick={() => retry(attempt + 1)}>
+                Check again
+              </button>
+            )}
+          </>
+        )}
+      </div>
       <p>
         {offline
           ? "Offline demo with simulated responses and a local guitar render. No uploads or charges."
@@ -265,7 +310,7 @@ export function Generation({
           : "I approve remote processing and variable model and sandbox charges."}
       </label>
       {error && <p role="alert">{error}</p>}
-      <button disabled={busy} className="primary">
+      <button disabled={busy || !ready} className="primary">
         {busy
           ? "Submitting…"
           : detail.version_count

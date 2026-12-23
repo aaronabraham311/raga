@@ -9,6 +9,7 @@ export type Capabilities = Schema["StudioCapabilities"];
 export type Job = Schema["Job"];
 export type JobSummary = Schema["JobSummary"];
 export type Submission = Schema["JobRequest"];
+export type Preflight = Schema["GenerationPreflight"];
 
 export function time(seconds: number, precise = false) {
   const ticks = Math.floor(seconds * 100);
@@ -23,7 +24,7 @@ export function time(seconds: number, precise = false) {
 async function request<T>(
   path: string,
   signal?: AbortSignal,
-  body?: FormData | Submission | null,
+  body?: FormData | Submission | Schema["PreflightRequest"] | null,
   method?: "DELETE",
 ): Promise<T> {
   const post = body !== undefined;
@@ -42,7 +43,11 @@ async function request<T>(
     body: form ? body : body ? JSON.stringify(body) : undefined,
   });
   if (!res.ok) {
-    if (method === "DELETE" && (res.status === 409 || res.status === 503)) {
+    if (
+      (method === "DELETE" && (res.status === 409 || res.status === 503)) ||
+      path.endsWith("/preflight") ||
+      (path.endsWith("/jobs") && (res.status === 422 || res.status === 503))
+    ) {
       const error: Schema["ApiError"] = await res.json();
       throw new Error(error.detail);
     }
@@ -86,6 +91,11 @@ export const version = (id: string, signal: AbortSignal) =>
   request<Version>("song-versions/" + id, signal);
 export const startJob = (id: string, body: Submission) =>
   request<Job>("songs/" + id + "/jobs", undefined, body);
+export const checkGeneration = (
+  id: string,
+  model: Submission["model"],
+  signal: AbortSignal,
+) => request<Preflight>("songs/" + id + "/preflight", signal, { model });
 export const poll = (id: string, signal: AbortSignal) =>
   request<Job>("jobs/" + id, signal);
 export const cancel = (id: string) =>

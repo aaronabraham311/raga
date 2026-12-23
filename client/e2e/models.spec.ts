@@ -99,3 +99,95 @@ test("operator-pinned providers remain distinct choices and missing recommendati
     dialog.getByLabel("Reasoning", { exact: true }).locator("option"),
   ).toHaveText(["High"]);
 });
+
+test("preflight blocks a known incompatible route without starting a job and recovers", async ({
+  page,
+  request,
+}) => {
+  const songs: Song[] = await (await request.get("/api/v1/songs")).json();
+  const song = songs.find((song) => song.title === "Dusk on the Ghats")!;
+  const submissions: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && r.url().endsWith("/jobs"))
+      submissions.push(r.url());
+  });
+  await page.goto("/#song/" + song.id + "/arrange");
+  const dialog = page.getByRole("dialog", { name: "New arrangement" });
+  const generate = dialog.getByRole("button", { name: "Generate new version" });
+  await expect(generate).toBeEnabled();
+  await dialog
+    .getByLabel("Model", { exact: true })
+    .selectOption({ label: "fixture/limited" });
+  await expect(dialog.getByRole("alert")).toContainText("1,024 output tokens");
+  await expect(generate).toBeDisabled();
+  expect(submissions).toEqual([]);
+  expect(await (await request.get("/api/v1/jobs")).json()).toEqual([]);
+  const body = {
+    model: {
+      model_id: "fixture/limited",
+      provider: null,
+      reasoning_effort: "low",
+    },
+  };
+  const rejected = await request.post("/api/v1/songs/" + song.id + "/jobs", {
+    headers: { Origin: new URL(page.url()).origin, "X-Raga-Studio": "1" },
+    data: { ...body, request_id: crypto.randomUUID(), regenerate: true },
+  });
+  expect(rejected.status()).toBe(422);
+  expect(await (await request.get("/api/v1/jobs")).json()).toEqual([]);
+  await dialog.getByRole("button", { name: "Use recommended" }).click();
+  await expect(generate).toBeEnabled();
+  await expect(dialog.getByRole("status")).toContainText(
+    "No known incompatibilities",
+  );
+});
+
+test("unavailable and stale preflight responses cannot enable generation", async ({
+  page,
+  request,
+}) => {
+  const songs: Song[] = await (await request.get("/api/v1/songs")).json();
+  await page.route("**/api/v1/songs/*/preflight", (route) =>
+    route.fulfill({
+      status: 503,
+      json: {
+        detail:
+          "Could not verify current provider compatibility. Try checking again before starting generation.",
+      },
+    }),
+  );
+  await page.goto("/#song/" + songs[0].id + "/arrange");
+  const dialog = page.getByRole("dialog", { name: "New arrangement" });
+  const generate = dialog.getByRole("button", { name: "Generate new version" });
+  await expect(dialog.getByRole("alert")).toContainText("Could not verify");
+  await expect(generate).toBeDisabled();
+  await page.unroute("**/api/v1/songs/*/preflight");
+  await dialog.getByRole("button", { name: "Check again" }).click();
+  await expect(generate).toBeEnabled();
+  let release: (() => void) | undefined;
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/v1/songs/*/preflight", async (route) => {
+    if (route.request().postDataJSON().model.model_id === "fixture/acoustic") {
+      await held;
+      await route
+        .fulfill({ json: { compatible: true, message: "Old model passed." } })
+        .catch(() => {});
+    } else await route.continue();
+  });
+  await dialog
+    .getByLabel("Model", { exact: true })
+    .selectOption({ label: "fixture/acoustic" });
+  await expect(generate).toBeDisabled();
+  await expect(dialog.getByRole("status")).toHaveText(
+    "Checking model compatibility…",
+  );
+  await dialog
+    .getByLabel("Model", { exact: true })
+    .selectOption({ label: "fixture/limited" });
+  await expect(dialog.getByRole("alert")).toContainText("1,024 output tokens");
+  release!();
+  await expect(generate).toBeDisabled();
+  await expect(dialog.getByText("Old model passed.")).toHaveCount(0);
+});

@@ -18,7 +18,71 @@ MODEL_CONFIGS = (
     ]
     + [ModelConfig(model_id=MODELS[0], reasoning_effort="high")]
     + [ModelConfig(model_id="fixture/default", reasoning_effort=None)]
+    + [ModelConfig(model_id="fixture/limited")]
 )
+
+
+def fixture_catalog(path, **kwargs):
+    model_ids = list(dict.fromkeys(config.model_id for config in MODEL_CONFIGS))
+    if path == "models":
+        return {
+            "data": [
+                {
+                    "id": model,
+                    "architecture": {
+                        "input_modalities": ["text", "audio"],
+                        "output_modalities": ["text"],
+                    },
+                    "endpoints": ["/api/v1/responses"],
+                    "reasoning": {
+                        "supported_efforts": list(
+                            dict.fromkeys(
+                                config.reasoning_effort
+                                for config in MODEL_CONFIGS
+                                if config.model_id == model
+                                and config.reasoning_effort is not None
+                            )
+                        )
+                    },
+                    "pricing": {"prompt": "0.000001", "completion": "0.000001"},
+                }
+                for model in model_ids
+            ]
+            + [
+                {
+                    "id": "openai/gpt-6-luna",
+                    "architecture": {
+                        "input_modalities": ["text"],
+                        "output_modalities": ["text"],
+                    },
+                    "endpoints": ["/api/v1/responses"],
+                    "pricing": {"prompt": "0.0000001", "completion": "0.0000005"},
+                }
+            ]
+        }
+    if path.startswith("models/") and path.endswith("/endpoints"):
+        return {
+            "data": {
+                "id": path[7:-10],
+                "architecture": {
+                    "input_modalities": ["text", "audio"],
+                    "output_modalities": ["text"],
+                },
+                "endpoints": [
+                    {
+                        "tag": "fixture",
+                        "status": 0,
+                        "context_length": 1000000,
+                        "max_completion_tokens": 1024
+                        if path[7:-10] == "fixture/limited"
+                        else 100000,
+                        "supported_parameters": ["max_tokens", "reasoning"],
+                        "pricing": {"prompt": "0.000001", "completion": "0.000001"},
+                    }
+                ],
+            }
+        }
+    raise AssertionError(path)
 
 
 class FixtureSandbox:
@@ -109,26 +173,8 @@ def fixture_job(
             return json.dumps(submission).encode()
 
     def transport(path, body=None, **kwargs):
-        if path == "models":
-            return {
-                "data": [
-                    {
-                        "id": model,
-                        "architecture": {"input_modalities": ["text", "audio"]},
-                        "pricing": {"prompt": "0.000001", "completion": "0.000001"},
-                    }
-                    for model in dict.fromkeys(
-                        config.model_id for config in MODEL_CONFIGS
-                    )
-                ]
-                + [
-                    {
-                        "id": "openai/gpt-6-luna",
-                        "architecture": {"input_modalities": ["text"]},
-                        "pricing": {"prompt": "0.0000001", "completion": "0.0000005"},
-                    }
-                ]
-            }
+        if path == "models" or path.endswith("/endpoints"):
+            return fixture_catalog(path)
         if path in ("credits", "auth/key"):
             return {
                 "data": {"total_credits": 100, "total_usage": 0, "limit_remaining": 100}
