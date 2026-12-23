@@ -158,12 +158,10 @@ export function Cue({
   part,
   chart,
   now,
-  live,
 }: {
   part: Version["performance"];
   chart: Chart;
   now: number;
-  live: React.ReactNode;
 }) {
   const { chords } = chart;
   const i = indexAt(chords, now);
@@ -223,10 +221,7 @@ export function Cue({
         </div>
       </div>
       <div className="cue-track">
-        <div className="cue-heading">
-          <span className="next-name">{next ? "Next  " + next.shape : ""}</span>
-          <span>{live}</span>
-        </div>
+        {next && <div className="cue-heading">Next {next.shape}</div>}
         <div className="lanes metered">
           <div className="chord-run" aria-hidden="true">
             {future}
@@ -236,16 +231,6 @@ export function Cue({
           </div>
         </div>
       </div>
-      {next?.grip && (
-        <div className="grip-next">
-          <Diagram change={next} />
-          <div>
-            <small>Next</small>
-            <strong>{next.shape}</strong>
-            <code>{next.grip.code}</code>
-          </div>
-        </div>
-      )}
     </div>
   );
 }
