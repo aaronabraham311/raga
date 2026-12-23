@@ -14,6 +14,7 @@ class ReferenceExclusion(StrEnum):
 class ScorerKind(StrEnum):
     CHORDS = "chords"
     MELODY = "melody"
+    NOTES = "notes"
 
 
 class ExperimentMode(StrEnum):
@@ -56,3 +57,10 @@ class InferenceLimit(StrEnum):
     TURNS = "turns"
     TOOL_CALLS = "tool_calls"
     WALL_TIME = "wall_time"
+
+
+class PilotSystem(StrEnum):
+    MODEL = "model"
+    BTC = "btc"
+    CHORDFORMER = "chordformer"
+    NOTE_BASELINE = "note-baseline"

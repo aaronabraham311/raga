@@ -20,6 +20,7 @@ from runner.schemas import (
     CompletedResult,
     FailedResult,
     MelodyPrediction,
+    NotesPrediction,
     RunPython,
     TranscriptionError,
     TranscriptionJob,
@@ -53,11 +54,17 @@ with subprocess.Popen(
 
 def _instructions(job: TranscriptionJob, *, native_audio: bool) -> str:
     schema = (
-        ChordPrediction if job.task == TranscriptionTask.CHORDS else MelodyPrediction
+        {
+            TranscriptionTask.CHORDS: ChordPrediction,
+            TranscriptionTask.MELODY: MelodyPrediction,
+            TranscriptionTask.NOTES: NotesPrediction,
+        }[job.task]
     ).model_json_schema()
     timeline = (
         "Use contiguous chord spans covering the entire clip, including N for silence."
         if job.task == TranscriptionTask.CHORDS
+        else "Use individual MIDI note intervals; overlapping notes are allowed."
+        if job.task == TranscriptionTask.NOTES
         else "Use non-overlapping MIDI note spans, leaving rests uncovered."
     )
     listening = (

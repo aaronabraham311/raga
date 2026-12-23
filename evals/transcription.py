@@ -39,6 +39,7 @@ from runner.schemas import (
     Listen,
     MelodyPrediction,
     ModelUsage,
+    NotesPrediction,
     RunPython,
     Submit,
     TranscriptionObservation,
@@ -52,15 +53,21 @@ EXCERPT_PATH = "/tmp/raga/listen-excerpt.wav"
 
 
 def instructions(request: TrialRequest) -> str:
-    schema = (
-        ChordPrediction
+    schema = {
+        TranscriptionTask.CHORDS: ChordPrediction,
+        TranscriptionTask.MELODY: MelodyPrediction,
+        TranscriptionTask.NOTES: NotesPrediction,
+    }[request.job.task]
+    task_format = (
+        "Cover the full clip; use N for silence. "
         if request.job.task == TranscriptionTask.CHORDS
-        else MelodyPrediction
+        else "Return individual note intervals; an empty event list means silence. "
     )
     if request.mode == TranscriptionMode.DIRECT_MULTITURN:
         return (
             f"Transcribe {request.job.task.value} from the {request.job.duration_s}-second recording. "
-            "Use clip-relative seconds and concert pitch. Chords must cover the full clip; use N for silence. "
+            "Use clip-relative seconds and concert pitch. "
+            f"{task_format}"
             "Original native audio is available on every turn. You have no tools or code execution. "
             "Return one JSON object with prediction and final fields. "
             "Set final=false to save a draft and continue revising, or final=true when finished. "
@@ -72,8 +79,9 @@ def instructions(request: TrialRequest) -> str:
         )
     if request.mode == TranscriptionMode.AUTONOMOUS:
         return (
-            f"Transcribe chords from the {request.job.duration_s}-second recording at {CLIP_PATH}. "
-            "Use clip-relative seconds and concert pitch. Cover the full clip; use N for silence. "
+            f"Transcribe {request.job.task.value} from the {request.job.duration_s}-second recording at {CLIP_PATH}. "
+            "Use clip-relative seconds and concert pitch. "
+            f"{task_format}"
             "You have Python, NumPy and SciPy in a network-blocked sandbox. "
             "Python variables and files persist within this trial. "
             f"Write JSON to {PREDICTION_PATH} and call submit when finished. "
@@ -304,8 +312,11 @@ class TranscriptionExecutor:
         deadline: float | None = None,
     ) -> TranscriptionResult:
         autonomous = request.mode == TranscriptionMode.AUTONOMOUS
-        if autonomous and request.job.task != TranscriptionTask.CHORDS:
-            raise ValueError("autonomous mode currently supports chords")
+        if autonomous and request.job.task not in (
+            TranscriptionTask.CHORDS,
+            TranscriptionTask.NOTES,
+        ):
+            raise ValueError("autonomous mode supports chords and notes")
         provider_request(
             request,
             instructions(request),
