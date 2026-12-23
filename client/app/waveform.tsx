@@ -19,6 +19,7 @@ export function Waveform({
     moved: boolean;
   } | null>(null);
   const [draft, preview] = useState<Passage>();
+  const [pointerFocus, setPointerFocus] = useState(false);
   const region = draft ?? loop;
   function position(x: number, left: number, width: number) {
     return Math.max(0, Math.min(duration, ((x - left) / width) * duration));
@@ -28,7 +29,7 @@ export function Waveform({
     preview(undefined);
   }
   return (
-    <div className="wave">
+    <div className="wave" data-pointer={pointerFocus || undefined}>
       <svg viewBox="0 0 1080 50" preserveAspectRatio="none" aria-hidden="true">
         <path d={audio.wave} stroke="#b1b2b9" strokeWidth="2" />
         <path
@@ -67,6 +68,7 @@ export function Waveform({
         onPointerDown={(e) => {
           if (!e.isPrimary || e.button !== 0 || !audio.ready) return;
           e.preventDefault();
+          setPointerFocus(true);
           const { left, width } = e.currentTarget.getBoundingClientRect();
           drag.current = {
             pointer: e.pointerId,
@@ -107,7 +109,9 @@ export function Waveform({
         }}
         onPointerCancel={cancel}
         onLostPointerCapture={cancel}
+        onBlur={() => setPointerFocus(false)}
         onKeyDown={(e) => {
+          setPointerFocus(false);
           if (e.key === "Escape" && drag.current) {
             e.preventDefault();
             cancel();
