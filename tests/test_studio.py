@@ -334,8 +334,22 @@ def test_read_api_ranges_restart_and_request_boundaries(tmp_path, saved):
                 == 403
             )
             allowed = client.get(
-                "/api/v1/songs", headers={"Origin": "http://localhost:3000"}
+                "/api/v1/songs",
+                headers={
+                    "Origin": "http://localhost:3000",
+                    "Sec-Fetch-Site": "cross-site",
+                },
             )
+            preflight = client.options(
+                "/api/v1/songs",
+                headers={
+                    "Origin": "http://localhost:3000",
+                    "Sec-Fetch-Site": "cross-site",
+                    "Access-Control-Request-Method": "GET",
+                    "Access-Control-Request-Headers": "Range",
+                },
+            )
+            assert preflight.status_code == 200
             assert (
                 allowed.headers["access-control-allow-origin"]
                 == "http://localhost:3000"
