@@ -150,6 +150,14 @@ test("delete errors remain actionable and stale job data cannot bypass the serve
   await request.post(baseURL + `/api/v1/jobs/${job.id}/cancel`, {
     headers: { Origin: baseURL!, "X-Raga-Studio": "1" },
   });
+  await expect
+    .poll(async () => {
+      const stopped: Job = await (
+        await request.get(baseURL + `/api/v1/jobs/${job.id}`)
+      ).json();
+      return stopped.status;
+    })
+    .toBe("cancelled");
   await page.unroute("**/api/v1/jobs?*");
   await page.route("**/api/v1/songs/" + id, async (route) => {
     if (route.request().method() !== "DELETE") return route.continue();
