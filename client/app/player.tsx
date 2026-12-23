@@ -135,7 +135,7 @@ export function Player({
           </button>
         </div>
       </div>
-      <Stage version={version} now={now} />
+      <Stage version={version} now={now} ready={ready} seek={audio.seek} />
       {audio.error ? (
         <div className="empty" role="alert">
           Could not decode both tracks. Check the saved audio.

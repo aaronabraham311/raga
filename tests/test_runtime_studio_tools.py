@@ -92,7 +92,12 @@ def test_paths_confined_to_regular_files(tmp_path):
 
 def events_bytes(events, capo=0):
     return json.dumps(
-        {"events": events, "capo": capo, "guide": "Use a steady pulse."}
+        {
+            "measures": [dict(start=0, end=1, numerator=4, denominator=4)],
+            "events": events,
+            "capo": capo,
+            "guide": "Use a steady pulse.",
+        }
     ).encode()
 
 

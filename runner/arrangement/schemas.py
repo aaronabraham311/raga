@@ -147,11 +147,23 @@ type GuitarEvent = tuple[
 ]
 
 
+class PerformanceMeasure(BaseModel):
+    model_config = ConfigDict(
+        strict=True, extra="forbid", frozen=True, allow_inf_nan=False
+    )
+
+    start: float = Field(ge=0)
+    end: float = Field(gt=0)
+    numerator: int = Field(ge=1, le=32)
+    denominator: int = Field(ge=1, le=64)
+
+
 class PerformanceGuide(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
 
     capo: int = Field(default=0, ge=0, le=7)
     guide: str = Field(pattern=r"\S")
+    measures: list[PerformanceMeasure] = Field(min_length=1, max_length=10000)
 
 
 class PerformanceSubmission(PerformanceGuide):
@@ -192,7 +204,7 @@ class PerformanceDiagnostics(BaseModel):
 class AcceptedPerformance(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
 
-    schema_version: int = Field(ge=1, le=1)
+    schema_version: int = Field(ge=2, le=2)
     audio_file: Literal[PerformanceArtifact.GUITAR]
     audio_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     score: PerformanceGuide
