@@ -5,6 +5,7 @@ from pathlib import Path
 import uvicorn
 
 from .api import create_app
+from .database import check_database
 from .files import read_regular
 from .parsers import parse_configuration
 from .store import CorruptLibrary, Library, NotFound
@@ -36,6 +37,8 @@ def main() -> None:
     )
     delete.add_argument("song_id")
     commands.add_parser("list", help="List local library songs")
+    commands.add_parser("migrate", help="Apply committed Alembic migrations")
+    commands.add_parser("db-check", help="Check schema against the ORM models")
     arguments = parser.parse_args()
     try:
         if arguments.command == "serve":
@@ -49,7 +52,12 @@ def main() -> None:
             )
             return
         library = Library(arguments.data_dir)
-        if arguments.command == "import-song-version":
+        if arguments.command == "migrate":
+            print("Library migrations applied")
+        elif arguments.command == "db-check":
+            check_database(library.engine)
+            print("Library schema matches ORM models")
+        elif arguments.command == "import-song-version":
             configuration = (
                 parse_configuration(read_regular(arguments.configuration, 16384))
                 if arguments.configuration

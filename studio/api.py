@@ -24,7 +24,10 @@ def create_app(directory: Path | None = None) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.library = Library(directory)
-        yield
+        try:
+            yield
+        finally:
+            app.state.library.close()
 
     app = FastAPI(
         title="Raga Studio local library",

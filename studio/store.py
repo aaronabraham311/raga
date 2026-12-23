@@ -1,8 +1,6 @@
 import json
-import os
 import re
 import shutil
-import sqlite3
 import tempfile
 import wave
 import zipfile
@@ -11,13 +9,18 @@ from datetime import UTC, datetime
 from pathlib import Path
 from uuid import uuid4
 
+from sqlalchemy import delete, func, select
+from sqlalchemy.orm import Session
+
 from runner.arrangement.audio import MAX_UPLOAD_BYTES, prepare_audio
 from runner.arrangement.performance import load_result
 from runner.arrangement.schemas import AcceptedPerformance
 from runner.arrangement.studio_tools import MAX_SCORE_BYTES
 
+from .database import CorruptLibrary, data_directory, database_engine, upgrade_database
 from .enums import ArtifactKind
 from .files import confined_file, digest, read_regular
+from .models import AudioRecord, SongRecord, SongVersionRecord
 from .parsers import parse_song_version_provenance
 from .schemas import (
     GenerationConfiguration,
@@ -30,46 +33,9 @@ from .schemas import (
     SongVersionSummary,
 )
 
-_SCHEMA = """
-CREATE TABLE audio (
-    sha256 TEXT PRIMARY KEY CHECK(length(sha256) = 64),
-    sample_rate INTEGER NOT NULL CHECK(sample_rate > 0),
-    frame_count INTEGER NOT NULL CHECK(frame_count > 0),
-    byte_count INTEGER NOT NULL CHECK(byte_count > 0)
-);
-CREATE TABLE songs (
-    id TEXT PRIMARY KEY CHECK(length(id) = 32),
-    audio_sha256 TEXT NOT NULL UNIQUE REFERENCES audio(sha256) ON DELETE RESTRICT,
-    title TEXT NOT NULL CHECK(length(trim(title)) BETWEEN 1 AND 200),
-    created_at TEXT NOT NULL
-);
-CREATE TABLE song_versions (
-    id TEXT PRIMARY KEY CHECK(length(id) = 32),
-    song_id TEXT NOT NULL REFERENCES songs(id) ON DELETE CASCADE,
-    created_at TEXT NOT NULL,
-    bundle_sha256 TEXT NOT NULL CHECK(length(bundle_sha256) = 64),
-    configuration_id TEXT CHECK(configuration_id IS NULL OR length(configuration_id) = 64)
-);
-CREATE INDEX song_version_song ON song_versions(song_id, created_at, id);
-CREATE INDEX song_version_import ON song_versions(song_id, bundle_sha256);
-"""
-
 
 class NotFound(Exception):
     pass
-
-
-class CorruptLibrary(Exception):
-    pass
-
-
-def data_directory(value: Path | None = None) -> Path:
-    path = (value or Path(os.environ.get("RAGA_DATA_DIR", "~/.raga"))).expanduser()
-    path = path.resolve()
-    # An ignored folder inside a checkout is still the wrong storage destination.
-    if any((parent / ".git").exists() for parent in (path, *path.parents)):
-        raise ValueError("RAGA_DATA_DIR must be outside a Git checkout")
-    return path
 
 
 def _id(value: str) -> str:
@@ -122,75 +88,29 @@ def _validate_bundle(directory: Path, duration: float) -> AcceptedPerformance:
 class Library:
     def __init__(self, directory: Path | None = None):
         self.root = data_directory(directory)
-        self.root.mkdir(mode=0o700, parents=True, exist_ok=True)
-        for name in ("audio", ".staging"):
-            path = self.root / name
-            if path.is_symlink():
-                raise ValueError("Symlink in library storage")
-            path.mkdir(mode=0o700, exist_ok=True)
-        if (self.root / "library.sqlite3").is_symlink():
-            raise ValueError("Symlink library database")
-        with self._write() as connection:
-            version = connection.execute("PRAGMA user_version").fetchone()[0]
-            if version == 0:
-                for statement in _SCHEMA.split(";"):
-                    if statement.strip():
-                        connection.execute(statement)
-            elif version == 1:
-                self._migrate_v1(connection)
-            elif version != 2:
-                raise ValueError("Unsupported library database version")
-            versions = self.root / "song_versions"
-            if versions.is_symlink():
-                raise CorruptLibrary("Symlink in song version storage")
-            versions.mkdir(mode=0o700, exist_ok=True)
-            connection.execute("PRAGMA user_version=2")
-
-    def _migrate_v1(self, connection: sqlite3.Connection) -> None:
-        legacy = self.root / "results"
-        versions = self.root / "song_versions"
-        if legacy.is_symlink() or versions.is_symlink():
-            raise CorruptLibrary("Symlink in library migration")
-        if legacy.exists():
-            if not legacy.is_dir() or versions.exists():
-                raise CorruptLibrary("Ambiguous library bundle directories")
-            # If interrupted before the database commit, the next startup sees
-            # schema v1 with only song_versions/ and finishes the same migration.
-            legacy.rename(versions)
-        elif not versions.is_dir():
-            if connection.execute("SELECT 1 FROM results LIMIT 1").fetchone():
-                raise CorruptLibrary("Library bundle directory is missing")
-        connection.execute("ALTER TABLE results RENAME TO song_versions")
-        connection.execute("DROP INDEX result_song")
-        connection.execute("DROP INDEX result_import")
-        connection.execute(
-            "CREATE INDEX song_version_song ON song_versions(song_id, created_at, id)"
-        )
-        connection.execute(
-            "CREATE INDEX song_version_import ON song_versions(song_id, bundle_sha256)"
-        )
-
-    @contextmanager
-    def _connect(self):
-        connection = sqlite3.connect(
-            self.root / "library.sqlite3", timeout=30, isolation_level=None
-        )
-        connection.row_factory = sqlite3.Row
-        connection.execute("PRAGMA foreign_keys=ON")
+        self.engine = database_engine(self.root)
         try:
-            yield connection
-        finally:
-            connection.close()
+            upgrade_database(self.engine)
+            for name in ("audio", "song_versions", ".staging"):
+                (self.root / name).mkdir(mode=0o700, exist_ok=True)
+        except BaseException:
+            self.engine.dispose()
+            raise
+
+    def close(self) -> None:
+        self.engine.dispose()
 
     @contextmanager
     def _write(self):
-        with self._connect() as connection:
-            connection.execute("BEGIN IMMEDIATE")
+        with Session(self.engine, expire_on_commit=False) as session:
+            # SQLite's explicit writer claim still protects publication and
+            # deduplication across independent local processes.
+            session.connection().exec_driver_sql("BEGIN IMMEDIATE")
             try:
-                yield connection
-                connection.commit()
+                yield session
+                session.commit()
             except BaseException:
-                connection.rollback()
+                session.rollback()
                 raise
 
     def import_song_version(
@@ -232,21 +152,24 @@ class Library:
             identity = _bundle_digest(candidate)
             source = Path(temporary) / "source.wav"
             source.write_bytes(prepared.wav)
-            with self._write() as connection:
-                song = connection.execute(
-                    "SELECT id FROM songs WHERE audio_sha256=?", (metadata.sha256,)
-                ).fetchone()
-                song_id = song["id"] if song else uuid4().hex
-                prior = connection.execute(
-                    "SELECT id FROM song_versions WHERE song_id=? AND bundle_sha256=? "
-                    "ORDER BY created_at, id LIMIT 1",
-                    (song_id, identity),
-                ).fetchone()
-                if prior and not new_version:
-                    # An idempotency hit never hides missing/corrupt stored data.
-                    self.get_song_version(prior["id"])
+            with self._write() as session:
+                song = session.scalar(
+                    select(SongRecord).where(SongRecord.audio_sha256 == metadata.sha256)
+                )
+                song_id = song.id if song else uuid4().hex
+                prior = session.scalar(
+                    select(SongVersionRecord)
+                    .where(
+                        SongVersionRecord.song_id == song_id,
+                        SongVersionRecord.bundle_sha256 == identity,
+                    )
+                    .order_by(SongVersionRecord.created_at, SongVersionRecord.id)
+                    .limit(1)
+                )
+                if prior is not None and not new_version:
+                    self.get_song_version(prior.id)
                     return SongVersionImportReceipt(
-                        song_id=song_id, song_version_id=prior["id"], reused=True
+                        song_id=song_id, song_version_id=prior.id, reused=True
                     )
                 source_path = self.root / "audio" / f"{metadata.sha256}.wav"
                 if source_path.exists() or source_path.is_symlink():
@@ -260,35 +183,41 @@ class Library:
                         raise CorruptLibrary("Stored recording checksum mismatch")
                 else:
                     source.rename(source_path)
-                connection.execute(
-                    "INSERT OR IGNORE INTO audio VALUES (?, ?, ?, ?)",
-                    (
-                        metadata.sha256,
-                        metadata.sample_rate,
-                        metadata.frame_count,
-                        len(prepared.wav),
-                    ),
-                )
-                created_at = datetime.now(UTC).isoformat()
-                if not song:
-                    connection.execute(
-                        "INSERT INTO songs VALUES (?, ?, ?, ?)",
-                        (song_id, metadata.sha256, title, created_at),
+                if session.get(AudioRecord, metadata.sha256) is None:
+                    session.add(
+                        AudioRecord(
+                            sha256=metadata.sha256,
+                            sample_rate=metadata.sample_rate,
+                            frame_count=metadata.frame_count,
+                            byte_count=len(prepared.wav),
+                        )
                     )
+                    session.flush()
+                created_at = datetime.now(UTC).isoformat()
+                if song is None:
+                    session.add(
+                        SongRecord(
+                            id=song_id,
+                            audio_sha256=metadata.sha256,
+                            title=title,
+                            created_at=created_at,
+                        )
+                    )
+                    session.flush()
                 song_version_id = uuid4().hex
                 published = self.root / "song_versions" / song_version_id
                 try:
                     candidate.rename(published)
-                    connection.execute(
-                        "INSERT INTO song_versions VALUES (?, ?, ?, ?, ?)",
-                        (
-                            song_version_id,
-                            song_id,
-                            created_at,
-                            identity,
-                            _configuration_id(configuration),
-                        ),
+                    session.add(
+                        SongVersionRecord(
+                            id=song_version_id,
+                            song_id=song_id,
+                            created_at=created_at,
+                            bundle_sha256=identity,
+                            configuration_id=_configuration_id(configuration),
+                        )
                     )
+                    session.flush()
                 except BaseException:
                     if published.exists():
                         shutil.rmtree(published)
@@ -300,56 +229,83 @@ class Library:
     def list_songs(self, *, limit: int = 100, offset: int = 0) -> list[SongSummary]:
         if not 1 <= limit <= 100 or offset < 0:
             raise ValueError("Invalid pagination")
-        with self._connect() as connection:
-            rows = connection.execute(
-                "SELECT s.id, s.title, s.created_at, a.sample_rate, a.frame_count, "
-                "(SELECT count(*) FROM song_versions r WHERE r.song_id=s.id) version_count "
-                "FROM songs s JOIN audio a ON s.audio_sha256=a.sha256 "
-                "ORDER BY s.created_at, s.id LIMIT ? OFFSET ?",
-                (limit, offset),
-            ).fetchall()
-        return [
-            SongSummary(
-                **dict(row), duration_seconds=row["frame_count"] / row["sample_rate"]
-            )
-            for row in rows
-        ]
+        version_count = (
+            select(func.count())
+            .where(SongVersionRecord.song_id == SongRecord.id)
+            .scalar_subquery()
+        )
+        with Session(self.engine) as session:
+            rows = session.execute(
+                select(SongRecord, AudioRecord, version_count)
+                .join(AudioRecord, SongRecord.audio_sha256 == AudioRecord.sha256)
+                .order_by(SongRecord.created_at, SongRecord.id)
+                .limit(limit)
+                .offset(offset)
+            ).all()
+            return [
+                SongSummary(
+                    id=song.id,
+                    title=song.title,
+                    created_at=song.created_at,
+                    duration_seconds=audio.frame_count / audio.sample_rate,
+                    sample_rate=audio.sample_rate,
+                    frame_count=audio.frame_count,
+                    version_count=count,
+                )
+                for song, audio, count in rows
+            ]
 
     def get_song(self, song_id: str) -> SongDetail:
-        with self._connect() as connection:
-            row = connection.execute(
-                "SELECT s.id, s.title, s.created_at, a.sample_rate, a.frame_count "
-                "FROM songs s JOIN audio a ON s.audio_sha256=a.sha256 WHERE s.id=?",
-                (_id(song_id),),
-            ).fetchone()
-            if not row:
+        with Session(self.engine) as session:
+            row = session.execute(
+                select(SongRecord, AudioRecord)
+                .join(AudioRecord, SongRecord.audio_sha256 == AudioRecord.sha256)
+                .where(SongRecord.id == _id(song_id))
+            ).first()
+            if row is None:
                 raise NotFound("Unknown song")
-            versions = connection.execute(
-                "SELECT id, song_id, created_at, configuration_id FROM song_versions "
-                "WHERE song_id=? ORDER BY created_at, id",
-                (song_id,),
-            ).fetchall()
-        return SongDetail(
-            **dict(row),
-            duration_seconds=row["frame_count"] / row["sample_rate"],
-            version_count=len(versions),
-            versions=[SongVersionSummary(**dict(version)) for version in versions],
-        )
+            song, audio = row
+            versions = session.scalars(
+                select(SongVersionRecord)
+                .where(SongVersionRecord.song_id == song_id)
+                .order_by(SongVersionRecord.created_at, SongVersionRecord.id)
+            ).all()
+            return SongDetail(
+                id=song.id,
+                title=song.title,
+                created_at=song.created_at,
+                duration_seconds=audio.frame_count / audio.sample_rate,
+                sample_rate=audio.sample_rate,
+                frame_count=audio.frame_count,
+                version_count=len(versions),
+                versions=[
+                    SongVersionSummary(
+                        id=version.id,
+                        song_id=version.song_id,
+                        created_at=version.created_at,
+                        configuration_id=version.configuration_id,
+                    )
+                    for version in versions
+                ],
+            )
 
-    def _song_version_row(self, song_version_id: str):
-        with self._connect() as connection:
-            row = connection.execute(
-                "SELECT r.*, s.audio_sha256, a.sample_rate, a.frame_count "
-                "FROM song_versions r JOIN songs s ON r.song_id=s.id "
-                "JOIN audio a ON s.audio_sha256=a.sha256 WHERE r.id=?",
-                (_id(song_version_id),),
-            ).fetchone()
-        if row is None:
-            raise NotFound("Unknown song version")
-        return row
+    def _song_version_record(
+        self, song_version_id: str
+    ) -> tuple[SongVersionRecord, AudioRecord]:
+        with Session(self.engine) as session:
+            row = session.execute(
+                select(SongVersionRecord, AudioRecord)
+                .join(SongRecord, SongVersionRecord.song_id == SongRecord.id)
+                .join(AudioRecord, SongRecord.audio_sha256 == AudioRecord.sha256)
+                .where(SongVersionRecord.id == _id(song_version_id))
+            ).first()
+            if row is None:
+                raise NotFound("Unknown song version")
+            version, audio = row
+            return version, audio
 
     def get_song_version(self, song_version_id: str) -> SongVersion:
-        row = self._song_version_row(song_version_id)
+        version, audio = self._song_version_record(song_version_id)
         try:
             for name, limit in (
                 ("part.json", MAX_SCORE_BYTES),
@@ -360,27 +316,27 @@ class Library:
                     self.root, f"song_versions/{song_version_id}/{name}", limit
                 )
             directory = self.root / "song_versions" / song_version_id
-            if _bundle_digest(directory) != row["bundle_sha256"]:
+            if _bundle_digest(directory) != version.bundle_sha256:
                 raise ValueError("Bundle checksum mismatch")
             performance = _validate_bundle(
-                directory, row["frame_count"] / row["sample_rate"]
+                directory, audio.frame_count / audio.sample_rate
             )
             provenance = parse_song_version_provenance(
                 (directory / "provenance.json").read_bytes()
             )
             if (
-                provenance.prepared_sha256 != row["audio_sha256"]
+                provenance.prepared_sha256 != audio.sha256
                 or _configuration_id(provenance.configuration)
-                != row["configuration_id"]
+                != version.configuration_id
             ):
                 raise ValueError("Song version provenance differs from library index")
         except (OSError, ValueError, EOFError, wave.Error) as exc:
             raise CorruptLibrary("Song version bundle is missing or corrupt") from exc
         return SongVersion(
             id=song_version_id,
-            song_id=row["song_id"],
-            created_at=row["created_at"],
-            configuration_id=row["configuration_id"],
+            song_id=version.song_id,
+            created_at=version.created_at,
+            configuration_id=version.configuration_id,
             performance=performance,
             provenance=provenance,
             artifacts={
@@ -444,33 +400,29 @@ class Library:
         # restrictions before exposing deletion through HTTP.
         if any((self.root / name).is_symlink() for name in ("audio", "song_versions")):
             raise CorruptLibrary("Symlink in library storage")
-        with self._write() as connection:
-            row = connection.execute(
-                "SELECT audio_sha256 FROM songs WHERE id=?", (_id(song_id),)
-            ).fetchone()
-            if row is None:
+        with self._write() as session:
+            song = session.get(SongRecord, _id(song_id))
+            if song is None:
                 raise NotFound("Unknown song")
-            if not re.fullmatch(r"[0-9a-f]{64}", row["audio_sha256"]):
+            sha256 = song.audio_sha256
+            if not re.fullmatch(r"[0-9a-f]{64}", sha256):
                 raise CorruptLibrary("Invalid recording identity")
-            song_version_ids = [
-                version[0]
-                for version in connection.execute(
-                    "SELECT id FROM song_versions WHERE song_id=?", (song_id,)
-                )
-            ]
-            connection.execute("DELETE FROM songs WHERE id=?", (song_id,))
-        # Remove only unindexed files after the metadata commit. A crash leaves
-        # unreachable files rather than published rows pointing at deleted data.
+            song_version_ids = session.scalars(
+                select(SongVersionRecord.id).where(SongVersionRecord.song_id == song_id)
+            ).all()
+            session.execute(delete(SongRecord).where(SongRecord.id == song_id))
         for song_version_id in song_version_ids:
             directory = self.root / "song_versions" / _id(song_version_id)
             if directory.is_symlink():
                 directory.unlink()
             elif directory.exists():
                 shutil.rmtree(directory)
-        with self._write() as connection:
-            sha256 = row["audio_sha256"]
-            if not connection.execute(
-                "SELECT 1 FROM songs WHERE audio_sha256=?", (sha256,)
-            ).fetchone():
+        with self._write() as session:
+            if (
+                session.scalar(
+                    select(SongRecord.id).where(SongRecord.audio_sha256 == sha256)
+                )
+                is None
+            ):
                 (self.root / "audio" / f"{sha256}.wav").unlink(missing_ok=True)
-                connection.execute("DELETE FROM audio WHERE sha256=?", (sha256,))
+                session.execute(delete(AudioRecord).where(AudioRecord.sha256 == sha256))
