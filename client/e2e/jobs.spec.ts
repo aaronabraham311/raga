@@ -1,0 +1,93 @@
+import { expect, test } from "./fixtures";
+import type { JobSummary } from "../app/api";
+
+test("jobs table combines status filters and follows refreshed job outcomes", async ({
+  page,
+}) => {
+  const statuses: JobSummary["status"][] = [
+    "queued",
+    "running",
+    "completed",
+    "failed",
+    "interrupted",
+    "cancelled",
+  ];
+  let jobs: JobSummary[] = statuses.map((status, index) => ({
+    id: String(index + 1).padStart(32, "0"),
+    song_id: "a".repeat(32),
+    song_title: status + " study",
+    status,
+    created_at: "2026-12-23T15:00:00+00:00",
+    activity: [],
+    billing_status: "not_started",
+    cancel_requested: false,
+  }));
+  const submissions: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST") submissions.push(request.url());
+  });
+  await page.route("**/api/v1/jobs?*", (route) =>
+    route.fulfill({ json: jobs }),
+  );
+  await page.goto("/#jobs");
+  const table = page.getByRole("table", { name: "Jobs", exact: true });
+  const rows = table.locator("tbody tr");
+  const filter = (name: string) =>
+    page.getByRole("checkbox", { name, exact: true });
+  await expect(rows).toHaveCount(6);
+  await expect(table.getByRole("columnheader")).toHaveText([
+    "Song",
+    "Status",
+    "Progress",
+    "Submitted",
+  ]);
+  await filter("Failed").check();
+  await expect(rows).toHaveCount(1);
+  await expect(rows).toContainText("failed study");
+  await filter("Completed").check();
+  await expect(rows).toHaveCount(2);
+  await filter("In progress").check();
+  await expect(rows).toHaveCount(4);
+  await expect(
+    table.getByRole("link", { name: "queued study" }),
+  ).toHaveAttribute("href", "#job/" + jobs[0].id);
+  await filter("Failed").uncheck();
+  await expect(rows).toHaveCount(3);
+  await page.getByRole("button", { name: "All statuses", exact: true }).click();
+  await expect(rows).toHaveCount(6);
+  await expect(filter("Completed")).not.toBeChecked();
+  await filter("Interrupted").check();
+  await filter("Cancelled").focus();
+  await page.keyboard.press("Space");
+  await expect(rows).toHaveCount(2);
+  await expect(rows).toContainText(["interrupted study", "cancelled study"]);
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
+  const scroller = page.getByRole("region", {
+    name: "Jobs table",
+    exact: true,
+  });
+  expect(
+    await scroller.evaluate(
+      (element) => element.scrollWidth > element.clientWidth,
+    ),
+  ).toBe(true);
+  await page.getByRole("button", { name: "All statuses", exact: true }).click();
+  await filter("In progress").check();
+  await expect(rows).toHaveCount(2);
+  jobs = jobs.map((job) =>
+    job.status === "queued" || job.status === "running"
+      ? { ...job, status: "completed" }
+      : job,
+  );
+  await expect(table).toContainText("No jobs match these statuses.");
+  await expect(filter("In progress")).toBeChecked();
+  await filter("Completed").check();
+  await expect(rows).toHaveCount(3);
+  jobs = [];
+  await page.getByRole("button", { name: "All statuses", exact: true }).click();
+  await expect(table).toContainText("No jobs yet.");
+  expect(submissions).toEqual([]);
+});
