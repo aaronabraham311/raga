@@ -357,16 +357,9 @@
             "title": "Cost Usd"
           },
           "duration_seconds": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Duration Seconds"
+            "minimum": 0.0,
+            "title": "Duration Seconds",
+            "type": "number"
           },
           "id": {
             "pattern": "^[0-9a-f]{32}$",
@@ -416,7 +409,8 @@
         "required": [
           "id",
           "song_id",
-          "status"
+          "status",
+          "duration_seconds"
         ],
         "title": "Job",
         "type": "object"
@@ -516,16 +510,9 @@
             "type": "string"
           },
           "duration_seconds": {
-            "anyOf": [
-              {
-                "minimum": 0.0,
-                "type": "number"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Duration Seconds"
+            "minimum": 0.0,
+            "title": "Duration Seconds",
+            "type": "number"
           },
           "id": {
             "pattern": "^[0-9a-f]{32}$",
@@ -580,6 +567,7 @@
           "id",
           "song_id",
           "status",
+          "duration_seconds",
           "song_title",
           "created_at"
         ],

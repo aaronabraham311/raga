@@ -188,6 +188,7 @@ test("stopping, unresolved billing, cleanup failures and stale updates block del
     status: "running",
     activity: [],
     billing_status: "not_started",
+    duration_seconds: 0,
     cancel_requested: true,
   };
   let snapshots = [job];

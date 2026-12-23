@@ -111,7 +111,7 @@ class Job(Schema):
     narration: list[ProgressMessage] = Field(default_factory=list, max_length=64)
     song_version_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
     cost_usd: float | None = Field(default=None, ge=0)
-    duration_seconds: float | None = Field(default=None, ge=0)
+    duration_seconds: float = Field(ge=0, allow_inf_nan=False)
     billing_status: BillingStatus = BillingStatus.NOT_STARTED
     cancel_requested: bool = False
     cleanup_confirmed: bool | None = None

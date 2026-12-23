@@ -82,13 +82,11 @@ export function JobsTable({
                         : "—"}
                 </td>
                 <td className="job-metric">
-                  {job.duration_seconds != null
-                    ? job.duration_seconds > 0 && job.duration_seconds < 1
+                  {active
+                    ? "Pending"
+                    : job.duration_seconds > 0 && job.duration_seconds < 1
                       ? "<1s"
-                      : time(job.duration_seconds)
-                    : active
-                      ? "Pending"
-                      : "—"}
+                      : time(job.duration_seconds)}
                 </td>
                 <td>
                   <time dateTime={job.created_at}>
