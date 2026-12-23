@@ -116,7 +116,7 @@ export function Import({ generation }: { generation: boolean }) {
       <p>
         Saved on this computer.{" "}
         {generation
-          ? "Next, choose your arrangement budget. Generation starts only after you confirm."
+          ? "Next, choose a model. Generation starts only after you confirm."
           : pair
             ? "Choose the JSON and guitar WAV for this recording."
             : "Generation isn’t enabled. Include a saved arrangement to practice now."}
@@ -139,7 +139,6 @@ export function Generation({
   models: Capabilities["models"];
 }) {
   const [index, select] = useState(0);
-  const [budget, amount] = useState(offline ? "1" : "");
   const [busy, working] = useState(false);
   const [error, fail] = useState("");
   const key = useRef("");
@@ -155,7 +154,6 @@ export function Generation({
           const job = await startJob(detail.id, {
             request_id: key.current,
             model: models[index],
-            budget_usd: Number(budget),
             regenerate: detail.version_count > 0,
           });
           location.hash = "job/" + job.id;
@@ -184,30 +182,16 @@ export function Generation({
           ))}
         </select>
       </label>
-      <label>
-        {offline ? "Model budget (simulated USD)" : "Model budget (USD)"}
-        <input
-          type="number"
-          step="0.01"
-          min="0.01"
-          required
-          value={budget}
-          onChange={(e) => {
-            amount(e.target.value);
-            key.current = "";
-          }}
-        />
-      </label>
       <p>
         {offline
           ? "Offline demo with simulated responses and a local guitar render. No uploads or charges."
-          : "Generation can send audio to Modal and remote model providers via OpenRouter. When enabled, text-only progress summaries use a lightweight model and share this model budget (up to $0.05 or 10%, whichever is less). Sandbox costs are separate. Your saved arrangements stay available."}
+          : "Generation sends audio to Modal and remote model providers via OpenRouter. Model and sandbox charges depend on usage, with no preset spending cap. Text-only progress summaries also use a lightweight model. Your saved arrangements stay available."}
       </p>
       <label className="check">
         <input type="checkbox" required />
         {offline
           ? "Use the offline demo."
-          : "I approve remote processing and charges."}
+          : "I approve remote processing and variable model and sandbox charges."}
       </label>
       {error && <p role="alert">{error}</p>}
       <button disabled={busy} className="primary">

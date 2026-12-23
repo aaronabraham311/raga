@@ -94,7 +94,11 @@ def _create_narrator(
             return None, 0.0
         directory = library.root / "jobs" / job.id / "narration"
         directory.mkdir(mode=0o700, exist_ok=True)
-        allocation = min(configuration.budget_usd, job.submission.budget_usd / 10)
+        allocation = (
+            min(configuration.budget_usd, job.submission.budget_usd / 10)
+            if job.submission.budget_usd is not None
+            else None
+        )
         stopped = threading.Event()
         transport = partial(_narration_api, stopped, cancelled)
         request = OpenRouterPythonModel(
@@ -112,7 +116,7 @@ def _create_narrator(
             partial(_publish_progress, library, job.id, notify),
             cancelled,
             stopped,
-        ), allocation
+        ), allocation or 0.0
     except Exception as exc:
         logging.getLogger(__name__).warning(
             "Narration unavailable: %s", type(exc).__name__
@@ -152,7 +156,12 @@ def execute_job(
         config=job.configuration.model,
         request_prefix=job.id,
         folder=directory / "attempt",
-        budget=Budget(directory, job.submission.budget_usd - allocation),
+        budget=Budget(
+            directory,
+            job.submission.budget_usd - allocation
+            if job.submission.budget_usd is not None
+            else None,
+        ),
         catalog_entry=entry,
     )
     try:

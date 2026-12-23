@@ -328,7 +328,7 @@ export interface components {
         /** JobRequest */
         JobRequest: {
             /** Budget Usd */
-            budget_usd: number;
+            budget_usd?: number | null;
             model: components["schemas"]["ModelConfig"];
             /** Regenerate */
             regenerate: boolean;
