@@ -137,6 +137,7 @@ def test_real_worker_api_import_generate_reopen_and_no_duplicate_dispatch(
         job = wait_for(worker, job_id, JobStatus.COMPLETED)
         assert job.billing_status == BillingStatus.KNOWN and job.cost_usd == 0
         assert job.cleanup_confirmed is True
+        assert job.finished_at >= job.created_at
         elapsed = json.loads(
             (directory / "jobs" / job_id / "attempt/session.json").read_text()
         )["elapsed_seconds"]
@@ -985,3 +986,33 @@ def test_publication_and_delete_serialize_without_orphaning_new_result(tmp_path)
     assert not list((library.root / "song_versions").iterdir())
     assert not list((library.root / "jobs").iterdir())
     other.close()
+
+
+@pytest.mark.parametrize(
+    "status", [JobStatus.FAILED, JobStatus.INTERRUPTED, JobStatus.CANCELLED]
+)
+def test_job_total_timestamps_survive_reopen_and_repeated_finish(tmp_path, status):
+    library, song_id, jobs, config = setup_song(tmp_path)
+    queued = jobs.submit(song_id, request(), config)
+    assert queued.created_at and queued.finished_at is None
+    jobs.claim()
+    jobs.finish(queued.id, status)
+    finished = jobs.get(queued.id)
+    assert finished.finished_at >= finished.created_at
+    jobs.finish(queued.id, status)
+    assert jobs.get(queued.id).finished_at == finished.finished_at
+    library.close()
+    reopened = Library(tmp_path / "library")
+    saved = Jobs(reopened).get(queued.id)
+    assert saved.created_at == queued.created_at
+    assert saved.finished_at == finished.finished_at
+    reopened.close()
+
+
+def test_queued_cancellation_saves_total_end(tmp_path):
+    library, song_id, jobs, config = setup_song(tmp_path)
+    queued = jobs.submit(song_id, request(), config)
+    cancelled = jobs.cancel(queued.id)
+    assert cancelled.finished_at >= queued.created_at
+    assert jobs.cancel(queued.id).finished_at == cancelled.finished_at
+    library.close()

@@ -95,6 +95,7 @@ class JobRecord(Base):
     budget_usd: Mapped[float | None] = mapped_column(Float)
     status: Mapped[str] = mapped_column(Text)
     created_at: Mapped[str] = mapped_column(Text)
+    finished_at: Mapped[str | None] = mapped_column(Text)
     cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False)
     song_version_id: Mapped[str | None] = mapped_column(
         Text, ForeignKey("song_versions.id", ondelete="SET NULL")

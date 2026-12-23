@@ -295,6 +295,7 @@ class Library:
                     session.flush()
                     if job is not None:
                         job.song_version_id = song_version_id
+                        job.finished_at = datetime.now(UTC).isoformat()
                         job.status = JobStatus.COMPLETED
                 except BaseException:
                     if not existed and published.exists():

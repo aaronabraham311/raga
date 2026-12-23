@@ -356,10 +356,25 @@
             ],
             "title": "Cost Usd"
           },
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
           "duration_seconds": {
             "minimum": 0.0,
             "title": "Duration Seconds",
             "type": "number"
+          },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
           },
           "id": {
             "pattern": "^[0-9a-f]{32}$",
@@ -407,6 +422,7 @@
           }
         },
         "required": [
+          "created_at",
           "id",
           "song_id",
           "status",
@@ -514,6 +530,17 @@
             "title": "Duration Seconds",
             "type": "number"
           },
+          "finished_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Finished At"
+          },
           "id": {
             "pattern": "^[0-9a-f]{32}$",
             "title": "Id",
@@ -564,12 +591,12 @@
           }
         },
         "required": [
+          "created_at",
           "id",
           "song_id",
           "status",
           "duration_seconds",
-          "song_title",
-          "created_at"
+          "song_title"
         ],
         "title": "JobSummary",
         "type": "object"
