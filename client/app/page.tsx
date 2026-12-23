@@ -40,9 +40,7 @@ function Library({ open }: { open: () => void }) {
   return (
     <main className="library wrap">
       <div className="library-head">
-        <h1>
-          Library<span>{songs.length}</span>
-        </h1>
+        <h1>Library</h1>
         {songs.length > 0 && (
           <div className="tools">
             <label className="search">
