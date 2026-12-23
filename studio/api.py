@@ -13,6 +13,7 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from runner.arrangement.audio import MAX_UPLOAD_BYTES
 
 from .enums import ArtifactKind
+from .launch import client_directory
 from .schemas import ApiError, SongDetail, SongSummary, SongVersion, WorkerSettings
 from .store import Conflict, CorruptLibrary, Library, NotFound
 from .web import JobService, web_router
@@ -178,6 +179,5 @@ def create_app(
 
     app.include_router(web_router(allow_imports))
     if web:
-        directory_path = Path(__file__).resolve().parents[1] / "client" / "out"
-        app.mount("/", StaticFiles(directory=directory_path, html=True))
+        app.mount("/", StaticFiles(directory=client_directory(), html=True))
     return app

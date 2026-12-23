@@ -64,6 +64,7 @@ Read the matching `skills/<name>/SKILL.md` when its workflow applies. These are 
 | `raga-verify` | Verifying an implementation/refactor or preparing its PR evidence |
 
 For agent-performed video proof or walkthroughs, follow `skills/raga-verify/SKILL.md`.
+Use `uv run --locked python -m studio demo` for offline Studio verification and recordings; follow the setup and isolation instructions in `raga-verify`. Ordinary `python -m studio` opens the persistent personal library and must not be seeded or reset for verification.
 On macOS, start with the ScreenCaptureKit window/audio recipe linked there; do not rediscover recording and attachment methods in each chat.
 
 ## Handoff
