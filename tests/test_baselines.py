@@ -388,6 +388,8 @@ def test_setup_manifest_checksums_and_optional_chordformer_are_pinned():
         BaselineKind.BTC,
         BaselineKind.CHORDFORMER,
         BaselineKind.BASIC_PITCH,
+        BaselineKind.RILEY_FL,
+        BaselineKind.RILEY_GAPS,
     }
     for source in manifest.systems:
         _verified(ASSETS / source.patch, source.patch_sha256)
@@ -398,6 +400,8 @@ def test_setup_manifest_checksums_and_optional_chordformer_are_pinned():
                 BaselineKind.BTC: 2,
                 BaselineKind.CHORDFORMER: 5,
                 BaselineKind.BASIC_PITCH: 1,
+                BaselineKind.RILEY_FL: 1,
+                BaselineKind.RILEY_GAPS: 1,
             }[source.kind]
         )
 

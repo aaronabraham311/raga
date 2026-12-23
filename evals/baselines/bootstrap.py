@@ -3,11 +3,12 @@ import platform
 import shutil
 import subprocess
 import sys
+import urllib.request
 from pathlib import Path
 
-from evals.baselines.enums import BaselineKind
+from evals.baselines.enums import NOTE_KINDS, RILEY_KINDS, BaselineKind
 from evals.baselines.parsers import parse_setup_manifest
-from evals.baselines.planning import freeze_baselines
+from evals.baselines.planning import ASSETS, freeze_baselines, riley_diff
 from evals.baselines.schemas import (
     BaselineConfig,
     BaselineSet,
@@ -16,9 +17,7 @@ from evals.baselines.schemas import (
     SetupSource,
 )
 from evals.experiment_plan import sha256
-from evals.persistence import replace_private
-
-ASSETS = Path(__file__).with_name("setup")
+from evals.persistence import replace_private, save_bytes
 
 
 def _verified(path: Path, expected: str) -> bytes:
@@ -53,7 +52,11 @@ def _specialist(root: Path, source: SetupSource, python_version: str) -> Baselin
         raise ValueError(
             "existing baseline checkout differs; choose a new setup directory"
         )
-    diff = subprocess.check_output(["git", "diff", "--binary"], cwd=checkout)
+    diff = (
+        riley_diff(checkout)
+        if source.kind in RILEY_KINDS
+        else subprocess.check_output(["git", "diff", "--binary"], cwd=checkout)
+    )
     if not diff and patch.read_bytes():
         _command(["git", "apply", "--check", str(patch)], checkout)
         _command(["git", "apply", str(patch)], checkout)
@@ -62,7 +65,14 @@ def _specialist(root: Path, source: SetupSource, python_version: str) -> Baselin
             "existing checkout has unexpected edits; choose a new setup directory"
         )
     for checkpoint in source.checkpoints:
-        _verified(checkout / checkpoint.path, checkpoint.sha256)
+        target = checkout / checkpoint.path
+        if checkpoint.url and not target.exists():
+            with urllib.request.urlopen(checkpoint.url, timeout=120) as response:
+                data = response.read()
+            if sha256(data) != checkpoint.sha256:
+                raise ValueError(f"downloaded checkpoint checksum mismatch: {target}")
+            save_bytes(target, data)
+        _verified(target, checkpoint.sha256)
     exclude = checkout / ".git/info/exclude"
     existing = exclude.read_text()
     for pattern in ("/.venv/", "__pycache__/", "*.pyc"):
@@ -110,7 +120,10 @@ def setup_baselines(
     with_chordformer: bool = False,
     local_weights: Path | None = None,
     notes_only: bool = False,
+    with_riley: bool = False,
 ) -> SetupReceipt:
+    if with_riley and not notes_only:
+        raise ValueError("--with-riley requires --notes-only")
     if notes_only and (with_chordformer or local_weights is not None):
         raise ValueError(
             "note-only setup cannot select chord baselines or local weights"
@@ -135,6 +148,8 @@ def setup_baselines(
             or previous.local_weights_available != (local_weights is not None)
             or previous.chordformer_diagnostic_only != with_chordformer
             or previous.notes_only != notes_only
+            or any(s.kind in RILEY_KINDS for s in previous.baselines.systems)
+            != with_riley
         ):
             raise ValueError("existing setup selection differs; choose a new directory")
     root.mkdir(parents=True, exist_ok=True, mode=0o700)
@@ -146,7 +161,9 @@ def setup_baselines(
             else [BaselineConfig(name="signal", kind=BaselineKind.SIGNAL)]
         )
         for source in manifest.systems:
-            if (source.kind == BaselineKind.BASIC_PITCH) != notes_only:
+            if (source.kind in NOTE_KINDS) != notes_only:
+                continue
+            if source.kind in RILEY_KINDS and not with_riley:
                 continue
             if source.kind == BaselineKind.CHORDFORMER and not with_chordformer:
                 continue

@@ -4,7 +4,7 @@ from itertools import pairwise
 
 from mir_eval import chord
 
-from evals.baselines.enums import BaselineKind
+from evals.baselines.enums import NOTE_KINDS, BaselineKind
 from evals.baselines.schemas import (
     BaselineSet,
     LabInterval,
@@ -46,7 +46,7 @@ def parse_setup_manifest(raw: str | bytes) -> SetupManifest:
         if source.kind not in (
             BaselineKind.BTC,
             BaselineKind.CHORDFORMER,
-            BaselineKind.BASIC_PITCH,
+            *NOTE_KINDS,
         ):
             raise ValueError("setup source must be a published specialist")
         for name in (

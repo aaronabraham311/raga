@@ -32,7 +32,7 @@ class NativeNoteEvent(TimedEvent):
 
 
 class NoteRuntime(SchemaModel):
-    serialization: Literal[NoteSerialization.ONNX] = NoteSerialization.ONNX
+    serialization: NoteSerialization = NoteSerialization.ONNX
     device: Literal[BaselineDevice.CPU] = BaselineDevice.CPU
     engine_version: str = Field(min_length=1)
     package_version: str = Field(min_length=1)
@@ -136,6 +136,7 @@ class ReportGroups(VersionedModel):
 
 
 class SetupCheckpoint(SchemaModel):
+    url: str | None = Field(default=None, pattern=r"^https://huggingface\.co/")
     path: str
     sha256: SHA256
     bytes: int | None = Field(default=None, gt=0)
