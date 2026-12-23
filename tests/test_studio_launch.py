@@ -1,4 +1,6 @@
 import io
+import math
+import struct
 import sys
 import wave
 from pathlib import Path
@@ -29,9 +31,16 @@ def test_default_start_imports_and_persists_without_demo_or_inference(
     audio = io.BytesIO()
     with wave.open(audio, "wb") as output:
         output.setparams((1, 2, 22050, 0, "NONE", "not compressed"))
-        output.writeframes(b"\0\0" * 22050)
+        output.writeframes(
+            b"".join(
+                struct.pack("<h", round(4000 * math.sin(2 * math.pi * 220 * n / 22050)))
+                for n in range(22050)
+            )
+        )
+    starts = []
 
     def first_start(app, **options):
+        starts.append("import")
         assert options["port"] == 8000
         with TestClient(
             app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 1)
@@ -54,8 +63,10 @@ def test_default_start_imports_and_persists_without_demo_or_inference(
     monkeypatch.setattr(sys, "argv", ["studio"])
     monkeypatch.setattr(cli.uvicorn, "run", first_start)
     cli.main()
+    assert starts == ["import"]
 
     def restart(app, **options):
+        starts.append("restart")
         with TestClient(
             app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 1)
         ) as client:
@@ -64,6 +75,7 @@ def test_default_start_imports_and_persists_without_demo_or_inference(
 
     monkeypatch.setattr(cli.uvicorn, "run", restart)
     cli.main()
+    assert starts == ["import", "restart"]
     assert not (tmp_path / "personal" / DEMO_MARKER).exists()
 
 

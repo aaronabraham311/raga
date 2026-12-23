@@ -22,8 +22,8 @@ def main() -> None:
     parser.add_argument(
         "--data-dir", type=Path, help="Outside Git; default RAGA_DATA_DIR/~/.raga"
     )
-    parser.set_defaults(command="start", port=8000, generation_config=None, model=None)
     commands = parser.add_subparsers(dest="command")
+    parser.set_defaults(command="start", port=8000, generation_config=None, model=None)
     start = commands.add_parser(
         "start", help="Open your persistent song library with imports enabled (default)"
     )
