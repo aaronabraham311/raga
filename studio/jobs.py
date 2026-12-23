@@ -73,6 +73,13 @@ class Jobs:
             pass
         return job
 
+    def _duration(self, job_id: str) -> float | None:
+        path = self.directory(job_id) / "attempt" / "session.json"
+        try:
+            return parse_attempt_summary(read_regular(path, 65536)).elapsed_seconds
+        except OSError, ValueError:
+            return None
+
     def list_jobs(self, *, limit: int = 100, offset: int = 0) -> list[JobSummary]:
         if not 1 <= limit <= 100 or offset < 0:
             raise ValueError("Invalid pagination")
@@ -94,6 +101,7 @@ class Jobs:
                     **public_job(self._with_progress(_stored(row))).model_dump(),
                     song_title=title,
                     created_at=row.created_at,
+                    duration_seconds=self._duration(row.id),
                 )
                 for row, title in rows
             ]

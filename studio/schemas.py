@@ -120,6 +120,7 @@ class Job(Schema):
 class JobSummary(Job):
     song_title: str
     created_at: str
+    duration_seconds: float | None = Field(default=None, ge=0)
 
 
 class StoredJob(Job):
@@ -151,6 +152,7 @@ class JobLedger(RootModel[dict[str, LedgerEntry]]):
 class AttemptSummary(BaseModel):
     model_config = ConfigDict(strict=True, extra="ignore")
     sandbox_cleanup_confirmed: bool | None = None
+    elapsed_seconds: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     source_sha256: str | None = None
     model: str | None = None
     config: ArrangementConfig | None = None

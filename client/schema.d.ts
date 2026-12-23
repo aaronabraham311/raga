@@ -357,6 +357,8 @@ export interface components {
             cost_usd?: number | null;
             /** Created At */
             created_at: string;
+            /** Duration Seconds */
+            duration_seconds?: number | null;
             /** Id */
             id: string;
             /** Message */

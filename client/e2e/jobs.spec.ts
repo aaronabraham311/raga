@@ -19,7 +19,16 @@ test("jobs table combines status filters and follows refreshed job outcomes", as
     status,
     created_at: "2026-12-23T15:00:00+00:00",
     activity: [],
-    billing_status: "not_started",
+    billing_status:
+      status === "completed"
+        ? "known"
+        : status === "failed"
+          ? "unknown"
+          : "not_started",
+    cost_usd:
+      status === "completed" ? 0.1234 : status === "cancelled" ? 0 : null,
+    duration_seconds:
+      status === "completed" ? 125.8 : status === "failed" ? 17 : null,
     cancel_requested: false,
   }));
   const submissions: string[] = [];
@@ -43,8 +52,17 @@ test("jobs table combines status filters and follows refreshed job outcomes", as
     "Song",
     "Status",
     "Progress",
+    "Cost",
+    "Duration",
     "Submitted",
   ]);
+  const metrics = (name: string) =>
+    table.getByRole("row", { name: new RegExp(name) }).locator("td.job-metric");
+  await expect(metrics("completed study")).toHaveText(["$0.1234", "2:05"]);
+  await expect(metrics("failed study")).toHaveText(["Unknown", "0:17"]);
+  await expect(metrics("cancelled study")).toHaveText(["$0.0000", "—"]);
+  await expect(metrics("queued study")).toHaveText(["Pending", "Pending"]);
+  await expect(metrics("running study")).toHaveText(["Pending", "Pending"]);
   await filter("Failed").check();
   await expect(rows).toHaveCount(1);
   await expect(rows).toContainText("failed study");
@@ -86,13 +104,20 @@ test("jobs table combines status filters and follows refreshed job outcomes", as
   await expect(rows).toHaveCount(2);
   jobs = jobs.map((job) =>
     job.status === "queued" || job.status === "running"
-      ? { ...job, status: "completed" }
+      ? {
+          ...job,
+          status: "completed",
+          billing_status: "known",
+          cost_usd: 0.0456,
+          duration_seconds: 62,
+        }
       : job,
   );
   await expect(table).toContainText("No jobs match these statuses.");
   await expect(filter("In progress")).toBeChecked();
   await filter("Completed").check();
   await expect(rows).toHaveCount(3);
+  await expect(metrics("running study")).toHaveText(["$0.0456", "1:02"]);
   jobs = [];
   await page.getByRole("button", { name: "All statuses", exact: true }).click();
   await expect(table).toContainText("No jobs yet.");
