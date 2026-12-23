@@ -17,8 +17,18 @@ def main() -> None:
         "--data-dir", type=Path, help="Outside Git; default RAGA_DATA_DIR/~/.raga"
     )
     commands = parser.add_subparsers(dest="command", required=True)
-    serve = commands.add_parser("serve", help="Read-only local library API")
+    serve = commands.add_parser(
+        "serve", help="Local library API (read-only by default)"
+    )
     serve.add_argument("--port", type=int, default=8000)
+    serve.add_argument(
+        "--allow-imports",
+        action="store_true",
+        help="Enable local audio and bundle uploads",
+    )
+    serve.add_argument(
+        "--web", action="store_true", help="Serve the built client/out app"
+    )
     import_song_version = commands.add_parser(
         "import-song-version", help="Import a RAG-30 accepted bundle"
     )
@@ -45,7 +55,12 @@ def main() -> None:
             if not 1 <= arguments.port <= 65535:
                 parser.error("Port must be between 1 and 65535")
             uvicorn.run(
-                create_app(arguments.data_dir),
+                create_app(
+                    arguments.data_dir,
+                    allow_imports=arguments.allow_imports,
+                    web=arguments.web,
+                    port=arguments.port,
+                ),
                 host="127.0.0.1",
                 port=arguments.port,
                 proxy_headers=False,

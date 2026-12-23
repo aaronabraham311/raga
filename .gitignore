@@ -75,3 +75,11 @@ checkpoints/
 
 # Private dataset manifests, recordings and reference labels
 /datasets/
+
+# Next.js and browser checks
+/client/.next/
+/client/out/
+/client/next-env.d.ts
+/client/*.tsbuildinfo
+/client/test-results/
+/client/playwright-report/

@@ -1,0 +1,118 @@
+import { useEffect, useState } from "react";
+import type { components, operations } from "../schema";
+
+type Schema = components["schemas"];
+export type Song = Schema["SongSummary"];
+export type Detail = Schema["SongDetail"];
+export type Version = Schema["SongVersion"];
+export type Capabilities = Schema["StudioCapabilities"];
+export type Job = Schema["Job"];
+export type Submission = Schema["JobRequest"];
+
+export function time(seconds: number, precise = false) {
+  const ticks = Math.floor(seconds * 100);
+  return (
+    Math.floor(ticks / 6000) +
+    ":" +
+    String(Math.floor(ticks / 100) % 60).padStart(2, "0") +
+    (precise ? "." + String(ticks % 100).padStart(2, "0") : "")
+  );
+}
+
+async function request<T>(
+  path: string,
+  signal?: AbortSignal,
+  body?: FormData | Submission | null,
+): Promise<T> {
+  const post = body !== undefined;
+  const form = body instanceof FormData;
+  const res = await fetch("/api/v1/" + path, {
+    signal,
+    cache: "no-store",
+    method: post ? "POST" : "GET",
+    headers: post
+      ? {
+          "X-Raga-Studio": "1",
+          ...(!form && body ? { "Content-Type": "application/json" } : {}),
+        }
+      : {},
+    body: form ? body : body ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok)
+    throw new Error(
+      (
+        {
+          403: "Open Studio on localhost to continue.",
+          404: "This item is no longer in your library.",
+          405: "Imports are disabled on this server.",
+          409: "A saved file is missing or damaged. Import the arrangement again.",
+          413: "Choose a smaller recording or arrangement.",
+          422:
+            path === "songs"
+              ? "Check that the audio is playable, under 15 minutes and matches any arrangement files."
+              : "Check your model and budget.",
+          503: "Service unavailable. For audio conversion, check that FFmpeg is installed.",
+        } as Record<number, string>
+      )[res.status] ?? "Could not reach the local library.",
+    );
+  return res.json();
+}
+
+export async function library(signal: AbortSignal) {
+  const songs: Song[] = [];
+  while (true) {
+    const page = await request<Song[]>("songs?offset=" + songs.length, signal);
+    songs.push(...page);
+    if (page.length < 100) return songs.reverse();
+  }
+}
+
+export const capabilities = (signal: AbortSignal) =>
+  request<Capabilities>("capabilities", signal);
+export const song = (id: string, signal: AbortSignal) =>
+  request<Detail>("songs/" + id, signal);
+export const version = (id: string, signal: AbortSignal) =>
+  request<Version>("song-versions/" + id, signal);
+export const startJob = (id: string, body: Submission) =>
+  request<Job>("songs/" + id + "/jobs", undefined, body);
+export const poll = (id: string, signal: AbortSignal) =>
+  request<Job>("jobs/" + id, signal);
+export const cancel = (id: string) =>
+  request<Job>("jobs/" + id + "/cancel", undefined, null);
+
+type Multipart =
+  operations["uploadSong"]["requestBody"]["content"]["multipart/form-data"];
+// The OpenAPI generator maps multipart binary fields to strings.
+export function upload(files: {
+  [K in keyof Multipart]: K extends "title" ? Multipart[K] : File;
+}) {
+  const body = new FormData();
+  for (const [name, value] of Object.entries(files))
+    if (value) body.append(name, value);
+  return request<Detail>("songs", undefined, body);
+}
+
+export function useLoad<T>(load: (signal: AbortSignal) => Promise<T>) {
+  const [data, setData] = useState<T>();
+  const [error, setError] = useState("");
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    const signal = controller.signal;
+    setError("");
+    load(signal)
+      .then((value) => {
+        if (!signal.aborted) setData(value);
+      })
+      .catch((e) => {
+        if (!signal.aborted)
+          setError(
+            e instanceof TypeError
+              ? "Check that the local Studio server is running."
+              : e.message,
+          );
+      });
+    return () => controller.abort();
+  }, [load, attempt]);
+  return { data, error, retry: () => retry((n) => n + 1) };
+}

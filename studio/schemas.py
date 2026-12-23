@@ -8,7 +8,7 @@ from runner.arrangement.schemas import (
     ModelConfig,
 )
 
-from .enums import ArtifactKind, SongVersionOrigin, SourceAssociation
+from .enums import ArtifactKind, JobStatus, SongVersionOrigin, SourceAssociation
 
 
 class Schema(BaseModel):
@@ -75,3 +75,23 @@ class SongVersionImportReceipt(Schema):
     song_id: str
     song_version_id: str
     reused: bool
+
+
+class StudioCapabilities(Schema):
+    imports: bool
+    models: list[ModelConfig]
+
+
+class JobRequest(Schema):
+    request_id: str = Field(pattern=r"^[0-9a-f-]{36}$")
+    model: ModelConfig
+    budget_usd: float = Field(gt=0)
+    regenerate: bool
+
+
+class Job(Schema):
+    id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    song_id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    status: JobStatus
+    song_version_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
+    cost_usd: float | None = Field(default=None, ge=0)
