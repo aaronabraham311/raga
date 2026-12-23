@@ -96,8 +96,9 @@ def test_missing_audio_decoder_returns_unavailable_without_saving_song(
         assert client.get("/api/v1/songs").json() == []
 
 
+@pytest.mark.parametrize("cap", [None, 1.0])
 def test_real_worker_api_import_generate_reopen_and_no_duplicate_dispatch(
-    tmp_path, monkeypatch
+    tmp_path, monkeypatch, cap
 ):
     monkeypatch.setattr(
         "studio.api.GenerationWorker", partial(GenerationWorker, execute=fixture_job)
@@ -126,7 +127,7 @@ def test_real_worker_api_import_generate_reopen_and_no_duplicate_dispatch(
             data={"title": "Worker study"},
             files={"audio": ("source.wav", synthetic_wav())},
         ).json()
-        body = request().model_dump(mode="json")
+        body = request(budget_usd=cap).model_dump(mode="json", exclude_none=True)
         endpoint = f"/api/v1/songs/{song['id']}/jobs"
         first = client.post(endpoint, json=body)
         assert first.status_code == 200
@@ -136,6 +137,13 @@ def test_real_worker_api_import_generate_reopen_and_no_duplicate_dispatch(
         job = wait_for(worker, job_id, JobStatus.COMPLETED)
         assert job.billing_status == BillingStatus.KNOWN and job.cost_usd == 0
         assert job.cleanup_confirmed is True
+        assert worker.jobs.get(job_id).submission.budget_usd == cap
+        for ledger in (directory / "jobs" / job_id).rglob("ledger.json"):
+            entries = json.loads(ledger.read_text())
+            assert entries
+            assert all(
+                ("reserved" in row) == (cap is not None) for row in entries.values()
+            )
         assert job.narration[-1].text == "Guitar part submitted for final checks."
         version_id = job.song_version_id
         version = client.get(f"/api/v1/song-versions/{version_id}").json()

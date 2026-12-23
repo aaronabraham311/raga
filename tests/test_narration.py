@@ -187,7 +187,10 @@ def test_stop_during_credit_checks_cannot_dispatch_paid_narration(
     assert next(iter(budget.rows.values()))["state"] == "settled"
 
 
-def test_persisted_narration_and_both_ledgers_survive_read_only_restart(tmp_path):
+@pytest.mark.parametrize("reservation", [None, 0.05])
+def test_persisted_narration_and_both_ledgers_survive_read_only_restart(
+    tmp_path, reservation
+):
     source = tmp_path / "source.wav"
     samples = (5000 * np.sin(np.arange(22050) * 2 * np.pi * 220 / 22050)).astype(
         np.int16
@@ -231,7 +234,13 @@ def test_persisted_narration_and_both_ledgers_survive_read_only_restart(tmp_path
     ]:
         path.write_text(
             json.dumps(
-                {"request": {"reserved": 0.05, "cost": cost, "state": "settled"}}
+                {
+                    "request": {
+                        **({"reserved": reservation} if reservation else {}),
+                        "cost": cost,
+                        "state": "settled",
+                    }
+                }
             )
         )
     jobs.record_accounting(job.id)
@@ -239,7 +248,15 @@ def test_persisted_narration_and_both_ledgers_survive_read_only_restart(tmp_path
     narration_ledger = directory / "narration/ledger.json"
     settled = narration_ledger.read_text()
     narration_ledger.write_text(
-        json.dumps({"request": {"reserved": 0.05, "cost": None, "state": "unknown"}})
+        json.dumps(
+            {
+                "request": {
+                    **({"reserved": reservation} if reservation else {}),
+                    "cost": None,
+                    "state": "unknown",
+                }
+            }
+        )
     )
     jobs.record_accounting(job.id)
     assert jobs.get(job.id).billing_status == BillingStatus.UNKNOWN

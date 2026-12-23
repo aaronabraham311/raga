@@ -84,7 +84,7 @@ def _save_receipt(path: Path, receipt: RequestReceipt) -> None:
 
 class Budget:
     def __init__(self, root, cap, *, transport=None):
-        if not math.isfinite(cap) or cap <= 0:
+        if cap is not None and (not math.isfinite(cap) or cap <= 0):
             raise ValueError("Use a positive finite budget")
         self.root, self.cap = Path(root), cap
         self.transport = transport or api
@@ -93,24 +93,40 @@ class Budget:
         self.rows = json.loads(file.read_text()) if file.exists() else {}
 
     def total(self):
+        if any(
+            row.get("cost") is None and "reserved" not in row
+            for row in self.rows.values()
+        ):
+            raise RuntimeError("Unknown billing: reconcile unresolved requests")
         return sum(
             row["cost"] if row.get("cost") is not None else row["reserved"]
             for row in self.rows.values()
         )
 
+    def _check_request(self, key):
+        if key in self.rows:
+            raise ValueError("Attempt already dispatched; use a new explicit attempt")
+        if any(
+            row.get("state") != "settled" or reported_cost(row.get("cost")) is None
+            for row in self.rows.values()
+        ):
+            raise RuntimeError(
+                "Unknown billing: reconcile pending or unknown ledger entries before dispatch"
+            )
+
+    def begin(self, key):
+        with self.lock:
+            if self.cap is not None:
+                raise ValueError("Capped requests require a reservation")
+            self._check_request(key)
+            self.rows[key] = {"cost": None, "state": "pending"}
+            save(self.root / "ledger.json", self.rows)
+
     def reserve(self, key, amount):
         with self.lock:
-            if key in self.rows:
-                raise ValueError(
-                    "Attempt already dispatched; use a new explicit attempt"
-                )
-            if any(
-                row.get("state") != "settled" or reported_cost(row.get("cost")) is None
-                for row in self.rows.values()
-            ):
-                raise RuntimeError(
-                    "Unknown billing: reconcile pending or unknown ledger entries before dispatch"
-                )
+            if self.cap is None:
+                raise ValueError("Uncapped requests do not use reservations")
+            self._check_request(key)
             if not math.isfinite(amount) or amount <= 0:
                 raise ValueError("Invalid reservation")
             if self.total() + amount > self.cap + 1e-9:
@@ -183,10 +199,6 @@ class OpenRouterPythonModel:
         prices = self.info["pricing"]
         prompt_rate = max(float(prices["prompt"]), float(prices.get("audio", 0)))
         completion_rate = float(prices["completion"])
-        reservation = 0.01 + 1.2 * (
-            (len(prompt.encode()) + (25000 if audio else 2048)) * prompt_rate
-            + limit * completion_rate
-        )
         provider = ProviderRule(
             require_parameters=True,
             allow_fallbacks=False,
@@ -227,7 +239,14 @@ class OpenRouterPythonModel:
             state=RequestState.PENDING,
             cost=None,
         )
-        self.budget.reserve(key, reservation)
+        if self.budget.cap is None:
+            self.budget.begin(key)
+        else:
+            reservation = 0.01 + 1.2 * (
+                (len(prompt.encode()) + (25000 if audio else 2048)) * prompt_rate
+                + limit * completion_rate
+            )
+            self.budget.reserve(key, reservation)
         path = self.folder / "requests" / (key + ".json")
 
         _save_receipt(path, receipt)
