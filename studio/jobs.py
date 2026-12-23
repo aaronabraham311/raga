@@ -14,6 +14,7 @@ from .parsers import (
     parse_configuration,
     parse_job_ledger,
     parse_job_request,
+    parse_progress_log,
 )
 from .schemas import GenerationConfiguration, Job, JobRequest, JobSummary, StoredJob
 from .store import Conflict, CorruptLibrary, Library, NotFound, _configuration_id, _id
@@ -55,7 +56,18 @@ class Jobs:
             row = session.get(JobRecord, _id(job_id))
             if row is None:
                 raise NotFound("Unknown job")
-            return _stored(row)
+            return self._with_progress(_stored(row))
+
+    def _with_progress(self, job: StoredJob) -> StoredJob:
+        path = self.directory(job.id) / "progress.json"
+        try:
+            if path.exists():
+                job.narration.extend(
+                    parse_progress_log(read_regular(path, 131072)).messages
+                )
+        except OSError, ValueError:
+            pass
+        return job
 
     def list_jobs(self, *, limit: int = 100, offset: int = 0) -> list[JobSummary]:
         if not 1 <= limit <= 100 or offset < 0:
@@ -74,7 +86,7 @@ class Jobs:
             ).all()
             return [
                 JobSummary(
-                    **public_job(_stored(row)).model_dump(),
+                    **public_job(self._with_progress(_stored(row))).model_dump(),
                     song_title=title,
                     created_at=row.created_at,
                 )
@@ -190,12 +202,19 @@ class Jobs:
 
     def record_accounting(self, job_id: str) -> None:
         directory = self.directory(job_id)
-        ledger = directory / "ledger.json"
+        ledgers = (directory / "ledger.json", directory / "narration/ledger.json")
         status, cost = BillingStatus.NOT_STARTED, 0.0
         cleanup = None
         try:
-            if ledger.exists():
-                entries = parse_job_ledger(read_regular(ledger, 1024**2)).root.values()
+            entries = [
+                entry
+                for ledger in ledgers
+                if ledger.exists()
+                for entry in parse_job_ledger(
+                    read_regular(ledger, 1024**2)
+                ).root.values()
+            ]
+            if entries:
                 known = [entry.cost for entry in entries if entry.cost is not None]
                 cost = sum(known)
                 if any(

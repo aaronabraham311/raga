@@ -201,7 +201,7 @@ export function Generation({
       <p>
         {offline
           ? "Offline demo with simulated responses and a local guitar render. No uploads or charges."
-          : "Generation can send audio to Modal and remote model providers via OpenRouter. Model costs are estimated. Sandbox costs are separate. Your saved arrangements stay available."}
+          : "Generation can send audio to Modal and remote model providers via OpenRouter. When enabled, text-only progress summaries use a lightweight model and share this model budget (up to $0.05 or 10%, whichever is less). Sandbox costs are separate. Your saved arrangements stay available."}
       </p>
       <label className="check">
         <input type="checkbox" required />
