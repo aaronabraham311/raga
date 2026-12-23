@@ -38,6 +38,7 @@ def start_program(path: Path, request: TrialRequest) -> TranscriptionProgram:
         trial_id=request.trial_id,
         job=request.job,
         route=request.route,
+        include_soundfile=True,
         dependencies=(
             FrozenFile(
                 path="clip.wav",
@@ -94,6 +95,7 @@ def replay_program(
     factory = create_sandbox or (
         lambda: ModalSandbox.create(
             persistent_python=True,
+            include_soundfile=program.include_soundfile,
             lifetime_seconds=max(1, int(program.route.wall_time_s)),
             command_timeout_seconds=min(60, max(1, int(program.route.wall_time_s))),
         )
