@@ -33,4 +33,8 @@ database:
   - 'studio/database.py'
   - 'studio/models.py'
   - 'studio/migrations/**'
+  - 'evals/archive/database.py'
+  - 'evals/archive/models.py'
+  - 'evals/archive/migrations/**'
+  - 'evals/archive/alembic.ini'
   - 'alembic.ini'
