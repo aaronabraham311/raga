@@ -47,6 +47,17 @@ def api(path, body=None, *, progress=None, response_path=None):
     return json.loads(raw)
 
 
+def reported_cost(value):
+    # A malformed or missing provider charge is unresolved, never free.
+    if type(value) in (int, float):
+        try:
+            if math.isfinite(value) and value >= 0:
+                return value
+        except OverflowError:
+            pass
+    return None
+
+
 class Budget:
     def __init__(self, root, cap, *, transport=None):
         if not math.isfinite(cap) or cap <= 0:
@@ -65,11 +76,16 @@ class Budget:
 
     def reserve(self, key, amount):
         with self.lock:
-            if any(row.get("state") == "unknown" for row in self.rows.values()):
-                raise RuntimeError("Unknown billing: reconcile ledger before dispatch")
             if key in self.rows:
                 raise ValueError(
                     "Attempt already dispatched; use a new explicit attempt"
+                )
+            if any(
+                row.get("state") != "settled" or reported_cost(row.get("cost")) is None
+                for row in self.rows.values()
+            ):
+                raise RuntimeError(
+                    "Unknown billing: reconcile pending or unknown ledger entries before dispatch"
                 )
             if not math.isfinite(amount) or amount <= 0:
                 raise ValueError("Invalid reservation")
@@ -83,12 +99,7 @@ class Budget:
             allowance = key_info.get("limit_remaining")
             if allowance is not None:
                 available = min(available, allowance)
-            held = sum(
-                row["reserved"]
-                for row in self.rows.values()
-                if row.get("state") == "pending"
-            )
-            if available - held < amount + 0.10:
+            if available < amount + 0.10:
                 raise RuntimeError(
                     "OpenRouter credits insufficient for another reserved request"
                 )
@@ -101,8 +112,7 @@ class Budget:
 
     def settle(self, key, cost):
         with self.lock:
-            if cost is not None and (not math.isfinite(cost) or cost < 0):
-                cost = None
+            cost = reported_cost(cost)
             self.rows[key].update(
                 cost=cost, state="settled" if cost is not None else "unknown"
             )
@@ -193,20 +203,61 @@ class OpenRouterPythonModel:
                 record["generation"] = generation
                 save(path, record)
 
+        receipt_checked = False
+
+        def check_receipt():
+            nonlocal receipt_checked
+            if receipt_checked or not record.get("generation"):
+                return
+            receipt_checked = True
+            try:
+                receipt = self.transport(
+                    "generation?id=" + urllib.parse.quote(record["generation"])
+                )["data"]
+                record["cost"] = reported_cost(receipt.get("total_cost"))
+            except KeyboardInterrupt:
+                record.update(state="cancelled", error="Cancelled by user")
+                raise
+            except Exception as exc:
+                record["receipt_error"] = redact(str(exc))[:700]
+
         try:
-            response = self.transport(
-                "responses",
-                body,
-                progress=progress,
-                response_path=path.with_suffix(".response"),
-            )
-            usage = response.get("usage") or {}
+            try:
+                response = self.transport(
+                    "responses",
+                    body,
+                    progress=progress,
+                    response_path=path.with_suffix(".response"),
+                )
+            except urllib.error.HTTPError as exc:
+                record.update(
+                    state="rejected",
+                    http=exc.code,
+                    error=redact(exc.read(4096).decode(errors="replace")),
+                )
+                if not record.get("generation") and exc.code in (
+                    400,
+                    401,
+                    402,
+                    403,
+                    404,
+                    422,
+                    429,
+                ):
+                    record["cost"] = 0.0
+                raise RuntimeError(
+                    f"OpenRouter rejected request: HTTP {exc.code}"
+                ) from None
+            usage = dict(response.get("usage") or {})
+            cost = reported_cost(usage.get("cost"))
+            if "cost" in usage:
+                usage["cost"] = cost
             record.update(
-                generation=response.get("id"),
+                generation=response.get("id") or record.get("generation"),
                 response_status=response.get("status"),
                 usage=usage,
                 actual_model=response.get("model"),
-                cost=usage.get("cost"),
+                cost=cost,
             )
             reply = "".join(
                 item.get("text", "")
@@ -216,38 +267,22 @@ class OpenRouterPythonModel:
                 if item.get("type") == "output_text"
             )
             record.update(reply=reply, state="completed")
-            if record["cost"] is None and record.get("generation"):
-                receipt = self.transport(
-                    "generation?id=" + urllib.parse.quote(record["generation"])
-                )["data"]
-                record["cost"] = receipt.get("total_cost")
+            if record["cost"] is None:
+                check_receipt()
             if record["cost"] is None:
                 raise RuntimeError("Provider omitted billing; pause for reconciliation")
             # Incomplete responses are retained and charged, but never executed.
             return (reply if response.get("status") == "completed" else ""), key
-        except urllib.error.HTTPError as exc:
-            record.update(
-                state="rejected",
-                http=exc.code,
-                error=redact(exc.read(4096).decode(errors="replace")),
-            )
-            if exc.code in (400, 401, 402, 403, 404, 422, 429):
-                record["cost"] = 0.0
-            raise RuntimeError(
-                f"OpenRouter rejected request: HTTP {exc.code}"
-            ) from None
+        except KeyboardInterrupt:
+            record.update(state="cancelled", error="Cancelled by user")
+            raise
         except BaseException as exc:
-            record.update(state="failed", error=redact(str(exc)))
+            if record["state"] != "rejected":
+                record.update(state="failed", error=redact(str(exc)))
+            if record["cost"] is None:
+                check_receipt()
             raise
         finally:
-            if record["cost"] is None and record.get("generation"):
-                try:
-                    receipt = self.transport(
-                        "generation?id=" + urllib.parse.quote(record["generation"])
-                    )["data"]
-                    record["cost"] = receipt.get("total_cost")
-                except Exception:
-                    pass
             record["seconds"] = time.monotonic() - started
             save(path, record)
             self.budget.settle(key, record["cost"])
