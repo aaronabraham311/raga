@@ -143,7 +143,7 @@ def test_real_worker_api_import_generate_reopen_and_no_duplicate_dispatch(
         summary = client.get("/api/v1/jobs").json()[0]
         assert summary["id"] == job_id
         assert summary["cost_usd"] == 0
-        assert summary["duration_seconds"] == elapsed > 0
+        assert summary["duration_seconds"] == job.duration_seconds == elapsed > 0
         assert worker.jobs.get(job_id).submission.budget_usd == cap
         for ledger in (directory / "jobs" / job_id).rglob("ledger.json"):
             entries = json.loads(ledger.read_text())
@@ -179,12 +179,14 @@ def test_real_worker_api_import_generate_reopen_and_no_duplicate_dispatch(
             len(list((directory / "jobs").glob("*/attempt/requests/*.response"))) == 2
         )
     # Reopening read-only needs neither the worker nor credentials.
+    (directory / "jobs" / job_id / "attempt/session.json").unlink()
     with TestClient(
         create_app(directory), client=("127.0.0.1", 1), base_url="http://127.0.0.1:8000"
     ) as client:
         job_url = f"/api/v1/jobs/{job_id}"
         saved = client.get(job_url).json()
         assert saved["status"] == "completed"
+        assert saved["duration_seconds"] == elapsed
         summaries = {row["id"]: row for row in client.get("/api/v1/jobs").json()}
         assert summaries[job_id]["duration_seconds"] == elapsed
         assert summaries[reused["id"]]["duration_seconds"] is None
@@ -294,11 +296,45 @@ def test_restart_recovers_accepted_bundle_or_marks_interrupted_without_dispatch(
         assert recovered.status == (
             JobStatus.COMPLETED if accepted else JobStatus.INTERRUPTED
         )
+        if accepted:
+            elapsed = json.loads(
+                (jobs.directory(job.id) / "attempt/session.json").read_text()
+            )["elapsed_seconds"]
+            assert recovered.duration_seconds == elapsed > 0
+        else:
+            assert recovered.duration_seconds is None
         assert not calls
         assert library.get_song(song_id).version_count == int(accepted)
         assert jobs.claim() is None
     finally:
         worker.close()
+
+
+def test_recorded_duration_survives_unknown_billing_and_missing_attempt_log(tmp_path):
+    library, song_id, jobs, config = setup_song(tmp_path)
+    job = jobs.submit(song_id, request(), config)
+    jobs.claim()
+    directory = jobs.directory(job.id)
+    attempt = directory / "attempt/session.json"
+    attempt.parent.mkdir(parents=True)
+    attempt.write_text('{"elapsed_seconds":12.5,"sandbox_cleanup_confirmed":true}')
+    ledger = directory / "ledger.json"
+    ledger.write_text("invalid")
+    jobs.record_accounting(job.id)
+    saved = jobs.get(job.id)
+    assert saved.billing_status == BillingStatus.UNKNOWN
+    assert saved.cost_usd is None
+    assert saved.duration_seconds == 12.5
+
+    attempt.unlink()
+    ledger.write_text('{"request":{"cost":0.25,"state":"settled"}}')
+    jobs.record_accounting(job.id)
+    saved = jobs.get(job.id)
+    assert saved.billing_status == BillingStatus.KNOWN
+    assert saved.cost_usd == 0.25
+    assert saved.duration_seconds == 12.5
+    assert jobs.list_jobs()[0].duration_seconds == 12.5
+    library.close()
 
 
 def test_unknown_billing_blocks_new_and_already_queued_work_until_manual_reconciliation(
@@ -573,7 +609,6 @@ def test_job_list_is_paginated_active_first_and_survives_read_only_restart(tmp_p
                 assert set(row) == {
                     "song_title",
                     "created_at",
-                    "duration_seconds",
                     *client.get("/api/v1/jobs/" + row["id"]).json(),
                 }
             assert str(tmp_path) not in response.text

@@ -29,6 +29,7 @@ def _stored(row: JobRecord) -> StoredJob:
         status=JobStatus(row.status),
         song_version_id=row.song_version_id,
         cost_usd=row.cost_usd,
+        duration_seconds=row.duration_seconds,
         billing_status=BillingStatus(row.billing_status),
         cancel_requested=row.cancel_requested,
         cleanup_confirmed=row.cleanup_confirmed,
@@ -73,13 +74,6 @@ class Jobs:
             pass
         return job
 
-    def _duration(self, job_id: str) -> float | None:
-        path = self.directory(job_id) / "attempt" / "session.json"
-        try:
-            return parse_attempt_summary(read_regular(path, 65536)).elapsed_seconds
-        except OSError, ValueError:
-            return None
-
     def list_jobs(self, *, limit: int = 100, offset: int = 0) -> list[JobSummary]:
         if not 1 <= limit <= 100 or offset < 0:
             raise ValueError("Invalid pagination")
@@ -101,7 +95,6 @@ class Jobs:
                     **public_job(self._with_progress(_stored(row))).model_dump(),
                     song_title=title,
                     created_at=row.created_at,
-                    duration_seconds=self._duration(row.id),
                 )
                 for row, title in rows
             ]
@@ -226,6 +219,7 @@ class Jobs:
         ledgers = (directory / "ledger.json", directory / "narration/ledger.json")
         status, cost = BillingStatus.NOT_STARTED, 0.0
         cleanup = None
+        duration = None
         try:
             entries = [
                 entry
@@ -246,11 +240,14 @@ class Jobs:
                     cost = None
                 elif known:
                     status = BillingStatus.KNOWN
+        except OSError, ValueError:
+            status, cost = BillingStatus.UNKNOWN, None
+        try:
             session_file = directory / "attempt" / "session.json"
             if session_file.exists():
-                cleanup = parse_attempt_summary(
-                    read_regular(session_file, 65536)
-                ).sandbox_cleanup_confirmed
+                attempt = parse_attempt_summary(read_regular(session_file, 65536))
+                cleanup = attempt.sandbox_cleanup_confirmed
+                duration = attempt.elapsed_seconds
         except OSError, ValueError:
             status, cost = BillingStatus.UNKNOWN, None
         with self.library._write() as session:
@@ -262,6 +259,8 @@ class Jobs:
                 cost,
                 cleanup,
             )
+            if row.duration_seconds is None:
+                row.duration_seconds = duration
 
     def finish(
         self, job_id: str, status: JobStatus, message: str | None = None
