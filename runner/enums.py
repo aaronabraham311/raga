@@ -1,18 +1,6 @@
 from enum import StrEnum
 
 
-class NarrationTopic(StrEnum):
-    DIAGNOSTICS = "guitar diagnostics"
-    SUBMISSION = "submission"
-    DRAFT = "draft changes"
-    REASSESSMENT = "harmony reassessment"
-    PITCH_REFERENCE = "pitch reference"
-    STRUCTURE = "section structure"
-    HARMONY = "harmonic mapping"
-    TIMING = "timing"
-    DYNAMICS = "entry and dynamics"
-
-
 class ArrangementStage(StrEnum):
     PREPARING = "preparing"
     ARRANGING = "arranging"
