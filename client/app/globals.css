@@ -1176,9 +1176,6 @@ form input::file-selector-button {
   max-width: 35%;
   overflow-wrap: anywhere;
 }
-.grip-next {
-  display: none;
-}
 .cue code {
   display: block;
   font: 600 14px var(--mono);
@@ -1187,30 +1184,6 @@ form input::file-selector-button {
 .grip-now .grip {
   flex-shrink: 0;
   max-height: 106px;
-}
-@media (min-width: 960px) {
-  .stage:has(.tab-panel) .grip-next {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    min-width: 182px;
-    max-width: 25%;
-    overflow-wrap: anywhere;
-  }
-  .grip-next strong {
-    display: block;
-    font: 700 25px/1.3 var(--display);
-  }
-  .grip-next small {
-    font: 500 13px var(--mono);
-  }
-  .grip-next .grip {
-    width: 88px;
-    max-height: 94px;
-  }
-  .stage:has(.tab-panel) .cue:has(.grip-next) .next-name {
-    visibility: hidden;
-  }
 }
 .grip-now strong {
   display: block;
@@ -1232,23 +1205,8 @@ form input::file-selector-button {
   min-width: 0;
 }
 .cue-heading {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-  min-height: 26px;
-  flex-wrap: wrap;
-}
-.cue-heading > span:first-child {
   font-weight: 700;
   color: var(--lime);
-}
-.live-frets b {
-  padding: 3px 6px;
-  background: #1026b0;
-  border-radius: 4px;
-  margin-left: 5px;
-  display: inline-block;
 }
 .cue .lanes {
   margin-top: 10px;
@@ -1468,14 +1426,6 @@ body:has(.stage[data-expanded="true"])
     grid-template-columns: repeat(3, minmax(0, 1fr));
     padding: 12px;
   }
-  .live-frets {
-    font-size: 0;
-  }
-  .live-frets b {
-    font-size: 11px;
-    margin-left: 2px;
-    padding: 3px;
-  }
 }
 @media (max-width: 620px) {
   .stage .measure-position {
@@ -1506,9 +1456,6 @@ body:has(.stage[data-expanded="true"])
   .grip-now small,
   .cue-heading {
     font-size: 11px;
-  }
-  .cue-heading .live-frets {
-    display: none;
   }
   .grip {
     width: 76px;

@@ -60,11 +60,13 @@ export function Stage({
     jump.current = seek;
   }, [seek]);
   const go = useCallback((t: number) => jump.current(t), []);
-  const active: React.ReactNode[] = [];
   const at = indexAt(measures, now);
   const measureIndex = measures[at]?.start <= now ? at : -1;
   const currentMeasure = measures[measureIndex];
-  const rows = useMemo(() => strings(events), [events]);
+  const rows = useMemo(
+    () => (mode === "Live" ? strings(events) : []),
+    [events, mode],
+  );
   let sounding = false;
   const lanes = rows.map((notes, i) => {
     // Skip expired notes without walking the entire song on every frame.
@@ -77,26 +79,7 @@ export function Stage({
     }
     const current =
       now < metrics.duration && notes[lo]?.start <= now ? notes[lo] : null;
-    if (current) {
-      sounding = true;
-      active.push(
-        <b
-          key={i}
-          aria-label={
-            "String " +
-            (i + 1) +
-            ", fret " +
-            current.fret +
-            " absolute, " +
-            (current.fret - score.capo) +
-            " relative"
-          }
-        >
-          {i + 1}·{current.fret - score.capo}
-        </b>,
-      );
-    }
-    if (mode !== "Live") return null;
+    if (current) sounding = true;
     const upcoming = [];
     for (let k = lo; k < notes.length && notes[k].start < now + 4; k++) {
       const note = notes[k];
@@ -250,18 +233,7 @@ export function Stage({
         ) : (
           <>
             {chart.chords.length ? (
-              <Cue
-                part={version.performance}
-                chart={chart}
-                now={now}
-                live={
-                  sounding ? (
-                    <span className="live-frets">String · fret {active}</span>
-                  ) : (
-                    "Rest"
-                  )
-                }
-              />
+              <Cue part={version.performance} chart={chart} now={now} />
             ) : (
               <p className="missing-chords">
                 No chord labels saved for this version. Tab and Live use the

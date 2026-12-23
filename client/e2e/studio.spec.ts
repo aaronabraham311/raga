@@ -121,6 +121,7 @@ test("both decoded tracks share the playhead through mix, seek, loop, rate and e
   await page.getByLabel("Source", { exact: true }).fill("25");
   await page.getByLabel("Guitar", { exact: true }).fill("70");
   expect(await clock(page)).toBe(paused);
+  await button(page, "Live").click();
   await seek(page).fill("3.9");
   await expect(page.getByText("Rest", { exact: true })).toBeVisible();
   await seek(page).fill("1");
@@ -284,7 +285,11 @@ test("capo shapes, chord changes and engraved tab follow one playback position",
     page.locator(".tab-paper svg text").filter({ hasText: /^G$/ }).first(),
   ).toBeVisible();
   await expect(page.locator(".grip-now code")).toHaveText("320003");
-  await expect(page.locator(".grip-next code")).toHaveText("022000");
+  await expect(page.locator(".cue-heading")).toHaveText("Next Em");
+  await expect(page.locator(".cue .grip")).toHaveCount(1);
+  await expect(page.locator(".cue code")).toHaveCount(1);
+  await expect(page.locator(".cue")).not.toContainText("String");
+  await expect(page.locator(".cue")).not.toContainText(/\d·\d/);
   await seek(page).fill("10.25");
   await expect(page.getByTestId("shape")).toHaveText("G");
   await expect(page.locator(".grip-now code")).toHaveText("320033");
