@@ -4,6 +4,8 @@
 
 ## How it works
 
+<!-- For architectural changes, explain where work runs, the unit of work, persisted state, ownership/concurrency rules, and retry/cancellation/restart behavior. Keep the main explanation concise and put detailed lifecycle notes in expandable sections. A reviewer should understand the architecture without a separate chat walkthrough. -->
+
 <!-- Optional. Prefer a concise Mermaid diagram or other visual over a long bullet list when it clarifies the change. Choose a flowchart/state diagram for decisions or lifecycle, a sequence diagram for interactions, or architecture/data-flow/before-and-after visualization for structural changes. Use actual labels and verify against the implementation. Omit this section if a short explanation is clearer. Do not duplicate the diagram with a list. -->
 
 ## Verify this change
@@ -15,6 +17,8 @@
 | | | | |
 
 ## Limits and tradeoffs
+
+<!-- Surface material operational gaps in the main description. Distinguish implemented guarantees and observed results from proposed follow-ups, especially recovery and external-provider cooldown/retry behavior. -->
 
 <!-- Only material limits and choices. Name mocked boundaries, intentional behavior changes, and what tests cannot establish. Omit irrelevant warnings. -->
 
