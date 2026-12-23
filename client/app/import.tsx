@@ -48,7 +48,10 @@ export function Import({ generation }: { generation: boolean }) {
                 }
               : {}),
           });
-          location.hash = "song/" + detail.id;
+          location.hash =
+            "song/" +
+            detail.id +
+            (generation && !detail.version_count ? "/arrange" : "");
         } catch (e) {
           working(false);
           fail(message(e));
@@ -113,7 +116,7 @@ export function Import({ generation }: { generation: boolean }) {
       <p>
         Saved on this computer.{" "}
         {generation
-          ? "Importing never starts generation."
+          ? "Next, choose your arrangement budget. Generation starts only after you confirm."
           : pair
             ? "Choose the JSON and guitar WAV for this recording."
             : "Generation isn’t enabled. Include a saved arrangement to practice now."}

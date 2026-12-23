@@ -76,7 +76,7 @@ def web_router(imports: bool) -> APIRouter:
             raise HTTPException(
                 422, "Check the audio and any paired arrangement"
             ) from exc
-        except OSError as exc:
+        except (OSError, RuntimeError) as exc:
             raise HTTPException(503, "Could not prepare this recording") from exc
 
     def worker(request: Request) -> JobService:

@@ -123,15 +123,17 @@ function SongView({
   id,
   selected,
   config,
+  arrange = false,
 }: {
   id: string;
   selected?: string;
   config: Capabilities;
+  arrange?: boolean;
 }) {
   const request = useLoad(
     useCallback((signal: AbortSignal) => song(id, signal), [id]),
   );
-  const [generating, generate] = useState(false);
+  const [generating, generate] = useState(arrange && config.models.length > 0);
   const detail = request.data;
   const current = selected ?? detail?.versions.at(-1)?.id;
   useEffect(() => {
@@ -168,14 +170,20 @@ function SongView({
               Source saved.{" "}
               {action
                 ? "Create your first arrangement."
-                : "Import the same audio with its part.json and guitar.wav to practice."}
+                : "Arrangement generation is disabled on this server. Enable a generation model to turn this recording into a guitar part."}
             </p>
           )}
           {action}
         </div>
       )}
       {generating && (
-        <Dialog title="New arrangement" close={() => generate(false)}>
+        <Dialog
+          title="New arrangement"
+          close={() => {
+            generate(false);
+            if (arrange) location.hash = "song/" + id;
+          }}
+        >
           <Generation
             detail={detail}
             models={config.models}
@@ -220,7 +228,7 @@ export default function Studio() {
     return () => window.removeEventListener("hashchange", update);
   }, []);
   const match = route?.match(
-    /^(song|job)\/([a-f0-9]{32})(?:\/([a-f0-9]{32}))?$/,
+    /^(song|job)\/([a-f0-9]{32})(?:\/([a-f0-9]{32}|arrange))?$/,
   );
   return (
     <>
@@ -282,7 +290,8 @@ export default function Studio() {
         <SongView
           key={route}
           id={match[2]}
-          selected={match[3]}
+          selected={match[3] === "arrange" ? undefined : match[3]}
+          arrange={match[3] === "arrange"}
           config={config.data}
         />
       ) : (
