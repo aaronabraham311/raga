@@ -148,5 +148,3 @@ def test_assignment_is_deterministic_and_round_trips():
     first = score_notes(ref, predicted, 10)
     assert score_notes(ref, predicted, 10).model_dump_json() == first.model_dump_json()
     assert type(first).model_validate_json(first.model_dump_json()) == first
-
-

@@ -9,6 +9,7 @@ from evals.enums import (
     ExperimentStop,
     InferenceBudgetLevel,
     InferenceLimit,
+    PilotSystem,
     ReferenceExclusion,
     ScorerKind,
     TrialStatus,
@@ -562,3 +563,33 @@ class InferenceResources(VersionedModel):
     unused_turns: int = Field(ge=0)
     output_truncated: bool | None
     reached_limits: tuple[InferenceLimit, ...]
+
+
+class PilotExclusion(SchemaModel):
+    recording_id: str
+    reason: str
+
+
+class PilotOutput(SchemaModel):
+    id: SHA256
+    recording_id: str
+    case_id: str
+    task: TranscriptionTask
+    system: PilotSystem
+    mode: TranscriptionMode | None = None
+    budget: InferenceBudgetLevel | None = None
+
+
+class PreparedPilot(VersionedModel):
+    selection_seed: str
+    source_archives: tuple[FrozenFile, ...]
+    history_manifests: tuple[FrozenFile, ...]
+    selected_recordings: tuple[str, ...]
+    selected_groups: tuple[str, ...]
+    historical_groups: tuple[str, ...]
+    reserve_candidate_groups: tuple[str, ...]
+    exclusions: tuple[PilotExclusion, ...]
+    manifests: dict[TranscriptionTask, FrozenFile]
+    outputs: tuple[PilotOutput, ...]
+    annotation_manually_reviewed: bool = False
+    dispatched: int = Field(default=0, ge=0, le=0)

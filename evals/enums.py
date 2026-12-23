@@ -57,3 +57,10 @@ class InferenceLimit(StrEnum):
     TURNS = "turns"
     TOOL_CALLS = "tool_calls"
     WALL_TIME = "wall_time"
+
+
+class PilotSystem(StrEnum):
+    MODEL = "model"
+    BTC = "btc"
+    CHORDFORMER = "chordformer"
+    NOTE_BASELINE = "note-baseline"
