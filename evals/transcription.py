@@ -84,7 +84,6 @@ def instructions(request: TrialRequest) -> str:
             "Use clip-relative seconds and concert pitch. "
             f"{task_format}"
             "The network-blocked sandbox has Python, NumPy, SciPy and SoundFile. "
-            f"Read the WAV with import soundfile as sf and samples, rate = sf.read('{CLIP_PATH}'). "
             "Python variables and files persist within this trial. "
             f"Write JSON to {PREDICTION_PATH} and call submit when finished. "
             "Each turn allows one tool call. Reserve the last call for submit. "

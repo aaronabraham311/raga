@@ -1195,11 +1195,18 @@ def test_autonomous_default_factory_uses_clean_persistent_modal(transcription_pl
         "3000",
         "8 model turns",
         "8 tool calls",
-        "import soundfile as sf",
-        "sf.read('/tmp/raga/clip.wav')",
+        "Python, NumPy, SciPy and SoundFile",
     ):
         assert value in text
-    for hint in ("FFT", "chroma", "onset", "render", "revision"):
+    for hint in (
+        "FFT",
+        "chroma",
+        "onset",
+        "render",
+        "revision",
+        "import soundfile",
+        "sf.read",
+    ):
         assert hint not in text
 
 
