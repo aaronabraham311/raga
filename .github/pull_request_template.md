@@ -16,9 +16,9 @@
 | --- | --- | --- | --- |
 | | | | |
 
-<!-- Required for Studio changes: embed a GitHub-hosted walkthrough below. Label its tested commit, observed result and offline/live substitutions. Reopen the saved PR and verify that the player loads and plays, including audio when relevant. A local path, CI log or expiring CI artifact link is insufficient. Use shareable/synthetic fixtures; report a blocker rather than uploading private media or claiming completion. Remove this block for unrelated changes. -->
+<!-- Required for Studio changes: the implementation agent must personally launch and exercise the affected flow using computer/browser tools, record it, and embed the GitHub-hosted walkthrough below. Tests or a scripted demo do not replace this work. Label its tested commit, observed result and offline/live substitutions. Reopen the saved PR and verify that the player loads and plays, including audio when relevant. A local path, CI log or expiring CI artifact link is insufficient. Use shareable/synthetic fixtures; report a blocker rather than uploading private media or claiming completion. Remove this block for unrelated changes. -->
 
-- [ ] Studio walkthrough uploaded to GitHub, embedded here and playback verified (or explicit blocker below).
+- [ ] Implementation agent exercised the changed Studio flow, recorded it, uploaded the video to GitHub, embedded it here and verified playback (or explicit blocker below).
 
 ## Limits and tradeoffs
 
