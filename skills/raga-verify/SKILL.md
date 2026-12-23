@@ -42,39 +42,21 @@ git diff --check
 
 Record commands actually run and their results. Re-run affected checks after fixes; broaden only for new changes, failures or unresolved concerns. Documentation-only changes need relevant validation, not a paid run or an automatic full runtime sweep.
 
-## Record browser proof
+## Personally verify and record Studio changes
 
-Define the visible acceptance sequence before recording: startup and empty library, import, generation, audible practice, export and reopening after an actual server restart. Separate application integration from fresh live transcription and musical quality. Reuse `client/recording/record.mjs` with the locked Playwright installation; use native computer recording when the required surface cannot be exercised by this browser flow.
+The implementation agent owns this work for every PR with Studio changes: launch the actual app, operate the affected user flow using available computer/browser tools, inspect the behavior, record it, upload the video to the PR, and verify playback. Do this as part of implementation without waiting for Aaron to request it again. Automated tests remain useful but do not replace the agent's walkthrough. Do not add a repository recording script, service or CI recording job solely to satisfy this responsibility.
 
-Build once and preflight the recorder, then run the complete offline rehearsal in a new private directory outside Git:
+Before recording, identify the tested commit/diff and the visible acceptance sequence. Rehearse locally and check recording permissions, framing, audio capture, valid form inputs and a private output location. Record the actual launch when startup is part of the claim. Cover the changed behavior and relevant error/recovery path; for a full generation walkthrough include import, generation, audible practice, export and reopening after an actual server restart.
 
-```sh
-npm --prefix client run build
-npm --prefix client run record:studio -- --output /tmp/raga-proof-new --check
-npm --prefix client run record:studio -- --output /tmp/raga-proof-new
-```
+Use synthetic/shareable fixtures for offline checks and label substituted provider/Modal boundaries clearly. A fixture success does not establish fresh transcription or musical quality. Live provider/Modal work still requires explicit authorization for the recording, provider/model, budget and separate compute limits. Never silently retry paid work or exceed existing approval; report provider rejection, uncertain billing or unfinished cleanup honestly.
 
-FFmpeg must be installed on PATH or passed with `--ffmpeg /path/to/ffmpeg`. The recorder requires the existing locked Python environment and Chromium. It uses an isolated browser, dynamic loopback port and fresh library. Budgets must be positive dollar amounts with at most two decimal places; the actual form is also checked before submission. Offline mode generates synthetic audio, uses the real queue/worker/renderer with external boundaries substituted, and removes provider credentials from the child environment. It does not establish transcription quality.
-
-Inspect `walkthrough.mp4`, `verification.json`, the raw video/audio, screenshot and timeline. Check the mode label, source identity, terminal outcome, audible playback, downloaded guitar equality and restart observation. A finished video is not proof of success when the report failed. Inspect retained failure artifacts instead of overwriting or silently retrying them. Keep private audio, media and receipts local unless sharing is explicitly authorized. Freeze the source before the final rehearsal; source changes require a new rehearsal.
-
-Only after a passing offline rehearsal and explicit authorization for the recording, model/provider, model budget and separate Modal resource/cost limits, use the same flow in live mode. Put credentials in the trusted controller environment; never embed them in scripts or command arguments:
-
-```sh
-npm --prefix client run record:studio -- --mode live --output /tmp/raga-live-new --audio /path/to/song.mp3 --generation-config /path/to/generation.json --budget 4.86 --rehearsal /tmp/raga-proof-new/verification.json --approve-live
-```
-
-The amount is illustrative, not spending authorization. `--approve-live` records operator intent and does not replace permission from Aaron. Live mode checks that the rehearsal passed for the exact commit and working source tree. It makes one submission and performs no provider retries. A provider rejection, timeout or unfinished cleanup remains an explicit failed/blocked result; preserve the owned process ID if shutdown is still pending. Provider cooldown/recovery is an application concern, not a recording workaround. Never present a fixture success as a fresh live-song success.
-
-Retain the uncut recording and report. If producing a shorter clip, label omitted/accelerated waits and keep its audio aligned. Include the replayable command, proof boundaries, observed result and next blocker in the task/PR. Publish neither private recordings nor raw secrets as proof.
+Watch the captured video and listen to its audio. Check that the changed behavior and result are visible, the source identity and mode are accurate, and failures are retained. Keep the uncut recording locally; label omitted/accelerated waits in any shorter clip and preserve audio alignment. Keep private recordings, credentials and raw traces out of shared evidence.
 
 ### Attach Studio evidence to the PR
 
-For every PR with Studio changes, include a GitHub-hosted walkthrough in the PR description before reporting the PR evidence complete. Record the affected user flow; documentation-only Studio workflow changes can reference an existing walkthrough with its original tested commit and limits. Use synthetic/shareable fixtures by default. This requirement authorizes sharing that proof, not private recordings, credentials or raw traces.
+Upload the inspected shareable MP4 as a GitHub PR attachment using the browser editor or an installed CLI that supports attachments. Preserve the complete PR description, place the resulting attachment URL in its own paragraph to render a player, and label the tested commit, observed result and offline/live substitutions nearby. A local path, CI log or expiring CI artifact link does not satisfy this requirement. Do not commit the video to Git. Documentation-only Studio workflow changes can reference an existing walkthrough with its original tested commit and limits.
 
-Upload the inspected MP4 as a PR attachment using GitHub's browser editor or `gh pr edit --attach` when the installed CLI supports it. Use a body file to preserve the complete PR description. Place the resulting GitHub attachment URL in its own paragraph so the video renders as a player; label the tested commit, observed result and offline/live substitutions nearby. Do not substitute a local file path, CI log or expiring CI artifact link, and do not commit the video to Git.
-
-Reopen the saved PR, confirm the hosted player loads, and play a segment with audio when relevant. Check that the saved description contains the attachment URL and accurate proof labels. Report the PR link and attachment-verification result in the handoff. If upload, access, privacy or playback is blocked, keep the recording locally, report the specific blocker and leave this evidence requirement incomplete; do not silently omit the video.
+Reopen the saved PR, confirm the hosted player loads, and play a segment with audio when relevant. Report the PR link and playback-verification result in the handoff. If capture, upload, access, privacy or playback is blocked, retain the evidence locally, report the specific blocker and leave the walkthrough requirement explicitly incomplete.
 
 ## Inspect artifacts and clean up
 

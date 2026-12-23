@@ -71,7 +71,7 @@ def seed(library: Library, root: Path) -> None:
             library.import_song_version(source, root / "2", title)
 
 
-def serve(root: Path, seeded: bool, port: int = PORT):
+def serve(root: Path, seeded: bool):
     library = Library(root / "library")
     if seeded:
         seed(library, root)
@@ -86,10 +86,10 @@ def serve(root: Path, seeded: bool, port: int = PORT):
                 web=True,
                 allow_imports=True,
                 generation=settings,
-                port=port,
+                port=PORT,
             ),
             host="127.0.0.1",
-            port=port,
+            port=PORT,
             proxy_headers=False,
             log_level="warning",
         )
@@ -101,16 +101,13 @@ def main():
     )
     parser.add_argument("--data-dir", type=Path)
     parser.add_argument("--empty", action="store_true")
-    parser.add_argument("--port", type=int, default=PORT)
     args = parser.parse_args()
-    if not 1 <= args.port <= 65535:
-        parser.error("Port must be between 1 and 65535")
     if args.data_dir:
         args.data_dir.mkdir(parents=True, exist_ok=True)
-        serve(args.data_dir, not args.empty, args.port)
+        serve(args.data_dir, not args.empty)
     else:
         with tempfile.TemporaryDirectory() as tmp:
-            serve(Path(tmp), not args.empty, args.port)
+            serve(Path(tmp), not args.empty)
 
 
 if __name__ == "__main__":

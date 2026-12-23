@@ -34,7 +34,7 @@ Before substantive work, read `README.md`, then the relevant task and PR for cur
 - Lead with the user outcome and the final scope in plain language. Follow `.github/pull_request_template.md`; keep the main explanation short enough to review in about a minute.
 - Prefer a concise diagram or Mermaid visualization over long lists when it explains the change more clearly. Choose the form for the idea: a flowchart for decisions or lifecycle, sequence diagram for interactions, architecture/data-flow diagram for boundaries, or small before/after visual for structural changes. No diagram is required for a straightforward change. Check diagrams against the implementation and avoid repeating them in prose.
 - Make claims easy to verify: link the relevant artifact or show a runnable command, its observed result, and what it does not establish. Separate the reviewer check from the full check log; put long commands, defaults, and API examples in expandable details.
-- PRs with Studio changes require a GitHub-hosted walkthrough embedded in the PR description. Follow `raga-verify` to upload and verify the player; a local path or CI log does not satisfy this requirement. Report an attachment blocker explicitly instead of claiming completion.
+- For Studio changes, the implementation agent must launch the app, personally exercise the affected user flow with computer/browser tools, record the walkthrough, embed it as a GitHub-hosted video in the PR description, and verify playback. Follow `raga-verify`; tests and scripted demos do not replace this responsibility. Report any blocker explicitly. Do not add a repository recording harness solely to fulfill it.
 - For architectural changes, explain the actual process/thread boundaries, unit of work, persisted state, ownership/concurrency rules, and retry, cancellation and restart behavior. Use a compact diagram with detailed lifecycle notes in expandable sections. A reviewer should not need a separate chat walkthrough to understand how the system runs.
 - Surface material operational gaps and failure behavior in the main description. Distinguish implemented guarantees, observed results and proposed follow-ups; do not imply a planned recovery or provider-cooldown mechanism already exists.
 - Rewrite the description when scope changes. Omit abandoned approaches and conversational history unless needed to assess a tradeoff. Never use a test count as a substitute for explaining the behavior verified.
@@ -63,7 +63,7 @@ Read the matching `skills/<name>/SKILL.md` when its workflow applies. These are 
 | `raga-evaluate` | Constructing a benchmark, comparing models, or measuring an improvement |
 | `raga-verify` | Verifying an implementation/refactor or preparing its PR evidence |
 
-For video proof or walkthroughs, use the recording workflow in `skills/raga-verify/SKILL.md` and the existing Playwright recorder.
+For agent-performed video proof or walkthroughs, follow `skills/raga-verify/SKILL.md`.
 
 ## Handoff
 

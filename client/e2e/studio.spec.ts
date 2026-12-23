@@ -1,6 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
 import { readFile } from "node:fs/promises";
-import { validGenerationForm } from "../recording/browser.mjs";
 
 const button = (page: Page, name: string) =>
   page.getByRole("button", { name, exact: true });
@@ -12,24 +11,6 @@ async function openSong(page: Page) {
   await page.getByText("Dusk on the Ghats").click();
   await expect(button(page, "Play")).toBeEnabled();
 }
-
-test("recording preflight rejects fractional cents without submitting a job", async ({
-  page,
-}) => {
-  const submissions: string[] = [];
-  page.on("request", (request) => {
-    if (request.method() === "POST" && request.url().endsWith("/jobs"))
-      submissions.push(request.url());
-  });
-  await openSong(page);
-  await button(page, "New arrangement").click();
-  await expect(validGenerationForm(page, "4.860568")).rejects.toThrow(
-    "Generation form preflight failed",
-  );
-  expect(submissions).toEqual([]);
-  await validGenerationForm(page, "4.86");
-  expect(submissions).toEqual([]);
-});
 
 test("find, switch and reopen a saved version without generating", async ({
   page,
