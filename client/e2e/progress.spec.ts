@@ -81,6 +81,24 @@ test("progress keeps controls stable and respects reduced motion", async ({
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
+  job.narration = [
+    {
+      turn: 1,
+      error: false,
+      text: "Mapping bass movement for chord choices.",
+      created_at: "2026-12-23T00:00:01Z",
+    },
+  ];
+  job.activity!.push({
+    stage: "arranging",
+    turn: 5,
+    started_at: "2026-12-23T00:00:05Z",
+  });
+  await page.reload();
+  await expect(heading).toHaveText("Planning the guitar part");
+  await expect(history).toContainText(
+    "Mapping bass movement for chord choices.",
+  );
 });
 
 test("saved narration arrives over SSE, survives reload and remains after cancel", async ({
