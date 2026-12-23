@@ -7,6 +7,7 @@ from pathlib import Path
 from queue import Empty, Full, Queue
 
 from runner.arrangement.schemas import ActionObservation, ProgressMessage
+from runner.enums import NarrationTopic
 from runner.tracing import redact
 
 PROMPT = Path(__file__).with_suffix(".txt").read_text()
@@ -17,6 +18,29 @@ def bounded(text: str, limit: int) -> str:
     if len(text) <= limit:
         return text
     return text[: limit * 2 // 3] + "\n[...omitted...]\n" + text[-limit // 3 :]
+
+
+def topic(message: str) -> NarrationTopic | None:
+    patterns = (
+        (NarrationTopic.DIAGNOSTICS, r"diagnos|renderer|string numbering"),
+        (NarrationTopic.SUBMISSION, r"submitt"),
+        (NarrationTopic.DRAFT, r"compos|revising|rebuilt|rendering"),
+        (NarrationTopic.REASSESSMENT, r"limited.{0,20}chord|bias|assumption"),
+        (NarrationTopic.PITCH_REFERENCE, r"pitch reference|tuning"),
+        (
+            NarrationTopic.STRUCTURE,
+            r"identify.{0,20}repeat|recurring.{0,15}patterns.*sections",
+        ),
+        (NarrationTopic.HARMONY, r"bass.*(?:harmony|chord)"),
+        (
+            NarrationTopic.TIMING,
+            r"bar.phase|bar alignment|beat alignment|pulse|attack timing",
+        ),
+        (NarrationTopic.DYNAMICS, r"dynamics|entry.*exit|opening.*ending"),
+    )
+    return next(
+        (name for name, pattern in patterns if re.search(pattern, message, re.I)), None
+    )
 
 
 class Narrator:
@@ -32,6 +56,8 @@ class Narrator:
         self.lock = threading.Lock()
         self.messages: list[str] = []
         self.previous = ""
+        self.previous_failed = False
+        self.seen: set[NarrationTopic] = set()
         self.thread = threading.Thread(
             target=self._run, name="raga-narration", daemon=True
         )
@@ -105,7 +131,18 @@ class Narrator:
                     or len(text.split()) > 32
                 ):
                     continue
-                if redact(text) != text or text in self.messages[-4:]:
+                required = bool(
+                    action.error or action.submitted or self.previous_failed
+                )
+                category = topic(text)
+                if redact(text) != text:
+                    continue
+                if not required and (
+                    text in self.messages[-4:]
+                    or category is not None
+                    and category in self.seen
+                    and category != NarrationTopic.DRAFT
+                ):
                     continue
                 if action.playback is None and re.search(
                     r"\blistening\b|\bauditioning\b|\bpreview (?:is )?ready\b",
@@ -120,12 +157,15 @@ class Narrator:
                     model_update=True,
                 )
                 self.messages.append(text)
+                if category is not None:
+                    self.seen.add(category)
                 del self.messages[:-8]
             except Exception as exc:
                 LOGGER.warning("Progress narration stopped: %s", type(exc).__name__)
                 self.stopped.set()
             finally:
                 self.previous = (self.previous + "\n\n" + action.code)[-4000:]
+                self.previous_failed = bool(action.error)
                 self.queue.task_done()
 
     def close(self) -> None:

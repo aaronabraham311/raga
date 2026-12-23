@@ -88,6 +88,44 @@ def test_provider_failure_stops_requests_but_keeps_error_updates():
         narrator.close()
 
 
+def test_repeated_tasks_are_grouped_but_errors_and_the_next_action_remain():
+    messages = []
+    complete = threading.Event()
+    replies = iter(
+        [
+            "Mapping bass movement for chord choices.",
+            "Mapping bass and midrange harmony across another section.",
+            "SKIP",
+            "Mapping bass movement for chord choices.",
+        ]
+    )
+
+    def request(*args):
+        return next(replies), "receipt"
+
+    def publish(message):
+        messages.append(message)
+        if message.turn == 4:
+            complete.set()
+
+    narrator = Narrator(request, publish, lambda: False)
+    try:
+        for turn in range(1, 5):
+            narrator.submit(
+                ActionObservation(
+                    turn=turn,
+                    code="pass",
+                    output="",
+                    error="failed check" if turn == 3 else "",
+                )
+            )
+        assert complete.wait(5)
+        assert {message.turn for message in messages} == {1, 3, 4}
+        assert next(message for message in messages if message.turn == 3).error
+    finally:
+        narrator.close()
+
+
 def test_cancellation_discards_inflight_reply_and_queued_work():
     entered, release, cancelled = (
         threading.Event(),
