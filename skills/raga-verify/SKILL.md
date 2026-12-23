@@ -68,6 +68,14 @@ The amount is illustrative, not spending authorization. `--approve-live` records
 
 Retain the uncut recording and report. If producing a shorter clip, label omitted/accelerated waits and keep its audio aligned. Include the replayable command, proof boundaries, observed result and next blocker in the task/PR. Publish neither private recordings nor raw secrets as proof.
 
+### Attach Studio evidence to the PR
+
+For every PR with Studio changes, include a GitHub-hosted walkthrough in the PR description before reporting the PR evidence complete. Record the affected user flow; documentation-only Studio workflow changes can reference an existing walkthrough with its original tested commit and limits. Use synthetic/shareable fixtures by default. This requirement authorizes sharing that proof, not private recordings, credentials or raw traces.
+
+Upload the inspected MP4 as a PR attachment using GitHub's browser editor or `gh pr edit --attach` when the installed CLI supports it. Use a body file to preserve the complete PR description. Place the resulting GitHub attachment URL in its own paragraph so the video renders as a player; label the tested commit, observed result and offline/live substitutions nearby. Do not substitute a local file path, CI log or expiring CI artifact link, and do not commit the video to Git.
+
+Reopen the saved PR, confirm the hosted player loads, and play a segment with audio when relevant. Check that the saved description contains the attachment URL and accurate proof labels. Report the PR link and attachment-verification result in the handoff. If upload, access, privacy or playback is blocked, keep the recording locally, report the specific blocker and leave this evidence requirement incomplete; do not silently omit the video.
+
 ## Inspect artifacts and clean up
 
 Review the changed code for avoidable loose domain dictionaries, raw state strings, mutable nonlocal flags, and nested helpers with hidden dependencies. Use typed schemas or dataclasses for owned records; preserve JSON and extensible provider data at their boundaries. Prefer explicit parameters or private methods over closures unless a callback actually needs one. Keep the review scoped to the change.

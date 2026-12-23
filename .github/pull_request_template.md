@@ -16,6 +16,10 @@
 | --- | --- | --- | --- |
 | | | | |
 
+<!-- Required for Studio changes: embed a GitHub-hosted walkthrough below. Label its tested commit, observed result and offline/live substitutions. Reopen the saved PR and verify that the player loads and plays, including audio when relevant. A local path, CI log or expiring CI artifact link is insufficient. Use shareable/synthetic fixtures; report a blocker rather than uploading private media or claiming completion. Remove this block for unrelated changes. -->
+
+- [ ] Studio walkthrough uploaded to GitHub, embedded here and playback verified (or explicit blocker below).
+
 ## Limits and tradeoffs
 
 <!-- Surface material operational gaps in the main description. Distinguish implemented guarantees and observed results from proposed follow-ups, especially recovery and external-provider cooldown/retry behavior. -->
