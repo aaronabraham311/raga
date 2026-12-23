@@ -12,13 +12,17 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 import pytest
+from alembic.script import ScriptDirectory
 from fastapi.testclient import TestClient
+from sqlalchemy.exc import IntegrityError
 
 from runner.arrangement.audio import prepare_audio
 from runner.arrangement.performance import publish_result
 from runner.arrangement.schemas import ArrangementConfig, ModelConfig
 from scripts.convert_saved_arrangement import convert
+from studio import database
 from studio.api import create_app
+from studio.database import alembic_config
 from studio.enums import ArtifactKind
 from studio.schemas import GenerationConfiguration
 from studio.store import CorruptLibrary, Library, NotFound, data_directory
@@ -271,7 +275,7 @@ def test_database_failure_rolls_back_publication(tmp_path, saved):
             "CREATE TRIGGER inject_failure BEFORE INSERT ON song_versions "
             "BEGIN SELECT RAISE(ABORT, 'injected failure'); END;"
         )
-    with pytest.raises(sqlite3.IntegrityError, match="injected failure"):
+    with pytest.raises(IntegrityError, match="injected failure"):
         library.import_song_version(source, bundle, "Fixture")
     assert library.list_songs() == []
     assert not list((library.root / "song_versions").iterdir())
@@ -346,9 +350,13 @@ def test_schema_version_external_storage_and_pagination(tmp_path, saved, monkeyp
         with pytest.raises(NotFound):
             library.get_song(invalid)
     with sqlite3.connect(library.root / "library.sqlite3") as connection:
-        connection.execute("PRAGMA user_version=99")
-    with pytest.raises(ValueError, match="Unsupported"):
+        connection.execute(
+            "UPDATE alembic_version SET version_num='unknown_future_revision'"
+        )
+    before = (library.root / "library.sqlite3").read_bytes()
+    with pytest.raises(CorruptLibrary, match="Unsupported"):
         Library(library.root)
+    assert (library.root / "library.sqlite3").read_bytes() == before
 
 
 def test_read_api_ranges_restart_and_request_boundaries(tmp_path, saved):
@@ -525,11 +533,24 @@ def test_oversized_provenance_and_symlinked_delete_do_not_publish_or_delete(
     assert (relocated / receipt.song_version_id / "guitar.wav").is_file()
 
 
-@pytest.mark.parametrize("already_renamed", [False, True])
-def test_v1_migration_preserves_ids_and_bundle_bytes(legacy_library, already_renamed):
+@pytest.mark.parametrize(
+    "legacy_version,already_renamed", [(1, False), (1, True), (2, True)]
+)
+def test_legacy_migration_preserves_ids_and_bundle_bytes(
+    legacy_library, legacy_version, already_renamed
+):
     root, song_id, version_ids, members = legacy_library
     if already_renamed:
         (root / "results").rename(root / "song_versions")
+    if legacy_version == 2:
+        with sqlite3.connect(root / "library.sqlite3") as connection:
+            connection.executescript(
+                "ALTER TABLE results RENAME TO song_versions;"
+                "DROP INDEX result_song; DROP INDEX result_import;"
+                "CREATE INDEX song_version_song ON song_versions(song_id, created_at, id);"
+                "CREATE INDEX song_version_import ON song_versions(song_id, bundle_sha256);"
+                "PRAGMA user_version=2;"
+            )
     with ThreadPoolExecutor(max_workers=4) as executor:
         libraries = list(executor.map(Library, [root] * 4))
     library = libraries[0]
@@ -544,7 +565,11 @@ def test_v1_migration_preserves_ids_and_bundle_bytes(legacy_library, already_ren
             assert (root / "song_versions" / version_id / name).read_bytes() == data
     assert Library(root).get_song(song_id) == library.get_song(song_id)
     with sqlite3.connect(root / "library.sqlite3") as connection:
-        assert connection.execute("PRAGMA user_version").fetchone()[0] == 2
+        assert connection.execute("PRAGMA user_version").fetchone()[0] == 0
+        assert (
+            connection.execute("SELECT version_num FROM alembic_version").fetchone()[0]
+            == ScriptDirectory.from_config(alembic_config()).get_current_head()
+        )
         names = {row[0] for row in connection.execute("SELECT name FROM sqlite_master")}
         assert "song_versions" in names and "results" not in names
         assert "song_version_song" in names and "result_song" not in names
@@ -577,14 +602,14 @@ def test_interrupted_migration_rolls_back_database_and_resumes(
     legacy_library, monkeypatch
 ):
     root, song_id, version_ids, members = legacy_library
-    migrate = Library._migrate_v1
+    migrate = database.command.upgrade
 
-    def interrupt(library, connection):
-        migrate(library, connection)
+    def interrupt(config, revision):
+        migrate(config, revision)
         raise OSError("injected interruption before database commit")
 
     with monkeypatch.context() as patch:
-        patch.setattr(Library, "_migrate_v1", interrupt)
+        patch.setattr(database.command, "upgrade", interrupt)
         with pytest.raises(OSError, match="injected interruption"):
             Library(root)
     with sqlite3.connect(root / "library.sqlite3") as connection:
