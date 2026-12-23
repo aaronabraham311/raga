@@ -137,6 +137,13 @@ def test_real_worker_api_import_generate_reopen_and_no_duplicate_dispatch(
         job = wait_for(worker, job_id, JobStatus.COMPLETED)
         assert job.billing_status == BillingStatus.KNOWN and job.cost_usd == 0
         assert job.cleanup_confirmed is True
+        elapsed = json.loads(
+            (directory / "jobs" / job_id / "attempt/session.json").read_text()
+        )["elapsed_seconds"]
+        summary = client.get("/api/v1/jobs").json()[0]
+        assert summary["id"] == job_id
+        assert summary["cost_usd"] == 0
+        assert summary["duration_seconds"] == elapsed > 0
         assert worker.jobs.get(job_id).submission.budget_usd == cap
         for ledger in (directory / "jobs" / job_id).rglob("ledger.json"):
             entries = json.loads(ledger.read_text())
@@ -178,6 +185,10 @@ def test_real_worker_api_import_generate_reopen_and_no_duplicate_dispatch(
         job_url = f"/api/v1/jobs/{job_id}"
         saved = client.get(job_url).json()
         assert saved["status"] == "completed"
+        summaries = {row["id"]: row for row in client.get("/api/v1/jobs").json()}
+        assert summaries[job_id]["duration_seconds"] == elapsed
+        assert summaries[reused["id"]]["duration_seconds"] is None
+        assert summaries[reused["id"]]["cost_usd"] == 0
         stream = client.get(job_url + "/events")
         assert stream.headers["content-type"].startswith("text/event-stream")
         assert [
@@ -557,10 +568,12 @@ def test_job_list_is_paginated_active_first_and_survives_read_only_restart(tmp_p
             assert all(row["song_title"] == "Worker study" for row in summaries)
             assert summaries[0]["status"] == "queued"
             assert summaries[1]["message"] == "Could not finish"
+            assert all(row["duration_seconds"] is None for row in summaries)
             for row in summaries:
                 assert set(row) == {
                     "song_title",
                     "created_at",
+                    "duration_seconds",
                     *client.get("/api/v1/jobs/" + row["id"]).json(),
                 }
             assert str(tmp_path) not in response.text

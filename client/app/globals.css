@@ -220,7 +220,7 @@ header {
 }
 .jobs-table {
   width: 100%;
-  min-width: 700px;
+  min-width: 880px;
   table-layout: fixed;
   border-collapse: collapse;
   text-align: left;
@@ -241,13 +241,21 @@ header {
   padding-block: 12px;
 }
 .jobs-table thead th:nth-child(1) {
-  width: 27%;
+  width: 20%;
 }
 .jobs-table thead th:nth-child(2) {
-  width: 17%;
+  width: 14%;
 }
 .jobs-table thead th:nth-child(3) {
-  width: 32%;
+  width: 25%;
+}
+.jobs-table thead th.job-metric {
+  width: 11%;
+}
+.jobs-table .job-metric {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
 }
 .jobs-table tbody th {
   font-weight: 600;
