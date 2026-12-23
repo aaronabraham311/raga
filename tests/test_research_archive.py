@@ -33,6 +33,8 @@ from evals.schemas import (
     DatasetCase,
     NotesReference,
     ReferenceFile,
+    RequestIntent,
+    SavedTranscriptionTurn,
     SourceCrop,
     TrialRequest,
     TrialResponse,
@@ -43,6 +45,7 @@ from runner.enums import ErrorCode, ResultStatus, TraceEventKind, TranscriptionT
 from runner.schemas import (
     CompletedResult,
     FailedResult,
+    ModelResponseMetadata,
     ModelUsage,
     NoteEvent,
     NotesPrediction,
@@ -50,6 +53,7 @@ from runner.schemas import (
     RunPython,
     TranscriptionError,
     TranscriptionObservation,
+    TranscriptionTurn,
 )
 from runner.tracing import AttemptTrace
 
@@ -624,3 +628,103 @@ def test_timestamp_and_database_path_cannot_modify_evidence(pilot, tmp_path):
     path.write_text(json.dumps(document))
     with pytest.raises(ValueError, match="manifest checksum mismatch"):
         load_snapshots(archive)
+
+
+@pytest.mark.parametrize("torn", [False, True])
+def test_committed_journal_can_extend_after_partial_capture(pilot, tmp_path, torn):
+    plan = archive_plan(pilot)
+    source = tmp_path / "source"
+    source.mkdir()
+    (source / "plan.json").write_text(plan.model_dump_json())
+    trial = trial_ledger(plan)[0]
+    clip = next(clip for clip in plan.clips if clip.case.id == trial.case_id)
+    trace = AttemptTrace(
+        source / "attempts", trial.id, clip.job, trial.model, dataset=clip.dataset
+    )
+    trace.record(TraceEventKind.MODEL_REQUEST, call_id="model-1")
+    if torn:
+        with (trace.path / "events.jsonl").open("ab") as file:
+            file.write(b'{"unfinished":"\xff')
+    archive = tmp_path / "archive"
+    capture_experiment(source, archive, EvidenceKind.FRESH)
+    resumed = AttemptTrace.resume(trace.path)
+    usage = ModelUsage(input_tokens=0, output_tokens=0, cost_usd=0)
+    resumed.record(TraceEventKind.MODEL_RESPONSE, call_id="model-1", usage=usage)
+    request = TrialRequest(
+        trial_id=trial.id,
+        job=clip.job,
+        audio=None,
+        prompt="fixture",
+        route=plan.routes[0],
+    )
+    resumed.finish(OfflineMock()(request).result)
+    capture_experiment(source, archive, EvidenceKind.FRESH)
+    report = rebuild_index(archive, tmp_path / "analysis.sqlite")
+    assert report.snapshots == 2 and report.scored_attempts == 1
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "turn.json",
+        "response.bin",
+        "receipt.json",
+        "verified-charge.json",
+        "sandbox-charge.json",
+        "trial-response.json",
+        "request.sha256",
+    ],
+)
+def test_provider_artifact_rewrite_is_rejected_even_with_identical_usage(
+    pilot, tmp_path, name
+):
+    source, archive = tmp_path / "source", tmp_path / "archive"
+    plan = archive_plan(pilot)
+    execute(source, plan)
+    attempt = next(source.glob("attempts/*/*"))
+    directory = attempt / "requests/model-1"
+    intent = RequestIntent.model_validate_json((directory / "intent.json").read_bytes())
+    target = (
+        (attempt / name)
+        if name in ("trial-response.json", "request.sha256", "sandbox-charge.json")
+        else directory / name
+    )
+    if name == "turn.json":
+        target.write_text(
+            SavedTranscriptionTurn(
+                v=1,
+                intent_sha256=digest(intent.model_dump_json().encode()),
+                turn=TranscriptionTurn(
+                    usage=ModelUsage(input_tokens=0, output_tokens=0, cost_usd=0),
+                    model_response=ModelResponseMetadata(
+                        model=plan.routes[0].model, provider=plan.routes[0].provider
+                    ),
+                ),
+            ).model_dump_json()
+        )
+    elif not target.exists():
+        target.write_text(
+            json.dumps(
+                {
+                    "v": 1,
+                    "http_status": 200,
+                    "generation_id": "before",
+                    "review_marker": "before",
+                }
+            )
+        )
+    capture_experiment(source, archive, EvidenceKind.FRESH)
+    if name == "request.sha256":
+        target.write_text("f" * 64)
+    else:
+        value = json.loads(target.read_text())
+        if name == "turn.json":
+            value["turn"]["model_response"]["provider"] = "changed-provider-metadata"
+        elif name == "trial-response.json":
+            value["model_response"] = {"provider": "changed-provider-metadata"}
+        else:
+            value["review_marker"] = "changed-provider-metadata"
+        target.write_text(json.dumps(value))
+    capture_experiment(source, archive, EvidenceKind.FRESH)
+    with pytest.raises(ValueError, match="write-once"):
+        rebuild_index(archive, tmp_path / "analysis.sqlite")

@@ -157,6 +157,28 @@ def _json(value: object) -> str:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False)
 
 
+def _journal_extends(
+    root: Path,
+    previous: EvidenceFile,
+    current: EvidenceFile,
+    inventory: dict[str, EvidenceFile],
+) -> bool:
+    before, after = read_file(root, previous), read_file(root, current)
+    if after.startswith(before):
+        return True
+    boundary = before.rfind(b"\n") + 1
+    committed, tail = before[:boundary], before[boundary:]
+    if not tail or not after.startswith(committed):
+        return False
+    path = current.path.rsplit("/", 1)[0] + f"/journal-tail-{digest(tail)}.txt"
+    preserved = inventory.get(path)
+    return (
+        preserved is not None
+        and read_file(root, preserved)
+        == tail.decode(errors="backslashreplace").encode()
+    )
+
+
 def _merged_evidence(
     root: Path,
 ) -> tuple[dict[str, EvidenceFile], tuple[ArchivedPlan, ...], tuple[str, ...]]:
@@ -164,19 +186,30 @@ def _merged_evidence(
     plans: dict[str, ArchivedPlan] = {}
     snapshots = load_snapshots(root)
     for _, manifest in snapshots:
+        inventory = {item.path: item for item in manifest.files}
         for item in manifest.files:
             previous = files.get(item.path)
             if previous is not None and previous.sha256 != item.sha256:
                 if item.path.endswith(
-                    ("/result.json", "/attempt.json", "/intent.json")
+                    (
+                        "/result.json",
+                        "/attempt.json",
+                        "/intent.json",
+                        "/turn.json",
+                        "/response.bin",
+                        "/receipt.json",
+                        "/verified-charge.json",
+                        "/sandbox-charge.json",
+                        "/trial-response.json",
+                        "/request.sha256",
+                    )
                 ) or ("/program/" in item.path and item.path.endswith((".py", ".wav"))):
-                    raise ValueError("immutable attempt or request identity changed")
-                if item.path.endswith("/events.jsonl") and not read_file(
-                    root, item
-                ).startswith(read_file(root, previous)):
+                    raise ValueError("write-once attempt or request evidence changed")
+                if item.path.endswith("/events.jsonl") and not _journal_extends(
+                    root, previous, item, inventory
+                ):
                     raise ValueError("attempt event journal was rewritten")
             files[item.path] = item
-        inventory = {item.path: item for item in manifest.files}
         for experiment in manifest.experiments:
             plan = parse_experiment_plan(
                 read_file(root, inventory[f"{experiment.prefix}/plan.json"])
