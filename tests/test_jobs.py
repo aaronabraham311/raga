@@ -71,6 +71,28 @@ def wait_for(worker, job_id, status):
     pytest.fail(f"Job stayed {worker.get(job_id)}")
 
 
+def test_missing_audio_decoder_returns_unavailable_without_saving_song(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr("runner.arrangement.audio.shutil.which", lambda _: None)
+    source = bytearray(synthetic_wav())
+    struct.pack_into("<I", source, 24, 11025)
+    struct.pack_into("<I", source, 28, 22050)
+    app = create_app(tmp_path / "library", allow_imports=True)
+    with TestClient(
+        app, client=("127.0.0.1", 1), base_url="http://127.0.0.1:8000"
+    ) as client:
+        response = client.post(
+            "/api/v1/songs",
+            headers=HEADERS,
+            data={"title": "Needs conversion"},
+            files={"audio": ("song.wav", bytes(source))},
+        )
+        assert response.status_code == 503
+        assert str(tmp_path) not in response.text
+        assert client.get("/api/v1/songs").json() == []
+
+
 def test_real_worker_api_import_generate_reopen_and_no_duplicate_dispatch(
     tmp_path, monkeypatch
 ):

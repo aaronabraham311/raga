@@ -167,6 +167,11 @@ test("both decoded tracks share the playhead through mix, seek, loop, rate and e
 test("import a WAV, reject invalid audio and cancel a queued or running fixture job", async ({
   page,
 }) => {
+  const jobs: string[] = [];
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/jobs"))
+      jobs.push(request.url());
+  });
   await page.goto("/");
   await button(page, "Import song").click();
   const file = page.getByLabel("Recording", { exact: true });
@@ -200,8 +205,18 @@ test("import a WAV, reject invalid audio and cancel a queued or running fixture 
     buffer: wav,
   });
   await button(page, "Save to library").click();
-  await expect(page.getByText("Studio Sketch")).toBeVisible();
-  await button(page, "New arrangement").click();
+  await expect(
+    page.getByRole("heading", { name: "Studio Sketch" }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("dialog", { name: "New arrangement" }),
+  ).toBeVisible();
+  expect(jobs).toEqual([]);
+  await page.reload();
+  await expect(
+    page.getByRole("dialog", { name: "New arrangement" }),
+  ).toBeVisible();
+  expect(jobs).toEqual([]);
   await page.getByLabel("Model and reasoning").selectOption({ index: 1 });
   await page.getByLabel("Model budget").fill("1.50");
   await page.getByRole("checkbox").check();
