@@ -683,3 +683,64 @@ def test_song_version_cli_contract(tmp_path, saved):
     )
     assert old.returncode == 2
     assert "invalid choice" in old.stderr
+
+
+def test_studio_web_import_is_local_opt_in_and_validated(tmp_path, saved):
+    source, bundle = saved
+    files = {"audio": ("../../track.wav", source.read_bytes())}
+    form = {"title": "Web song"}
+    headers = {"Origin": "http://127.0.0.1:8000", "X-Raga-Studio": "1"}
+    directory = tmp_path / "web-library"
+    with TestClient(
+        create_app(directory, allow_imports=True),
+        base_url="http://127.0.0.1",
+        client=("127.0.0.1", 1234),
+    ) as client:
+        assert client.get("/api/v1/capabilities").json() == {
+            "imports": True,
+            "models": [],
+        }
+        for bad in (
+            {},
+            {"Origin": headers["Origin"]},
+            {**headers, "Origin": "https://evil.example"},
+        ):
+            assert (
+                client.post(
+                    "/api/v1/songs", headers=bad, files=files, data=form
+                ).status_code
+                == 403
+            )
+        client.headers.update(headers)
+        assert (
+            client.post(
+                "/api/v1/songs", files={"audio": ("bad.mp3", b"bad")}, data=form
+            ).status_code
+            == 422
+        )
+        assert client.get("/api/v1/songs").json() == []
+        song = client.post("/api/v1/songs", files=files, data=form).json()
+        assert song["version_count"] == 0
+        files["part"] = ("part.json", (bundle / "part.json").read_bytes())
+        assert client.post("/api/v1/songs", files=files, data=form).status_code == 422
+        files["guitar"] = ("guitar.wav", (bundle / "guitar.wav").read_bytes())
+        for _ in range(2):
+            paired = client.post("/api/v1/songs", files=files, data=form).json()
+            assert paired["id"] == song["id"]
+            assert paired["version_count"] == 1
+        assert not list((directory / ".staging").iterdir())
+        assert (
+            client.post(f"/api/v1/songs/{song['id']}/jobs", json={}).status_code == 405
+        )
+    with TestClient(
+        create_app(directory),
+        base_url="http://127.0.0.1",
+        client=("127.0.0.1", 1234),
+    ) as client:
+        assert client.get("/api/v1/songs").json()[0]["version_count"] == 1
+        assert (
+            client.post(
+                "/api/v1/songs", headers=headers, files=files, data=form
+            ).status_code
+            == 405
+        )

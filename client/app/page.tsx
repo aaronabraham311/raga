@@ -1,0 +1,288 @@
+"use client";
+import { useCallback, useEffect, useState } from "react";
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  AudioLines,
+  ChevronRight,
+  HardDrive,
+  LayoutGrid,
+  List,
+  Music2,
+  Plus,
+  Search,
+} from "lucide-react";
+import {
+  capabilities,
+  library,
+  song,
+  time,
+  useLoad,
+  version,
+  type Capabilities,
+  type Detail,
+} from "./api";
+import { Dialog, Loading } from "./components";
+import { Cover } from "./cover";
+import { Generation, Import, JobView } from "./import";
+import { Player } from "./player";
+
+function Library({ open }: { open: () => void }) {
+  const request = useLoad(library);
+  const [query, search] = useState("");
+  const [grid, setGrid] = useState(true);
+  const songs = request.data;
+  if (!songs) return <Loading {...request} />;
+  const filtered = songs.filter((s) =>
+    s.title.toLowerCase().includes(query.trim().toLowerCase()),
+  );
+  return (
+    <main className="library wrap">
+      <div className="library-head">
+        <h1>
+          Library<span>{songs.length}</span>
+        </h1>
+        {songs.length > 0 && (
+          <div className="tools">
+            <label className="search">
+              <Search size={18} />
+              <input
+                type="search"
+                value={query}
+                onChange={(e) => search(e.target.value)}
+                placeholder="Search songs"
+                aria-label="Search songs"
+              />
+            </label>
+            <div className="switch">
+              <button
+                aria-label="Grid view"
+                aria-pressed={grid}
+                onClick={() => setGrid(true)}
+              >
+                <LayoutGrid />
+              </button>
+              <button
+                aria-label="List view"
+                aria-pressed={!grid}
+                onClick={() => setGrid(false)}
+              >
+                <List />
+              </button>
+            </div>
+          </div>
+        )}
+      </div>
+      {!songs.length ? (
+        <div className="empty">
+          <AudioLines size={52} />
+          <h2>Start your repertoire</h2>
+          <p>Bring in a recording or a saved guitar arrangement.</p>
+          <button className="primary" onClick={open}>
+            <Plus />
+            Import your first song
+          </button>
+        </div>
+      ) : !filtered.length ? (
+        <div className="empty">
+          <p>No songs match your search.</p>
+          <button className="outline-btn" onClick={() => search("")}>
+            Clear search
+          </button>
+        </div>
+      ) : (
+        <div className={grid ? "sleeves" : "rows"}>
+          {filtered.map((s) => (
+            <a className="record" href={"#song/" + s.id} key={s.id}>
+              <div className="art">
+                <Cover song={s.title} />
+              </div>
+              <div className="record-info">
+                <h2>{s.title}</h2>
+                <p>
+                  {s.version_count
+                    ? s.version_count +
+                      " arrangement" +
+                      (s.version_count === 1 ? "" : "s")
+                    : "Source only"}
+                  <span>·</span>
+                  {time(s.duration_seconds)}
+                </p>
+              </div>
+              <span className="go">
+                <ArrowUpRight />
+              </span>
+            </a>
+          ))}
+        </div>
+      )}
+    </main>
+  );
+}
+
+function SongView({
+  id,
+  selected,
+  config,
+}: {
+  id: string;
+  selected?: string;
+  config: Capabilities;
+}) {
+  const request = useLoad(
+    useCallback((signal: AbortSignal) => song(id, signal), [id]),
+  );
+  const [generating, generate] = useState(false);
+  const detail = request.data;
+  const current = selected ?? detail?.versions.at(-1)?.id;
+  useEffect(() => {
+    if (current && !selected)
+      history.replaceState(history.state, "", "#song/" + id + "/" + current);
+  }, [current, id, selected]);
+  if (!detail) return <Loading {...request} />;
+  const action =
+    config.models.length > 0 ? (
+      <button className="outline-btn" onClick={() => generate(true)}>
+        <Plus />
+        New arrangement
+      </button>
+    ) : null;
+  return (
+    <>
+      {current && detail.versions.some((v) => v.id === current) ? (
+        <Arrangement
+          key={current}
+          id={current}
+          detail={detail}
+          action={action}
+        />
+      ) : (
+        <div className="empty wrap">
+          <Music2 />
+          <h2>{detail.title}</h2>
+          {selected ? (
+            <a href={"#song/" + id}>
+              Open the latest version <ChevronRight />
+            </a>
+          ) : (
+            <p>
+              Source saved.{" "}
+              {action
+                ? "Create your first arrangement."
+                : "Import the same audio with its part.json and guitar.wav to practice."}
+            </p>
+          )}
+          {action}
+        </div>
+      )}
+      {generating && (
+        <Dialog title="New arrangement" close={() => generate(false)}>
+          <Generation detail={detail} models={config.models} />
+        </Dialog>
+      )}
+    </>
+  );
+}
+function Arrangement({
+  id,
+  detail,
+  action,
+}: {
+  id: string;
+  detail: Detail;
+  action: React.ReactNode;
+}) {
+  const request = useLoad(
+    useCallback((signal: AbortSignal) => version(id, signal), [id]),
+  );
+  return request.data ? (
+    <Player detail={detail} version={request.data} action={action} />
+  ) : (
+    <Loading {...request} />
+  );
+}
+
+export default function Studio() {
+  const [route, navigate] = useState<string>();
+  const [show, modal] = useState(false);
+  const config = useLoad(capabilities);
+  useEffect(() => {
+    const update = () => {
+      navigate(location.hash.slice(1));
+      modal(false);
+      window.scrollTo(0, 0);
+    };
+    update();
+    window.addEventListener("hashchange", update);
+    return () => window.removeEventListener("hashchange", update);
+  }, []);
+  const match = route?.match(
+    /^(song|job)\/([a-f0-9]{32})(?:\/([a-f0-9]{32}))?$/,
+  );
+  return (
+    <>
+      <header>
+        <div className="wrap top">
+          <a href="#" className="brand" aria-label="Raga Studio library">
+            <svg
+              width="36"
+              height="36"
+              viewBox="0 0 38 36"
+              fill="none"
+              stroke="currentColor"
+              strokeLinecap="round"
+              strokeWidth="3.7"
+              aria-hidden="true"
+            >
+              <path d="M3 18v8m6-14v17m6-22v24m6-26v22m6-20v15m6-12v7" />
+            </svg>
+            Raga<span>Studio</span>
+          </a>
+          {match ? (
+            <a className="outline-btn" href="#">
+              <ArrowLeft />
+              Library
+            </a>
+          ) : (
+            <div className="flex items-center gap-6">
+              <span className="local">
+                <HardDrive size={16} />
+                Local library
+              </span>
+              <button className="primary" onClick={() => modal(true)}>
+                <Plus />
+                Import song
+              </button>
+            </div>
+          )}
+        </div>
+      </header>
+      {route === undefined || !config.data ? (
+        <Loading {...config} />
+      ) : match?.[1] === "job" ? (
+        <JobView key={route} id={match[2]} />
+      ) : match ? (
+        <SongView
+          key={route}
+          id={match[2]}
+          selected={match[3]}
+          config={config.data}
+        />
+      ) : (
+        <Library open={() => modal(true)} />
+      )}
+      {show && config.data && (
+        <Dialog title="Import song" close={() => modal(false)}>
+          {config.data.imports ? (
+            <Import generation={config.data.models.length > 0} />
+          ) : (
+            <p>
+              Read-only library. Restart the Studio server with{" "}
+              <code>--allow-imports</code> to add songs.
+            </p>
+          )}
+        </Dialog>
+      )}
+    </>
+  );
+}

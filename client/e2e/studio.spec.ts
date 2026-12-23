@@ -1,0 +1,195 @@
+import { expect, test, type Page } from "@playwright/test";
+import { readFile } from "node:fs/promises";
+
+const button = (page: Page, name: string) =>
+  page.getByRole("button", { name, exact: true });
+const seek = (page: Page) => page.getByRole("slider", { name: "Seek" });
+const clock = (page: Page) => seek(page).inputValue().then(Number);
+
+async function openSong(page: Page) {
+  await page.goto("/");
+  await page.getByText("Dusk on the Ghats").click();
+  await expect(button(page, "Play")).toBeEnabled();
+}
+
+test("find, switch and reopen a saved version without generating", async ({
+  page,
+}) => {
+  const writes: string[] = [];
+  page.on("request", (req) => {
+    if (req.method() === "POST") writes.push(req.url());
+  });
+  await page.goto("/");
+  await button(page, "List view").click();
+  await page.getByRole("searchbox").fill("ghats");
+  await expect(page.locator("main a")).toHaveCount(1);
+  await page.getByText("Dusk on the Ghats").click();
+  await expect(page.getByText(/Capo 2/)).toBeVisible();
+  await page.getByLabel("Arrangement version").selectOption({ index: 0 });
+  await expect(page.getByText(/No capo/)).toBeVisible();
+  await page.reload();
+  await expect(page.getByText(/No capo/)).toBeVisible();
+  await button(page, "Guide").click();
+  await expect(page.getByText(/Pick softly/)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await button(page, "Play").click();
+  await expect.poll(() => clock(page)).toBeGreaterThan(0.1);
+  await button(page, "Pause").click();
+  await button(page, "Export").click();
+  for (const [label, file] of [
+    ["Performance JSON", "part.json"],
+    ["Guitar WAV", "guitar.wav"],
+    ["Source WAV", "source.wav"],
+  ]) {
+    const pending = page.waitForEvent("download");
+    await page.getByRole("link", { name: label }).click();
+    const download = await pending;
+    expect(download.suggestedFilename()).toBe(file);
+    const data = await readFile(await download.path());
+    if (file.endsWith("json"))
+      expect(JSON.parse(data.toString()).score.capo).toBe(0);
+    else expect(data.subarray(0, 4).toString()).toBe("RIFF");
+  }
+  expect(writes).toEqual([]);
+});
+
+test("both decoded tracks share the playhead through mix, seek, loop, rate and end changes", async ({
+  page,
+}) => {
+  // Observe the real Web Audio graph without substituting the clock or output.
+  await page.addInitScript(() => {
+    const start = AudioBufferSourceNode.prototype.start;
+    const sets = AudioParam.prototype.setTargetAtTime;
+    const starts: number[][] = [],
+      levels: number[] = [];
+    Object.assign(window, { starts, levels });
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      const buffer = this.buffer!;
+      starts.push([
+        buffer.numberOfChannels,
+        +buffer.getChannelData(0).some(Boolean),
+        +buffer.getChannelData(1).some(Boolean),
+        args[1] ?? 0,
+        this.loopStart,
+        this.loopEnd,
+        this.playbackRate.value,
+      ]);
+      return start.apply(this, args);
+    };
+    AudioParam.prototype.setTargetAtTime = function (...args) {
+      levels.push(args[0]);
+      return sets.apply(this, args);
+    };
+  });
+  await openSong(page);
+  await button(page, "Play").click();
+  await expect.poll(() => clock(page)).toBeGreaterThan(0.2);
+  await button(page, "Pause").click();
+  const paused = await clock(page);
+  await page.getByLabel("Source", { exact: true }).fill("25");
+  await page.getByLabel("Guitar", { exact: true }).fill("70");
+  expect(await clock(page)).toBe(paused);
+  await seek(page).fill("3.9");
+  await expect(page.getByText("Rest", { exact: true })).toBeVisible();
+  await seek(page).fill("1");
+  await expect(page.getByLabel("String 4, fret 4")).toBeVisible();
+  await button(page, "Loop").click();
+  await page.getByLabel("Start", { exact: true }).fill("1");
+  await page.getByLabel("End", { exact: true }).fill("1.6");
+  await button(page, "Apply loop").click();
+  await page.getByLabel("Playback speed").selectOption("0.75");
+  await button(page, "Play").click();
+  await expect.poll(() => clock(page)).toBeGreaterThan(1.35);
+  await expect.poll(() => clock(page)).toBeLessThan(1.25);
+  const { starts, levels } = await page.evaluate(() => {
+    const { starts, levels } = window as unknown as {
+      starts: number[][];
+      levels: number[];
+    };
+    return { starts, levels };
+  });
+  expect(starts.at(-1)).toEqual([2, 1, 1, 1, 1, 1.6, 0.75]);
+  expect(levels.slice(-2)).toEqual([0.25, 0.7]);
+  await seek(page).fill("15.85");
+  await expect(button(page, "Play")).toBeVisible();
+  expect(await clock(page)).toBe(16);
+  await button(page, "Play").click();
+  await expect.poll(() => clock(page)).toBeLessThan(1);
+});
+
+test("import a WAV, reject invalid audio and cancel a queued or running fixture job", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await button(page, "Import song").click();
+  const file = page.getByLabel("Recording", { exact: true });
+  await file.setInputFiles({
+    name: "broken.wav",
+    mimeType: "audio/wav",
+    buffer: Buffer.from("broken"),
+  });
+  await button(page, "Save to library").click();
+  await expect(page.getByRole("dialog").getByRole("alert")).toContainText(
+    "playable",
+  );
+  const wav = Buffer.alloc(44144);
+  wav.write("RIFF");
+  wav.writeUInt32LE(wav.length - 8, 4);
+  wav.write("WAVEfmt ", 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(22050, 24);
+  wav.writeUInt32LE(44100, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write("data", 36);
+  wav.writeUInt32LE(44100, 40);
+  for (let i = 0; i < 22050; i++)
+    wav.writeInt16LE(Math.round(5000 * Math.sin(i / 10)), 44 + 2 * i);
+  await file.setInputFiles({
+    name: "Studio Sketch.wav",
+    mimeType: "audio/wav",
+    buffer: wav,
+  });
+  await button(page, "Save to library").click();
+  await expect(page.getByText("Studio Sketch")).toBeVisible();
+  await button(page, "New arrangement").click();
+  await page.getByLabel("Model and reasoning").selectOption({ index: 1 });
+  await page.getByLabel("Model budget").fill("1.50");
+  await page.getByRole("checkbox").check();
+  const submission = page.waitForRequest(
+    (r) => r.method() === "POST" && r.url().endsWith("/jobs"),
+  );
+  await button(page, "Generate arrangement").click();
+  expect((await submission).postDataJSON()).toMatchObject({
+    budget_usd: 1.5,
+    model: { model_id: "fixture/slow" },
+  });
+  await expect(page.getByText("running", { exact: true })).toBeVisible();
+  await page.reload();
+  await button(page, "Cancel job").click();
+  await expect(page.getByText("cancelled", { exact: true })).toBeVisible();
+});
+
+test("narrow player opens a completed fixture job and retains prior versions", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openSong(page);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
+  await button(page, "New arrangement").click();
+  const dialog = page.getByRole("dialog", { name: "New arrangement" });
+  await dialog.getByLabel("Model budget").fill("1");
+  await dialog.getByRole("checkbox").check();
+  await button(page, "Generate new version").click();
+  await page.getByText("Open arrangement").click();
+  await expect(
+    page.getByLabel("Arrangement version").locator("option"),
+  ).toHaveCount(3);
+  await button(page, "Play").click();
+  await expect.poll(() => clock(page)).toBeGreaterThan(0.1);
+  await button(page, "Pause").click();
+});

@@ -1,0 +1,91 @@
+import shutil
+import tempfile
+import wave
+from pathlib import Path
+from typing import Annotated, Protocol
+
+from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+
+from runner.arrangement.audio import MAX_UPLOAD_BYTES
+from runner.arrangement.schemas import ModelConfig
+from runner.arrangement.studio_tools import MAX_SCORE_BYTES
+
+from .schemas import Job, JobRequest, SongDetail, StudioCapabilities
+from .store import Library
+
+
+class JobService(Protocol):
+    """RAG-24 worker boundary. A read-only server never dispatches paid work."""
+
+    models: list[ModelConfig]
+
+    def submit(self, song_id: str, submission: JobRequest) -> Job: ...
+    def get(self, job_id: str) -> Job: ...
+    def cancel(self, job_id: str) -> Job: ...
+
+
+def _copy(upload: UploadFile, destination: Path, limit: int) -> None:
+    if upload.size is None or not 0 < upload.size <= limit:
+        raise HTTPException(413, "Empty or oversized file")
+    with destination.open("xb") as output:
+        shutil.copyfileobj(upload.file, output)
+
+
+def web_router(imports: bool, jobs: JobService | None) -> APIRouter:
+    router = APIRouter(prefix="/api/v1")
+
+    @router.get("/capabilities", operation_id="studioCapabilities")
+    def capabilities() -> StudioCapabilities:
+        return StudioCapabilities(imports=imports, models=jobs.models if jobs else [])
+
+    @router.post("/songs", operation_id="uploadSong")
+    def upload(
+        request: Request,
+        title: Annotated[str, Form(min_length=1, max_length=200)],
+        audio: Annotated[UploadFile, File()],
+        part: Annotated[UploadFile | None, File()] = None,
+        guitar: Annotated[UploadFile | None, File()] = None,
+    ) -> SongDetail:
+        library: Library = request.app.state.library
+        try:
+            with tempfile.TemporaryDirectory(dir=library.root / ".staging") as temp:
+                directory = Path(temp)
+                source = directory / "source"
+                _copy(audio, source, MAX_UPLOAD_BYTES)
+                if part is None and guitar is None:
+                    return library.import_audio(source, title)
+                if part is None or guitar is None:
+                    raise HTTPException(422, "Choose both arrangement files")
+                _copy(part, directory / "part.json", MAX_SCORE_BYTES)
+                _copy(guitar, directory / "guitar.wav", MAX_UPLOAD_BYTES)
+                receipt = library.import_song_version(source, directory, title)
+                return library.get_song(receipt.song_id)
+        except (ValueError, EOFError, wave.Error) as exc:
+            raise HTTPException(
+                422, "Check the audio and any paired arrangement"
+            ) from exc
+        except OSError as exc:
+            raise HTTPException(503, "Could not prepare this recording") from exc
+
+    def worker() -> JobService:
+        if jobs is None:
+            raise HTTPException(503, "Generation worker unavailable")
+        return jobs
+
+    @router.post("/songs/{song_id}/jobs", operation_id="createJob")
+    def submit(song_id: str, submission: JobRequest, request: Request) -> Job:
+        service = worker()
+        if submission.model not in service.models:
+            raise HTTPException(422, "Choose an available model")
+        request.app.state.library.get_song(song_id)
+        return service.submit(song_id, submission)
+
+    @router.get("/jobs/{job_id}", operation_id="getJob")
+    def get_job(job_id: str) -> Job:
+        return worker().get(job_id)
+
+    @router.post("/jobs/{job_id}/cancel", operation_id="cancelJob")
+    def cancel(job_id: str) -> Job:
+        return worker().cancel(job_id)
+
+    return router
