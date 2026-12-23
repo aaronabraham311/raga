@@ -8,6 +8,7 @@ from evals.enums import (
     ExecutionKind,
     ExperimentStop,
     InferenceBudgetLevel,
+    InferenceLimit,
     ReferenceExclusion,
     ScorerKind,
     TrialStatus,
@@ -223,7 +224,7 @@ class FrozenFile(SchemaModel):
 class TrialPrompt(SchemaModel):
     condition: str = Field(pattern=r"^[A-Za-z0-9_-]+$")
     text: NonEmptyString = Field(
-        description="Condition prompt; autonomous mode uses only its fixed task/schema/limits instructions."
+        description="Condition prompt; autonomous and direct_multiturn modes use fixed task/schema/limits instructions."
     )
     mute_audio: bool = False
     include_audio: bool = True
@@ -239,7 +240,7 @@ class ExperimentCondition(SchemaModel):
     )
     text: NonEmptyString | None = Field(
         default=None,
-        description="Common instruction; recording-specific condition text takes precedence. Autonomous mode ignores custom text and uses fixed task/schema/limits instructions.",
+        description="Common instruction; recording-specific condition text takes precedence. Autonomous and direct_multiturn modes ignore custom text and use fixed task/schema/limits instructions.",
     )
     mute_audio: bool = False
     include_audio: bool = Field(
@@ -434,6 +435,7 @@ class TrialGrade(SchemaModel):
 
 
 class TrialAttempt(SchemaModel):
+    resources: InferenceResources | None = None
     id: str = Field(pattern=r"^[0-9a-f]{32}$")
     archive: NonEmptyString
     status: TrialStatus
@@ -449,6 +451,7 @@ class TrialAttempt(SchemaModel):
 
 
 class TrialReport(SchemaModel):
+    retry_count: int = Field(default=0, ge=0)
     trial: ExperimentTrial
     attempts: tuple[TrialAttempt, ...]
 
@@ -489,3 +492,43 @@ class InferenceBudget(SchemaModel):
     output_tokens: int = Field(ge=16)
     wall_time_s: float = Field(gt=0, le=300)
     turns: int = Field(ge=1)
+
+
+class DirectRevision(SchemaModel):
+    final: bool
+    prediction: Prediction
+
+
+class DirectObservation(SchemaModel):
+    response: str
+    feedback: str
+
+
+class InferenceCall(SchemaModel):
+    call_id: NonEmptyString
+    usage: ModelUsage | None
+    response: ModelResponseMetadata | None
+    latency_s: float | None = Field(default=None, ge=0)
+
+
+class InferenceResources(VersionedModel):
+    mode: TranscriptionMode
+    route: ModelRoute
+    elapsed_s: float = Field(ge=0)
+    elapsed_complete: bool
+    interrupted: bool
+    calls: tuple[InferenceCall, ...]
+    usage: ModelUsage
+    reported_cost_usd: float = Field(ge=0)
+    model_requests: int = Field(ge=0)
+    tool_calls: int = Field(ge=0)
+    unanswered_requests: int = Field(ge=0)
+    transport_retries: int = Field(default=0, ge=0, le=0)
+    sandbox_cpu_s: float | None = Field(default=None, ge=0)
+    sandbox_cpu_unavailable: bool
+    sandbox_cpu_limit: float | None = Field(default=None, gt=0)
+    sandbox_memory_mib: int | None = Field(default=None, gt=0)
+    unused_output_tokens: int | None = Field(default=None, ge=0)
+    unused_turns: int = Field(ge=0)
+    output_truncated: bool | None
+    reached_limits: tuple[InferenceLimit, ...]

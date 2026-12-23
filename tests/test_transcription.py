@@ -1249,3 +1249,312 @@ def test_autonomous_example_freezes_and_runs_through_cli(
         root / report["trials"][0]["attempts"][0]["archive"] / "program/program.json"
     ).exists()
     assert transport.bodies[0]["input"][0]["content"][0]["type"] == "input_audio"
+
+
+def _revision_reply(*, final=True, chords=CORRECT):
+    raw = json.loads(
+        _reply(
+            text=json.dumps(
+                {"final": final, "prediction": json.loads(_json_prediction(chords))}
+            )
+        )
+    )
+    raw["usage"]["output_tokens_details"] = {"reasoning_tokens": 4}
+    return json.dumps(raw).encode()
+
+
+@pytest.mark.parametrize(
+    "mode", [TranscriptionMode.DIRECT_MULTITURN, TranscriptionMode.AUTONOMOUS]
+)
+def test_matched_native_audio_every_turn_and_resources(
+    transcription_plan, tmp_path, mode
+):
+    plan = _single(transcription_plan, mode=mode, prompt="PRIVATE_DRAFT_DO_NOT_SEND")
+    sandbox = FixtureSandbox()
+    sandbox.submissions = [_json_prediction().encode()]
+    sandbox.run_cell = MagicMock(return_value=0)
+    sandbox.files[OUTPUT_PATH] = b""
+    replies = (
+        [_revision_reply(final=False, chords=WRONG), _revision_reply()]
+        if mode == TranscriptionMode.DIRECT_MULTITURN
+        else [
+            _reply(action={"name": "run_python", "code": "pass"}),
+            _reply(action={"name": "submit"}),
+        ]
+    )
+    transport = RecordingTransport(replies=replies)
+    factory = MagicMock(return_value=sandbox)
+    root = tmp_path / "run"
+    report = _run(
+        root, plan, TranscriptionExecutor(transport=transport, create_sandbox=factory)
+    )
+    assert report.complete == report.scored == 1
+    assert len(transport.bodies) == 2
+    assert [body["max_output_tokens"] for body in transport.bodies] == [3000, 2984]
+    payloads = [body["input"][0]["content"][0] for body in transport.bodies]
+    assert payloads[0] == payloads[1] and payloads[0]["type"] == "input_audio"
+    wav = base64.b64decode(payloads[0]["audio_url"].split(",", 1)[1])
+    assert experiment.sha256(wav) == plan.clips[0].wav_sha256
+    assert "PRIVATE_DRAFT_DO_NOT_SEND" not in json.dumps(transport.bodies)
+    assert all(body["reasoning"] == {"effort": "low"} for body in transport.bodies)
+    attempt = report.trials[0].attempts[0]
+    resources = attempt.resources
+    assert resources is not None
+    assert resources.model_requests == 2 and resources.usage.output_tokens == 32
+    assert resources.usage.input_tokens == 200 and resources.usage.cost_usd == 0.002
+    assert resources.unused_output_tokens == 2968 and resources.unused_turns == 6
+    assert resources.output_truncated is False and not resources.reached_limits
+    assert resources.elapsed_s > 0 and not resources.interrupted
+    assert report.trials[0].retry_count == resources.transport_retries == 0
+    archive = root / attempt.archive
+    from evals.schemas import InferenceResources
+
+    assert (
+        InferenceResources.model_validate_json(
+            (archive / "resources.json").read_bytes()
+        )
+        == resources
+    )
+    assert (archive / "resources.json").stat().st_mode & 0o777 == 0o600
+    from runner.tracing import write_private_file
+
+    write_private_file(
+        archive / "captured-mock-payloads.json", json.dumps(transport.bodies, indent=2)
+    )
+    if mode == TranscriptionMode.DIRECT_MULTITURN:
+        factory.assert_not_called()
+        assert all("tools" not in body for body in transport.bodies)
+        assert "draft accepted" in json.dumps(transport.bodies[1])
+        assert resources.usage.reasoning_tokens == 8
+        assert resources.sandbox_cpu_s == 0 and not resources.sandbox_cpu_unavailable
+        assert resources.tool_calls == 0 and not (archive / "program").exists()
+    else:
+        assert wav == sandbox.files["/tmp/raga/clip.wav"]
+        assert resources.sandbox_cpu_s is None and resources.sandbox_cpu_unavailable
+        assert resources.sandbox_cpu_limit == 2 and resources.sandbox_memory_mib == 2048
+        assert resources.tool_calls == 2 and sandbox.terminated
+    replay = run_experiment(root, plan, mode=ExperimentMode.REPLAY)
+    assert replay.dispatched == 0 and replay.trials == report.trials
+
+
+@pytest.mark.parametrize("repair", [False, True])
+def test_direct_multiturn_early_stop_and_format_repair(
+    transcription_plan, tmp_path, repair
+):
+    plan = _single(transcription_plan, mode=TranscriptionMode.DIRECT_MULTITURN)
+    transport = RecordingTransport(
+        replies=([_reply(text="{}")] if repair else []) + [_revision_reply()]
+    )
+    report = _run(tmp_path / "run", plan, TranscriptionExecutor(transport=transport))
+    assert report.complete == 1 and len(transport.bodies) == 1 + repair
+    if repair:
+        assert "repair format" in json.dumps(transport.bodies[-1])
+
+
+@pytest.mark.parametrize("ceiling", ["tokens", "turns", "wall"])
+def test_direct_multiturn_exhaustion_retains_unused_budget(
+    transcription_plan, tmp_path, monkeypatch, ceiling
+):
+    from evals.enums import InferenceLimit
+
+    plan = _single(transcription_plan, mode=TranscriptionMode.DIRECT_MULTITURN)
+    changes = (
+        {"max_output_tokens": 16}
+        if ceiling == "tokens"
+        else {"max_turns": 1}
+        if ceiling == "turns"
+        else {"wall_time_s": 75}
+    )
+    plan = plan.model_copy(
+        update={"routes": (plan.routes[0].model_copy(update=changes),)}
+    )
+    if ceiling == "wall":
+        clock = MagicMock()
+        clock.monotonic.side_effect = [0, 0, 0, 0, 76, 76]
+        monkeypatch.setattr("evals.transcription.time", clock)
+    transport = RecordingTransport(replies=[_revision_reply(final=ceiling == "wall")])
+    report = _run(tmp_path / "run", plan, TranscriptionExecutor(transport=transport))
+    assert report.complete == 0 and len(transport.bodies) == 1
+    resources = report.trials[0].attempts[0].resources
+    assert resources is not None and resources.output_truncated is False
+    limit = {
+        "tokens": InferenceLimit.OUTPUT_TOKENS,
+        "turns": InferenceLimit.TURNS,
+        "wall": InferenceLimit.WALL_TIME,
+    }[ceiling]
+    assert limit in resources.reached_limits
+    assert resources.unused_output_tokens == (0 if ceiling == "tokens" else 2984)
+
+
+def test_output_truncation_distinct_from_unused_budget(transcription_plan, tmp_path):
+    plan = _single(transcription_plan, mode=TranscriptionMode.DIRECT_MULTITURN)
+    raw = json.loads(_revision_reply())
+    raw["status"] = "incomplete"
+    raw["incomplete_details"] = {"reason": "max_output_tokens"}
+    transport = RecordingTransport(replies=[json.dumps(raw).encode()])
+    report = _run(tmp_path / "run", plan, TranscriptionExecutor(transport=transport))
+    resources = report.trials[0].attempts[0].resources
+    assert resources is not None
+    assert report.complete == 0 and len(transport.bodies) == 1
+    assert resources.output_truncated is True and resources.unused_output_tokens == 2984
+    assert resources.usage.reasoning_tokens == 4
+
+
+@pytest.mark.parametrize("missing", ["cost", "output_tokens"])
+def test_direct_multiturn_missing_usage_stops_dispatch(
+    transcription_plan, tmp_path, missing
+):
+    plan = _single(transcription_plan, mode=TranscriptionMode.DIRECT_MULTITURN)
+    raw = json.loads(_revision_reply(final=False))
+    del raw["usage"][missing]
+    transport = RecordingTransport(replies=[json.dumps(raw).encode()])
+    report = _run(tmp_path / "run", plan, TranscriptionExecutor(transport=transport))
+    resources = report.trials[0].attempts[0].resources
+    assert resources is not None
+    assert report.complete == 0 and len(transport.bodies) == 1
+    if missing == "cost":
+        assert resources.usage.cost_usd is None and report.unresolved == 1
+    else:
+        assert (
+            resources.unused_output_tokens is None
+            and resources.usage.output_tokens is None
+        )
+
+
+@dataclass
+class InterruptingTransport:
+    calls: int = 0
+
+    def __call__(self, body, timeout):
+        self.calls += 1
+        if self.calls == 1:
+            return parse_transcription_turn(_revision_reply(final=False), direct=True)
+        raise KeyboardInterrupt()
+
+
+def test_interrupted_direct_retains_receipts_and_requires_reconciliation(
+    transcription_plan, tmp_path
+):
+    plan = _single(transcription_plan, mode=TranscriptionMode.DIRECT_MULTITURN)
+    transport = InterruptingTransport()
+    root = tmp_path / "run"
+    executor = TranscriptionExecutor(transport=transport)
+    with pytest.raises(KeyboardInterrupt):
+        _run(root, plan, executor)
+    report = _run(root, plan, executor)
+    assert transport.calls == 2 and report.dispatched == 0
+    assert report.stop_reason == ExperimentStop.RECONCILIATION_REQUIRED
+    attempt = report.trials[0].attempts[0]
+    assert attempt.resources is not None and attempt.resources.interrupted
+    assert attempt.resources.unanswered_requests == 1
+    assert attempt.resources.usage.output_tokens is None
+    assert attempt.resources.reported_cost_usd == 0.001
+    assert attempt.resources.output_truncated is None
+    next_transport = RecordingTransport(replies=[_revision_reply()])
+    next_executor = TranscriptionExecutor(transport=next_transport)
+    retried = run_experiment(
+        root,
+        plan,
+        mode=ExperimentMode.RUN,
+        executor=next_executor,
+        budget_usd=1,
+        estimated_attempt_cost_usd=0.01,
+        retry_failed=True,
+        reconciliations={attempt.id: 0.002},
+    )
+    assert retried.complete == 1 and len(next_transport.bodies) == 1
+    assert retried.trials[0].retry_count == 1 and len(retried.trials[0].attempts) == 2
+    assert run_experiment(root, plan, mode=ExperimentMode.REPLAY).dispatched == 0
+
+
+def test_multiturn_control_needs_no_tool_capability(transcription_plan, tmp_path):
+    plan = _single(transcription_plan, mode=TranscriptionMode.DIRECT_MULTITURN)
+    route = plan.routes[0].model_copy(
+        update={
+            "permit_sandbox_transfer": False,
+            "capabilities": plan.routes[0].capabilities.model_copy(
+                update={"tools": False}
+            ),
+        }
+    )
+    plan = plan.model_copy(update={"routes": (route,)})
+    factory = MagicMock(side_effect=AssertionError("no sandbox in direct control"))
+    transport = RecordingTransport(replies=[_revision_reply()])
+    report = _run(
+        tmp_path / "run",
+        plan,
+        TranscriptionExecutor(transport=transport, create_sandbox=factory),
+    )
+    assert report.complete == 1 and "tools" not in transport.bodies[0]
+    factory.assert_not_called()
+
+
+def test_multiturn_control_rejects_missing_audio_before_dispatch(
+    transcription_plan, tmp_path
+):
+    plan = _single(
+        transcription_plan, mode=TranscriptionMode.DIRECT_MULTITURN, include_audio=False
+    )
+    transport = RecordingTransport()
+    with pytest.raises(ValueError, match="native audio"):
+        _run(tmp_path / "run", plan, TranscriptionExecutor(transport=transport))
+    assert not transport.bodies
+
+
+def test_multiturn_tool_response_cannot_execute_code(transcription_plan, tmp_path):
+    plan = _single(transcription_plan, mode=TranscriptionMode.DIRECT_MULTITURN)
+    transport = RecordingTransport(
+        replies=[_reply(action={"name": "run_python", "code": "pass"})]
+    )
+    factory = MagicMock(side_effect=AssertionError("no sandbox"))
+    report = _run(
+        tmp_path / "run",
+        plan,
+        TranscriptionExecutor(transport=transport, create_sandbox=factory),
+    )
+    assert report.complete == 0 and len(transport.bodies) == 1
+    factory.assert_not_called()
+
+
+def test_autonomous_mismatched_native_and_sandbox_audio_rejected(
+    transcription_plan, tmp_path
+):
+    from evals.experiment import _request
+    from runner.tracing import AttemptTrace
+
+    plan = _single(transcription_plan, mode=TranscriptionMode.AUTONOMOUS)
+    request = _request(trial_ledger(plan)[0], plan.clips[0], plan).model_copy(
+        update={"audio": b"different audio"}
+    )
+    transport = RecordingTransport()
+    factory = MagicMock(side_effect=AssertionError("no sandbox"))
+    with AttemptTrace(
+        tmp_path, request.trial_id, request.job, request.route.model
+    ) as trace:
+        with pytest.raises(ValueError, match="audio must match"):
+            TranscriptionExecutor(transport=transport, create_sandbox=factory).run(
+                request, trace
+            )
+    assert not transport.bodies
+    factory.assert_not_called()
+
+
+@pytest.mark.parametrize("phase", ["preparation", "journal"])
+def test_multiturn_deadline_before_transport_is_not_billed(
+    transcription_plan, tmp_path, monkeypatch, phase
+):
+    plan = _single(transcription_plan, mode=TranscriptionMode.DIRECT_MULTITURN)
+    clock = MagicMock()
+    clock.monotonic.side_effect = (
+        [0, 0, 301, 301] if phase == "preparation" else [0, 0, 0, 301, 301]
+    )
+    monkeypatch.setattr("evals.transcription.time", clock)
+    transport = MagicMock(side_effect=AssertionError("no late dispatch"))
+    report = _run(tmp_path / "run", plan, TranscriptionExecutor(transport=transport))
+    transport.assert_not_called()
+    assert report.complete == 0 and report.unresolved == 0
+    resources = report.trials[0].attempts[0].resources
+    assert resources is not None
+    assert resources.model_requests == (0 if phase == "preparation" else 1)
+    assert resources.usage.cost_usd == resources.reported_cost_usd == 0
+    assert resources.elapsed_complete

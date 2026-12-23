@@ -15,6 +15,7 @@ from evals.manifest import prepare_job
 from evals.parsers import parse_experiment_plan
 from evals.registry import ExperimentRegistry
 from evals.requests import RequestArchive
+from evals.resources import collect_resources
 from evals.schemas import (
     ExperimentClip,
     ExperimentPlan,
@@ -82,7 +83,8 @@ def _request(
         job=job,
         audio=evidence_audio if prompt.include_audio else None,
         sandbox_audio=evidence_audio
-        if prompt.mode != TranscriptionMode.DIRECT
+        if prompt.mode
+        not in (TranscriptionMode.DIRECT, TranscriptionMode.DIRECT_MULTITURN)
         else None,
         prompt=prompt.text,
         route=route,
@@ -275,6 +277,10 @@ def _read_trial(
                     grade = None
         attempts.append(
             TrialAttempt(
+                resources=collect_resources(path, request)
+                if request.mode
+                in (TranscriptionMode.AUTONOMOUS, TranscriptionMode.DIRECT_MULTITURN)
+                else None,
                 id=metadata.attempt_id,
                 archive=str(path.relative_to(root)),
                 status=TrialStatus.INTERRUPTED
@@ -295,7 +301,9 @@ def _read_trial(
         )
     if sum(attempt.status == TrialStatus.COMPLETE for attempt in attempts) > 1:
         raise ValueError("multiple completed results for trial")
-    return TrialReport(trial=trial, attempts=tuple(attempts))
+    return TrialReport(
+        trial=trial, attempts=tuple(attempts), retry_count=max(0, len(attempts) - 1)
+    )
 
 
 def _spent(reports: list[TrialReport]) -> Decimal:
