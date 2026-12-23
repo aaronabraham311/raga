@@ -16,7 +16,7 @@ from runner.tracing import write_private_file
 
 def main() -> None:
     parser = argparse.ArgumentParser(
-        description="Pin and compare audio-only local chord baselines using the shared experiment runner. Private references remain in the scorer."
+        description="Pin and compare audio-only local chord and polyphonic note baselines using the shared experiment runner. Private references remain in the scorer."
     )
     commands = parser.add_subparsers(dest="command", required=True)
     setup = commands.add_parser(
@@ -25,6 +25,11 @@ def main() -> None:
         description="Downloads pinned upstream code/checkpoints and installs exact dependencies in separate Python 3.10.13 environments. Existing differing files/environments are refused. Use ../raga-baselines or ./raga-baselines; generated assets stay local.",
     )
     setup.add_argument("root", type=Path)
+    setup.add_argument(
+        "--notes-only",
+        action="store_true",
+        help="Set up only the pinned Basic Pitch ONNX CPU note baseline.",
+    )
     setup.add_argument(
         "--with-chordformer",
         action="store_true",
@@ -79,6 +84,7 @@ def main() -> None:
             args.root,
             with_chordformer=args.with_chordformer,
             local_weights=args.local_weights,
+            notes_only=args.notes_only,
         )
         print(result.model_dump_json(indent=2))
         return

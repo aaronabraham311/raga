@@ -260,9 +260,7 @@ def test_specialist_timeout_stops_its_process(tmp_path, monkeypatch):
     assert worker.process.poll() is not None
 
 
-def test_local_request_rejects_non_chord_or_missing_audio_before_inference(
-    pilot, tmp_path
-):
+def test_local_request_rejects_missing_audio_before_inference(pilot, tmp_path):
     from evals.experiment import _request
     from evals.experiment_plan import trial_ledger
 
@@ -389,11 +387,19 @@ def test_setup_manifest_checksums_and_optional_chordformer_are_pinned():
     assert {source.kind for source in manifest.systems} == {
         BaselineKind.BTC,
         BaselineKind.CHORDFORMER,
+        BaselineKind.BASIC_PITCH,
     }
     for source in manifest.systems:
         _verified(ASSETS / source.patch, source.patch_sha256)
         _verified(ASSETS / source.requirements, source.requirements_sha256)
-        assert len(source.checkpoints) == (2 if source.kind == BaselineKind.BTC else 5)
+        assert (
+            len(source.checkpoints)
+            == {
+                BaselineKind.BTC: 2,
+                BaselineKind.CHORDFORMER: 5,
+                BaselineKind.BASIC_PITCH: 1,
+            }[source.kind]
+        )
 
 
 def test_setup_rejects_unsupported_platform_before_writing(tmp_path, monkeypatch):

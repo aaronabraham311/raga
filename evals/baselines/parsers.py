@@ -1,3 +1,4 @@
+import json
 import math
 from itertools import pairwise
 
@@ -14,7 +15,13 @@ from evals.baselines.schemas import (
 )
 from evals.scorers.chord_labels import prediction_label
 from runner.enums import TranscriptionTask
-from runner.schemas import ChordEvent, ChordPrediction
+from runner.parsers import parse_prediction
+from runner.schemas import (
+    ChordEvent,
+    ChordPrediction,
+    NotesPrediction,
+    TranscriptionJob,
+)
 
 
 def parse_baselines(raw: str | bytes) -> BaselineSet:
@@ -36,7 +43,11 @@ def parse_report_groups(raw: str | bytes) -> ReportGroups:
 def parse_setup_manifest(raw: str | bytes) -> SetupManifest:
     result = SetupManifest.model_validate_json(raw)
     for source in result.systems:
-        if source.kind not in (BaselineKind.BTC, BaselineKind.CHORDFORMER):
+        if source.kind not in (
+            BaselineKind.BTC,
+            BaselineKind.CHORDFORMER,
+            BaselineKind.BASIC_PITCH,
+        ):
             raise ValueError("setup source must be a published specialist")
         for name in (
             source.directory,
@@ -59,8 +70,38 @@ def parse_archive(raw: str | bytes) -> PredictionArchive:
 
 def parse_worker_response(raw: bytes) -> WorkerResponse:
     result = WorkerResponse.model_validate_json(raw)
-    if (result.lab is None) == (result.error is None):
-        raise ValueError("worker must return either labels or an error")
+    if (
+        sum(value is not None for value in (result.lab, result.notes, result.error))
+        != 1
+    ):
+        raise ValueError("worker must return either labels, notes or an error")
+    if result.notes is not None and (
+        result.native_output is None or result.runtime is None
+    ):
+        raise ValueError("note worker must retain native activations and runtime")
+    return result.model_copy(update={"raw_response": raw.decode()})
+
+
+def parse_note_events(
+    job: TranscriptionJob, response: WorkerResponse
+) -> NotesPrediction:
+    if job.task != TranscriptionTask.NOTES or response.notes is None:
+        raise ValueError("note conversion requires a note task and native events")
+    result = parse_prediction(
+        job,
+        json.dumps(
+            {
+                "v": 1,
+                "task": TranscriptionTask.NOTES,
+                "events": [
+                    {"start": note.start, "end": note.end, "midi": note.midi}
+                    for note in response.notes
+                ],
+            }
+        ),
+    )
+    if not isinstance(result, NotesPrediction):
+        raise ValueError("note baseline did not return notes")
     return result
 
 

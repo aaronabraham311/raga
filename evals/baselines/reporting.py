@@ -82,8 +82,13 @@ def summarize(
             if valid:
                 item = valid[0]
                 latencies.append(item.latency_s)
-                if systems[model].kind in (BaselineKind.BTC, BaselineKind.CHORDFORMER):
-                    preprocessing.append(item.preprocessing_s)
+                if systems[model].kind in (
+                    BaselineKind.BTC,
+                    BaselineKind.CHORDFORMER,
+                    BaselineKind.BASIC_PITCH,
+                ):
+                    if item.preprocessing_s is not None:
+                        preprocessing.append(item.preprocessing_s)
                     inference.append(item.inference_s)
         summaries.append(
             BaselineSummary(
