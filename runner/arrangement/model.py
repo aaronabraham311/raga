@@ -22,6 +22,12 @@ from runner.enums import ProviderDataCollection, RequestState
 from runner.tracing import redact
 
 
+class ProviderRejected(RuntimeError):
+    def __init__(self, status_code: int):
+        self.status_code = status_code
+        super().__init__(f"OpenRouter rejected request: HTTP {status_code}")
+
+
 def api(path, body=None, *, progress=None, response_path=None):
     request = urllib.request.Request(
         "https://openrouter.ai/api/v1/" + path,
@@ -269,9 +275,7 @@ class OpenRouterPythonModel:
                 ):
                     receipt.cost = 0.0
                 self._lookup_billing(receipt)
-                raise RuntimeError(
-                    f"OpenRouter rejected request: HTTP {exc.code}"
-                ) from None
+                raise ProviderRejected(exc.code) from None
             except KeyboardInterrupt:
                 raise
             except BaseException:

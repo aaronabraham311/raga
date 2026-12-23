@@ -1,0 +1,425 @@
+import io
+import json
+import math
+import struct
+import threading
+import time
+import wave
+from concurrent.futures import ThreadPoolExecutor
+from functools import partial
+from uuid import uuid4
+
+import pytest
+from fastapi.testclient import TestClient
+
+from runner.arrangement.performance import publish_result
+from runner.arrangement.schemas import ArrangementConfig, ModelConfig
+from scripts.studio_worker_fixture import fixture_job
+from studio.api import create_app
+from studio.enums import BillingStatus, JobStatus, SongVersionOrigin
+from studio.jobs import Jobs
+from studio.schemas import GenerationConfiguration, JobRequest, WorkerSettings
+from studio.store import Conflict, Library
+from studio.worker import GenerationWorker, runtime_revision
+
+MODEL = ModelConfig(model_id="fixture/acoustic")
+SETTINGS = WorkerSettings(models=[MODEL])
+HEADERS = {"Origin": "http://127.0.0.1:8000", "X-Raga-Studio": "1"}
+
+
+def synthetic_wav():
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as stream:
+        stream.setparams((1, 2, 22050, 0, "NONE", "not compressed"))
+        stream.writeframes(
+            b"".join(
+                struct.pack("<h", round(5000 * math.sin(i * 2 * math.pi * 220 / 22050)))
+                for i in range(22050)
+            )
+        )
+    return buffer.getvalue()
+
+
+def request(**changes):
+    return JobRequest(
+        request_id=str(uuid4()), model=MODEL, budget_usd=1.0, regenerate=False
+    ).model_copy(update=changes)
+
+
+def setup_song(tmp_path):
+    source = tmp_path / "source.wav"
+    source.write_bytes(synthetic_wav())
+    library = Library(tmp_path / "library")
+    song = library.import_audio(source, "Worker study")
+    jobs = Jobs(library)
+    configuration = GenerationConfiguration(
+        model=MODEL,
+        arrangement=ArrangementConfig(),
+        runtime_revision=runtime_revision(),
+    )
+    return library, song.id, jobs, configuration
+
+
+def wait_for(worker, job_id, status):
+    deadline = time.monotonic() + 10
+    while time.monotonic() < deadline:
+        job = worker.get(job_id)
+        if job.status == status:
+            return job
+        time.sleep(0.02)
+    pytest.fail(f"Job stayed {worker.get(job_id)}")
+
+
+def test_real_worker_api_import_generate_reopen_and_no_duplicate_dispatch(
+    tmp_path, monkeypatch
+):
+    monkeypatch.setattr(
+        "studio.api.GenerationWorker", partial(GenerationWorker, execute=fixture_job)
+    )
+    directory = tmp_path / "library"
+    app = create_app(directory, allow_imports=True, generation=SETTINGS)
+    with TestClient(
+        app,
+        client=("127.0.0.1", 1),
+        base_url="http://127.0.0.1:8000",
+    ) as client:
+        client.headers.update(HEADERS)
+        assert (
+            client.get("/api/v1/capabilities").json()["models"][0]["model_id"]
+            == MODEL.model_id
+        )
+        bad = client.post(
+            "/api/v1/songs",
+            data={"title": "Broken"},
+            files={"audio": ("bad.wav", b"bad")},
+        )
+        assert bad.status_code == 422
+        assert not list((directory / "jobs").iterdir())
+        song = client.post(
+            "/api/v1/songs",
+            data={"title": "Worker study"},
+            files={"audio": ("source.wav", synthetic_wav())},
+        ).json()
+        body = request().model_dump(mode="json")
+        endpoint = f"/api/v1/songs/{song['id']}/jobs"
+        first = client.post(endpoint, json=body)
+        assert first.status_code == 200
+        job_id = first.json()["id"]
+        assert client.post(endpoint, json=body).json()["id"] == job_id
+        worker = app.state.jobs
+        job = wait_for(worker, job_id, JobStatus.COMPLETED)
+        assert job.billing_status == BillingStatus.KNOWN and job.cost_usd == 0
+        assert job.cleanup_confirmed is True
+        version_id = job.song_version_id
+        version = client.get(f"/api/v1/song-versions/{version_id}").json()
+        assert version["provenance"]["origin"] == SongVersionOrigin.GENERATED
+        assert len(version["performance"]["events"]) > 0
+        assert (
+            client.get(
+                version["artifacts"]["guitar"], headers={"Range": "bytes=0-15"}
+            ).status_code
+            == 206
+        )
+        receipt_paths = list((directory / "jobs").rglob("*.response"))
+        assert len(receipt_paths) == 1
+        # Different request, same recording/configuration: reuse, no dispatch.
+        reused = client.post(endpoint, json=request().model_dump(mode="json")).json()
+        assert (
+            reused["status"] == "completed" and reused["song_version_id"] == version_id
+        )
+        regenerated = client.post(
+            endpoint, json=request(regenerate=True).model_dump(mode="json")
+        ).json()
+        newer = wait_for(worker, regenerated["id"], JobStatus.COMPLETED)
+        assert newer.song_version_id != version_id
+        assert client.get(f"/api/v1/songs/{song['id']}").json()["version_count"] == 2
+        assert len(list((directory / "jobs").rglob("*.response"))) == 2
+    # Reopening read-only needs neither the worker nor credentials.
+    with TestClient(
+        create_app(directory), client=("127.0.0.1", 1), base_url="http://127.0.0.1:8000"
+    ) as client:
+        assert client.get(f"/api/v1/jobs/{job_id}").json()["status"] == "completed"
+        assert client.get(f"/api/v1/song-versions/{version_id}").json() == version
+        assert len(list((directory / "jobs").rglob("*.response"))) == 2
+
+
+def test_concurrent_idempotency_claims_and_conflicting_request_id(tmp_path):
+    library, song_id, jobs, config = setup_song(tmp_path)
+    body = request()
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(lambda _: jobs.submit(song_id, body, config), range(4)))
+        assert len({job.id for job in results}) == 1
+        claims = list(pool.map(lambda _: jobs.claim(), range(4)))
+    assert sum(job is not None for job in claims) == 1
+    with pytest.raises(Conflict, match="different work"):
+        jobs.submit(song_id, body.model_copy(update={"budget_usd": 2.0}), config)
+    with pytest.raises(Conflict, match="active"):
+        jobs.submit(song_id, request(), config)
+    with pytest.raises(Conflict, match="active"):
+        library.delete_song(song_id)
+    jobs.cancel(results[0].id)
+    with pytest.raises(Conflict):
+        library.delete_song(song_id)
+    jobs.finish(results[0].id, JobStatus.CANCELLED)
+    library.delete_song(song_id)
+
+
+def test_exclusive_worker_and_queued_cancel_never_executes(tmp_path):
+    library, song_id, jobs, config = setup_song(tmp_path)
+    queued = jobs.submit(song_id, request(), config)
+    assert jobs.cancel(queued.id).status == JobStatus.CANCELLED
+    calls = []
+    worker = GenerationWorker(
+        library, SETTINGS, execute=lambda *args: calls.append(args)
+    )
+    worker.start()
+    other = GenerationWorker(Library(library.root), SETTINGS)
+    try:
+        with pytest.raises(BlockingIOError):
+            other.start()
+        assert jobs.claim() is None and not calls
+    finally:
+        worker.close()
+        other.close()
+
+
+def test_running_cancel_waits_for_boundary_and_suppresses_publication(tmp_path):
+    library, song_id, _, _ = setup_song(tmp_path)
+    entered, release = threading.Event(), threading.Event()
+
+    def executing(library, job, cancelled):
+        entered.set()
+        assert release.wait(5)
+        assert cancelled()
+        directory = library.root / "jobs" / job.id / "attempt"
+        directory.mkdir()
+        publish_result(
+            b'{"capo":0,"guide":"Fixture","events":[[0.1,1,0,0.2,0.5]]}',
+            1.0,
+            directory / "result",
+        )
+
+    worker = GenerationWorker(library, SETTINGS, execute=executing)
+    worker.start()
+    try:
+        job = worker.submit(song_id, request())
+        assert entered.wait(5)
+        pending = worker.cancel(job.id)
+        assert pending.status == JobStatus.RUNNING and pending.cancel_requested
+        release.set()
+        cancelled = wait_for(worker, job.id, JobStatus.CANCELLED)
+        assert cancelled.song_version_id is None
+        assert library.get_song(song_id).version_count == 0
+    finally:
+        release.set()
+        worker.close()
+
+
+@pytest.mark.parametrize("accepted", [False, True])
+def test_restart_recovers_accepted_bundle_or_marks_interrupted_without_dispatch(
+    tmp_path, accepted
+):
+    library, song_id, jobs, config = setup_song(tmp_path)
+    job = jobs.submit(song_id, request(), config)
+    stored = jobs.claim()
+    if accepted:
+        fixture_job(library, stored, lambda: False)
+    calls = []
+    worker = GenerationWorker(
+        library, SETTINGS, execute=lambda *args: calls.append(args)
+    )
+    worker.start()
+    try:
+        recovered = worker.get(job.id)
+        assert recovered.status == (
+            JobStatus.COMPLETED if accepted else JobStatus.INTERRUPTED
+        )
+        assert not calls
+        assert library.get_song(song_id).version_count == int(accepted)
+        assert jobs.claim() is None
+    finally:
+        worker.close()
+
+
+def test_unknown_billing_blocks_new_and_already_queued_work_until_manual_reconciliation(
+    tmp_path,
+):
+    library, song_id, jobs, config = setup_song(tmp_path)
+    first = jobs.submit(song_id, request(), config)
+    jobs.claim()
+    root = jobs.directory(first.id)
+    root.mkdir()
+    (root / "ledger.json").write_text(
+        json.dumps({"request": {"reserved": 0.5, "cost": None, "state": "pending"}})
+    )
+    jobs.recover()
+    assert jobs.get(first.id).billing_status == BillingStatus.UNKNOWN
+    with pytest.raises(Conflict, match="billing"):
+        jobs.submit(song_id, request(), config)
+    with pytest.raises(Conflict):
+        library.delete_song(song_id)
+    assert jobs.claim() is None
+    jobs.reconcile(first.id, 0.12)
+    assert jobs.get(first.id).cost_usd == 0.12
+    assert jobs.get(first.id).status == JobStatus.INTERRUPTED
+    assert json.loads((root / "ledger.json").read_text())["request"]["cost"] is None
+    assert jobs.submit(song_id, request(), config).status == JobStatus.QUEUED
+
+
+def test_failure_is_safe_and_does_not_expose_paths_or_secrets(tmp_path):
+    library, song_id, _, _ = setup_song(tmp_path)
+
+    def broken(*args):
+        raise RuntimeError("/Users/private/song.wav secret-provider-text")
+
+    worker = GenerationWorker(library, SETTINGS, execute=broken)
+    worker.start()
+    try:
+        job = worker.submit(song_id, request())
+        failed = wait_for(worker, job.id, JobStatus.FAILED)
+        assert "private" not in failed.model_dump_json()
+        assert "secret-provider-text" not in failed.model_dump_json()
+        assert (
+            failed.cost_usd == 0 and failed.billing_status == BillingStatus.NOT_STARTED
+        )
+    finally:
+        worker.close()
+
+
+def test_restart_rejects_result_from_wrong_source_and_preserves_previous_version(
+    tmp_path,
+):
+    library, song_id, jobs, config = setup_song(tmp_path)
+    job = jobs.submit(song_id, request(), config)
+    stored = jobs.claim()
+    fixture_job(library, stored, lambda: False)
+    session_file = jobs.directory(job.id) / "attempt/session.json"
+    metadata = json.loads(session_file.read_text())
+    metadata["source_sha256"] = "f" * 64
+    session_file.write_text(json.dumps(metadata))
+    jobs.recover()
+    assert jobs.get(job.id).status == JobStatus.INTERRUPTED
+    assert library.get_song(song_id).version_count == 0
+    assert (jobs.directory(job.id) / "attempt/result/guitar.wav").exists()
+
+
+def test_runtime_cancellation_after_paid_reply_prevents_python_execution(
+    tmp_path, monkeypatch
+):
+    from runner import arranger
+    from scripts.studio_worker_fixture import FixtureSandbox, FixtureStudio
+
+    stopped = threading.Event()
+    executions = []
+
+    class Studio(FixtureStudio):
+        def execute(self, code):
+            executions.append(code)
+            return super().execute(code)
+
+    def paid_reply(*args):
+        stopped.set()
+        return "```python\npass\n```", "paid-response"
+
+    monkeypatch.setattr(arranger, "ModalStudio", Studio)
+    with pytest.raises(KeyboardInterrupt):
+        arranger.run_arrangement(
+            synthetic_wav(),
+            "test",
+            tmp_path / "attempt",
+            paid_reply,
+            cancelled=stopped.is_set,
+            create_sandbox=FixtureSandbox,
+        )
+    assert not executions
+    metadata = json.loads((tmp_path / "attempt/session.json").read_text())
+    assert (
+        metadata["status"] == "cancelled"
+        and metadata["sandbox_cleanup_confirmed"] is True
+    )
+
+
+def test_conflicting_orphan_bundle_is_never_deleted_or_overwritten(tmp_path):
+    library, song_id, jobs, config = setup_song(tmp_path)
+    job = jobs.submit(song_id, request(), config)
+    stored = jobs.claim()
+    fixture_job(library, stored, lambda: False)
+    orphan = library.root / "song_versions" / job.id
+    orphan.mkdir()
+    original = b"private existing result"
+    (orphan / "part.json").write_bytes(original)
+    jobs.recover()
+    assert jobs.get(job.id).status == JobStatus.INTERRUPTED
+    assert (orphan / "part.json").read_bytes() == original
+
+
+def test_restart_reuses_identical_bundle_left_before_database_commit(
+    tmp_path, monkeypatch
+):
+    from contextlib import contextmanager
+
+    library, song_id, jobs, config = setup_song(tmp_path)
+    job = jobs.submit(song_id, request(), config)
+    fixture_job(library, jobs.claim(), lambda: False)
+    write = library._write
+
+    @contextmanager
+    def interrupted_commit():
+        with write() as session:
+            yield session
+            raise RuntimeError("Injected stop before commit")
+
+    with monkeypatch.context() as local:
+        local.setattr(library, "_write", interrupted_commit)
+        with pytest.raises(RuntimeError, match="before commit"):
+            jobs.publish(job.id)
+    orphan = library.root / "song_versions" / job.id
+    original = (orphan / "guitar.wav").read_bytes()
+    assert library.get_song(song_id).version_count == 0
+    jobs.recover()
+    assert jobs.get(job.id).status == JobStatus.COMPLETED
+    assert library.get_song(song_id).version_count == 1
+    assert (orphan / "guitar.wav").read_bytes() == original
+
+
+def test_accepted_part_remains_playable_after_cleanup_failure(tmp_path):
+    library, song_id, _, _ = setup_song(tmp_path)
+
+    def cleanup_failure(library, job, cancelled):
+        fixture_job(library, job, cancelled)
+        path = library.root / "jobs" / job.id / "attempt/session.json"
+        metadata = json.loads(path.read_text())
+        metadata["sandbox_cleanup_confirmed"] = False
+        path.write_text(json.dumps(metadata))
+        raise RuntimeError("Injected teardown failure after accepted submission")
+
+    worker = GenerationWorker(library, SETTINGS, execute=cleanup_failure)
+    worker.start()
+    try:
+        job = worker.submit(song_id, request())
+        completed = wait_for(worker, job.id, JobStatus.COMPLETED)
+        assert completed.cleanup_confirmed is False
+        assert library.get_song_version(completed.song_version_id).performance.events
+    finally:
+        worker.close()
+
+
+def test_provider_credit_rejection_is_actionable_without_automatic_retry(tmp_path):
+    from runner.arrangement.model import ProviderRejected
+
+    library, song_id, _, _ = setup_song(tmp_path)
+    calls = []
+
+    def rejected(*args):
+        calls.append(1)
+        raise ProviderRejected(402)
+
+    worker = GenerationWorker(library, SETTINGS, execute=rejected)
+    worker.start()
+    try:
+        job = worker.submit(song_id, request())
+        failed = wait_for(worker, job.id, JobStatus.FAILED)
+        assert "HTTP 402" in failed.message and "in-flight" in failed.message
+        assert calls == [1] and failed.cost_usd == 0
+    finally:
+        worker.close()

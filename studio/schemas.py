@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, RootModel
 
 from runner.arrangement.schemas import (
     AcceptedPerformance,
@@ -8,7 +8,14 @@ from runner.arrangement.schemas import (
     ModelConfig,
 )
 
-from .enums import ArtifactKind, JobStatus, SongVersionOrigin, SourceAssociation
+from .enums import (
+    ArtifactKind,
+    BillingStatus,
+    JobStatus,
+    LedgerState,
+    SongVersionOrigin,
+    SourceAssociation,
+)
 
 
 class Schema(BaseModel):
@@ -30,10 +37,12 @@ class GenerationConfiguration(Schema):
 
 class SongVersionProvenance(Schema):
     schema_version: int = Field(default=1, ge=1, le=1)
-    origin: Literal[SongVersionOrigin.SAVED_IMPORT] = SongVersionOrigin.SAVED_IMPORT
-    source_association: Literal[SourceAssociation.OPERATOR_PAIRED] = (
-        SourceAssociation.OPERATOR_PAIRED
+    origin: Literal[SongVersionOrigin.SAVED_IMPORT, SongVersionOrigin.GENERATED] = (
+        SongVersionOrigin.SAVED_IMPORT
     )
+    source_association: Literal[
+        SourceAssociation.OPERATOR_PAIRED, SourceAssociation.PREPARED_RECORDING
+    ] = SourceAssociation.OPERATOR_PAIRED
     source_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     prepared_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
     configuration: GenerationConfiguration | None = None
@@ -95,3 +104,36 @@ class Job(Schema):
     status: JobStatus
     song_version_id: str | None = Field(default=None, pattern=r"^[0-9a-f]{32}$")
     cost_usd: float | None = Field(default=None, ge=0)
+    billing_status: BillingStatus = BillingStatus.NOT_STARTED
+    cancel_requested: bool = False
+    cleanup_confirmed: bool | None = None
+    message: str | None = None
+
+
+class StoredJob(Job):
+    submission: JobRequest
+    configuration: GenerationConfiguration
+    source_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+
+
+class WorkerSettings(Schema):
+    models: list[ModelConfig] = Field(min_length=1, max_length=32)
+    arrangement: ArrangementConfig = ArrangementConfig()
+
+
+class LedgerEntry(Schema):
+    reserved: float = Field(gt=0)
+    cost: float | None = Field(default=None, ge=0)
+    state: LedgerState
+
+
+class JobLedger(RootModel[dict[str, LedgerEntry]]):
+    pass
+
+
+class AttemptSummary(BaseModel):
+    model_config = ConfigDict(strict=True, extra="ignore")
+    sandbox_cleanup_confirmed: bool | None = None
+    source_sha256: str | None = None
+    model: str | None = None
+    config: ArrangementConfig | None = None

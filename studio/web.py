@@ -10,6 +10,7 @@ from runner.arrangement.audio import MAX_UPLOAD_BYTES
 from runner.arrangement.schemas import ModelConfig
 from runner.arrangement.studio_tools import MAX_SCORE_BYTES
 
+from .jobs import Jobs, public_job
 from .schemas import Job, JobRequest, SongDetail, StudioCapabilities
 from .store import Library
 
@@ -31,12 +32,15 @@ def _copy(upload: UploadFile, destination: Path, limit: int) -> None:
         shutil.copyfileobj(upload.file, output)
 
 
-def web_router(imports: bool, jobs: JobService | None) -> APIRouter:
+def web_router(imports: bool) -> APIRouter:
     router = APIRouter(prefix="/api/v1")
 
     @router.get("/capabilities", operation_id="studioCapabilities")
-    def capabilities() -> StudioCapabilities:
-        return StudioCapabilities(imports=imports, models=jobs.models if jobs else [])
+    def capabilities(request: Request) -> StudioCapabilities:
+        service = request.app.state.jobs
+        return StudioCapabilities(
+            imports=imports, models=service.models if service else []
+        )
 
     @router.post("/songs", operation_id="uploadSong")
     def upload(
@@ -67,25 +71,37 @@ def web_router(imports: bool, jobs: JobService | None) -> APIRouter:
         except OSError as exc:
             raise HTTPException(503, "Could not prepare this recording") from exc
 
-    def worker() -> JobService:
-        if jobs is None:
+    def worker(request: Request) -> JobService:
+        service = request.app.state.jobs
+        if service is None:
             raise HTTPException(503, "Generation worker unavailable")
-        return jobs
+        return service
 
     @router.post("/songs/{song_id}/jobs", operation_id="createJob")
     def submit(song_id: str, submission: JobRequest, request: Request) -> Job:
-        service = worker()
+        service = worker(request)
         if submission.model not in service.models:
             raise HTTPException(422, "Choose an available model")
         request.app.state.library.get_song(song_id)
         return service.submit(song_id, submission)
 
     @router.get("/jobs/{job_id}", operation_id="getJob")
-    def get_job(job_id: str) -> Job:
-        return worker().get(job_id)
+    def get_job(job_id: str, request: Request) -> Job:
+        service = request.app.state.jobs
+        return (
+            service.get(job_id)
+            if service
+            else public_job(Jobs(request.app.state.library).get(job_id))
+        )
 
     @router.post("/jobs/{job_id}/cancel", operation_id="cancelJob")
-    def cancel(job_id: str) -> Job:
-        return worker().cancel(job_id)
+    def cancel(job_id: str, request: Request) -> Job:
+        return worker(request).cancel(job_id)
+
+    @router.delete("/songs/{song_id}", operation_id="deleteSong", status_code=204)
+    def delete_song(song_id: str, request: Request) -> None:
+        if not imports:
+            raise HTTPException(405, "Operation disabled")
+        request.app.state.library.delete_song(song_id)
 
     return router
