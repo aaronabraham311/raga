@@ -207,16 +207,16 @@ test("import a WAV, reject invalid audio and cancel a queued or running fixture 
   ).toBeVisible();
   expect(jobs).toEqual([]);
   await page.getByLabel("Model and reasoning").selectOption({ index: 1 });
-  await page.getByLabel("Model budget").fill("1.50");
+  await expect(page.getByLabel("Model budget")).toHaveCount(0);
   await page.getByRole("checkbox").check();
   const submission = page.waitForRequest(
     (r) => r.method() === "POST" && r.url().endsWith("/jobs"),
   );
   await button(page, "Generate arrangement").click();
   expect((await submission).postDataJSON()).toMatchObject({
-    budget_usd: 1.5,
     model: { model_id: "fixture/slow" },
   });
+  expect((await submission).postDataJSON()).not.toHaveProperty("budget_usd");
   await expect(page.getByText("running", { exact: true })).toBeVisible();
   const jobURL = page.url();
   await page.getByRole("link", { name: /^Jobs/ }).click();
@@ -277,7 +277,7 @@ test("narrow player opens a completed fixture job and retains prior versions", a
   );
   await button(page, "New arrangement").click();
   const dialog = page.getByRole("dialog", { name: "New arrangement" });
-  await dialog.getByLabel("Model budget").fill("1");
+  await expect(dialog.getByLabel("Model budget")).toHaveCount(0);
   await dialog.getByRole("checkbox").check();
   const stream = page.waitForResponse(/\/jobs\/[^/]+\/events$/);
   const polls: string[] = [];
