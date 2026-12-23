@@ -1,0 +1,35 @@
+shared: &shared
+  - '.github/filters.yml'
+  - '.github/workflows/python-checks.yml'
+  - '.github/actions/**'
+  - '.python-version'
+  - 'pyproject.toml'
+  - 'uv.lock'
+
+python:
+  - *shared
+  - '**/*.{py,pyi}'
+  - 'runner/**'
+  - 'evals/**'
+  - 'tests/**'
+  - 'experiments/**'
+  - '!**/*.{md,mdx}'
+
+studio:
+  - *shared
+  - 'client/**'
+  - 'studio/**'
+  - 'runner/arrangement/**'
+  - 'runner/arranger.py'
+  - 'runner/enums.py'
+  - 'runner/__init__.py'
+  - 'scripts/studio_*.py'
+  - 'scripts/export_openapi.py'
+  - '!**/*.{md,mdx}'
+
+database:
+  - *shared
+  - 'studio/database.py'
+  - 'studio/models.py'
+  - 'studio/migrations/**'
+  - 'alembic.ini'
