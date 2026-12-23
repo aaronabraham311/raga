@@ -54,6 +54,14 @@ jobs:
       - name: Type check
         run: uv run --locked ty check
 
+      - name: Check generated API types
+        run: |
+          uv run --locked python -m scripts.export_openapi
+          npm ci --prefix client
+          npm --prefix client run generate
+          npm --prefix client run check
+          git diff --exit-code -- client/openapi.json client/schema.d.ts
+
       - name: Install audio decoder
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
 

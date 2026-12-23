@@ -1,0 +1,25 @@
+erDiagram
+    AUDIO ||--o| SONGS : "deduplicated prepared recording"
+    SONGS ||--o{ RESULTS : "retains immutable versions"
+
+    AUDIO {
+        text sha256 PK "prepared WAV content identity; internal"
+        integer sample_rate "Hz"
+        integer frame_count "duration = frames / rate"
+        integer byte_count
+    }
+
+    SONGS {
+        text id PK "opaque UUID hex"
+        text audio_sha256 FK, UK "one library entry per prepared recording"
+        text title
+        text created_at "UTC"
+    }
+
+    RESULTS {
+        text id PK "opaque UUID hex; also bundle directory name"
+        text song_id FK "delete cascades metadata"
+        text created_at "UTC"
+        text bundle_sha256 "part + guitar + typed provenance identities"
+        text configuration_id "nullable; unknown never implies a default config"
+    }
