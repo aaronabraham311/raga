@@ -12,7 +12,10 @@ from evals.schemas import (
     BatchPlan,
     ChordReference,
     DatasetManifest,
+    ExperimentConfig,
+    ExperimentPlan,
     MelodyReference,
+    RecordingPrompts,
     Reference,
     ReferenceChord,
     ReferenceNote,
@@ -26,6 +29,18 @@ _reference_adapter = TypeAdapter[Reference](Reference)
 
 def parse_batch_plan(raw_json: str | bytes) -> BatchPlan:
     return BatchPlan.model_validate_json(raw_json, strict=True)
+
+
+def parse_experiment_plan(raw_json: str | bytes) -> ExperimentPlan:
+    return ExperimentPlan.model_validate_json(raw_json, strict=True)
+
+
+def parse_experiment_config(raw_json: str | bytes) -> ExperimentConfig:
+    return ExperimentConfig.model_validate_json(raw_json, strict=True)
+
+
+def parse_recording_prompts(raw_json: str | bytes) -> dict[str, RecordingPrompts]:
+    return TypeAdapter(dict[str, RecordingPrompts]).validate_json(raw_json, strict=True)
 
 
 def parse_manifest(raw_json: str | bytes) -> DatasetManifest:

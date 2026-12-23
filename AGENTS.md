@@ -62,7 +62,7 @@ Read the matching `skills/<name>/SKILL.md` when its workflow applies. These are 
 
 ## Handoff
 
-Keep implementation documentation alongside the relevant code. Do not commit separately maintained schema or architecture diagrams that duplicate executable models or migrations.
+Express implementation behavior in code through clear names, types, declarative validation, explicit control flow, executable examples and tests, and CLI/schema interfaces. Do not add explanatory implementation documentation in comments, docstrings, or Markdown files. Keep agent workflow instructions in `AGENTS.md` and routed skills; keep task plans, progress, and verification evidence in the task tracker and PRs.
 
 `README.md` is human-maintained. Agents may edit it only when Aaron explicitly requests a README change. Use the source code and tests to understand implementation details, and keep task-specific documentation and verification results in the task tracker and PRs.
 

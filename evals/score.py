@@ -6,10 +6,35 @@ from pathlib import Path
 
 from evals.manifest import _dataset_file, prepare_job, read_reference
 from evals.parsers import parse_manifest
-from evals.schemas import ChordReference, MelodyReference
+from evals.schemas import (
+    ChordReference,
+    ChordScorerConfig,
+    MelodyReference,
+    MelodyScorerConfig,
+)
 from evals.scorers import chords, melody
+from runner.enums import TranscriptionTask
 from runner.schemas import ChordPrediction, CompletedResult, MelodyPrediction
 from runner.tracing import read_attempt, save_grade, write_private_file
+
+
+def scorer_config(
+    task: TranscriptionTask, dataset: str
+) -> ChordScorerConfig | MelodyScorerConfig:
+    if task == TranscriptionTask.CHORDS:
+        return ChordScorerConfig(
+            version=chords.SCORER_VERSION,
+            boundary_tolerances_ms=chords.BOUNDARY_TOLERANCES_MS,
+            rich_harmony=dataset.lower() == "guitarset",
+        )
+    return MelodyScorerConfig(
+        version=melody.SCORER_VERSION,
+        onset_tolerance_ms=1000 * melody.ONSET_TOLERANCE_S,
+        relaxed_onset_tolerance_ms=1000 * melody.RELAXED_ONSET_TOLERANCE_S,
+        pitch_tolerance_cents=100 * melody.PITCH_TOLERANCE_SEMITONES,
+        offset_ratio=melody.OFFSET_RATIO,
+        offset_min_tolerance_ms=1000 * melody.OFFSET_MIN_TOLERANCE_S,
+    )
 
 
 def score_attempt(dataset_root: Path, attempt_path: Path) -> dict:
@@ -25,36 +50,8 @@ def score_attempt(dataset_root: Path, attempt_path: Path) -> dict:
     if job != metadata.job:
         raise ValueError("attempt job differs from manifest case")
     prediction = result.prediction
-    if isinstance(prediction, ChordPrediction):
-        # AAM lacks performed extensions and bass; richer metrics are meaningful on GuitarSet.
-        rich_harmony = manifest.dataset.lower() == "guitarset"
-        config = {
-            "scorer": "chords",
-            "version": chords.SCORER_VERSION,
-            "boundary_tolerances_ms": list(chords.BOUNDARY_TOLERANCES_MS),
-            "boundary_projection": "root_and_triad",
-            "inversion_policy": "ignore_except_explicit_bass",
-            "no_chord_policy": "explicit_N",
-            "excluded_policy": "mask_and_unknown_gaps",
-            "rich_harmony": rich_harmony,
-            "empty_event_f1": "undefined",
-            "mir_eval_version": "0.8.2",
-        }
-    else:
-        config = {
-            "scorer": "melody",
-            "version": melody.SCORER_VERSION,
-            "onset_tolerance_ms": 1000 * melody.ONSET_TOLERANCE_S,
-            "relaxed_onset_tolerance_ms": 1000 * melody.RELAXED_ONSET_TOLERANCE_S,
-            "pitch_tolerance_cents": 100 * melody.PITCH_TOLERANCE_SEMITONES,
-            "offset_ratio": melody.OFFSET_RATIO,
-            "offset_min_tolerance_ms": 1000 * melody.OFFSET_MIN_TOLERANCE_S,
-            "excluded_policy": "mask_onsets_and_clip_offsets_by_scored_region",
-            "rest_policy": "inter_event_gaps_are_rests",
-            "empty_event_f1": "undefined",
-            "annotator_selection": "max_offset_aware_f1_whole_reference",
-            "mir_eval_version": "0.8.2",
-        }
+    rich_harmony = manifest.dataset.lower() == "guitarset"
+    config = scorer_config(job.task, manifest.dataset).model_dump(mode="json")
     scorer = str(config["scorer"])
     version = str(config["version"])
     references = []

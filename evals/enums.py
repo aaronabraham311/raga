@@ -9,3 +9,35 @@ class DatasetSplit(StrEnum):
 class ReferenceExclusion(StrEnum):
     UNKNOWN = "unknown"
     EXCLUDED = "excluded"
+
+
+class ScorerKind(StrEnum):
+    CHORDS = "chords"
+    MELODY = "melody"
+
+
+class ExperimentMode(StrEnum):
+    PREVIEW = "preview"
+    RUN = "run"
+    REPLAY = "replay"
+    SCORE_ONLY = "score-only"
+
+
+class ExecutionKind(StrEnum):
+    PROVIDER = "provider"
+    OFFLINE_MOCK = "offline_mock"
+
+
+class TrialStatus(StrEnum):
+    PLANNED = "planned"
+    COMPLETE = "complete"
+    FAILED = "failed"
+    INTERRUPTED = "interrupted"
+
+
+class ExperimentStop(StrEnum):
+    PLANNED = "planned"
+    FINISHED = "finished"
+    BUDGET_LIMIT = "budget_limit"
+    RECONCILIATION_REQUIRED = "reconciliation_required"
+    TRIAL_LIMIT = "trial_limit"

@@ -1,0 +1,36 @@
+{
+  "v": 1,
+  "experiment_id": "guidance-pilot-v1",
+  "protocol": "raga-guidance-v1",
+  "stage": "P",
+  "execution": "offline_mock",
+  "order_seed": "raga-guidance-v1",
+  "datasets": [
+    {
+      "dataset": "AAM",
+      "root": "../../datasets/hill5-aam",
+      "split": "held_out",
+      "recording_ids": ["0004", "0005", "1005", "1006", "2006", "2007"],
+      "prompts": "../../runs/pilot-inputs/pilot-prompts.json"
+    }
+  ],
+  "conditions": [
+    {"condition": "A"},
+    {"condition": "T"},
+    {"condition": "L"},
+    {"condition": "F"},
+    {"condition": "W"},
+    {"condition": "S"},
+    {"condition": "M", "mute_audio": true}
+  ],
+  "routes": [
+    {
+      "model": "google/gemini-4-carbon",
+      "provider": "Google",
+      "reasoning_effort": "low",
+      "max_output_tokens": 3000
+    }
+  ],
+  "repeats": [1],
+  "inputs": ["../../runs/pilot-inputs/selection.jsonl"]
+}

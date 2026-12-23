@@ -1,0 +1,24 @@
+{
+  "v": 1,
+  "experiment_id": "chord-repeatability-v1",
+  "protocol": "chord-transcription-v1",
+  "stage": "development",
+  "execution": "offline_mock",
+  "datasets": [
+    {
+      "dataset": "GuitarSet",
+      "root": "../../datasets/my-prepared-guitarset",
+      "split": "development",
+      "recording_ids": ["take-one", "take-two"]
+    }
+  ],
+  "conditions": [
+    {"condition": "direct", "text": "Transcribe the sounding concert-pitch chords and their start times."},
+    {"condition": "careful", "text": "Listen for sustained harmonic changes. Transcribe the sounding concert-pitch chords and their start times."}
+  ],
+  "routes": [
+    {"model": "model-a", "provider": "provider-a"},
+    {"model": "model-b", "provider": "provider-b"}
+  ],
+  "repeats": [1, 2, 3]
+}
