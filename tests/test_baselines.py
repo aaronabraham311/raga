@@ -311,3 +311,30 @@ def test_local_executor_exception_is_zero_cost_and_other_cases_continue(
     )
     assert report.failed == report.dispatched == 6
     assert report.unresolved == report.known_model_cost_usd == 0
+
+
+def test_interrupted_local_inference_resumes_without_billing_reconciliation(
+    pilot, tmp_path
+):
+    plan, settings = _archive_plan(pilot, tmp_path)
+
+    class InterruptedLocal:
+        execution = ExecutionKind.LOCAL_BASELINE
+
+        def __call__(self, request):
+            raise KeyboardInterrupt()
+
+    root = tmp_path / "interrupted"
+    with pytest.raises(KeyboardInterrupt):
+        run_experiment(root, plan, mode=ExperimentMode.RUN, executor=InterruptedLocal())
+    preview = run_experiment(root, plan)
+    assert preview.unresolved == 0
+    report = run_experiment(
+        root,
+        plan,
+        mode=ExperimentMode.RUN,
+        executor=BaselineExecutor(settings, root / "baselines"),
+        retry_failed=True,
+    )
+    assert report.complete == report.scored == 6
+    assert report.unresolved == report.known_model_cost_usd == 0
