@@ -1488,9 +1488,9 @@ form input::file-selector-button {
   scrollbar-color: #b9b9b5 transparent;
 }
 .chord-sheet {
-  max-height: clamp(210px, 30svh, 380px);
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
+  align-content: start;
   padding: 12px 24px 22px;
   gap: 8px 0;
 }
@@ -1543,17 +1543,28 @@ form input::file-selector-button {
   color: white;
   background: var(--blue);
 }
-body:has(.tab-panel) {
-  display: flex;
-  flex-direction: column;
-  min-height: 100dvh;
-}
-main:has(.tab-panel),
-.stage:has(.tab-panel),
-.stage:has(.tab-panel) > .wrap {
-  display: flex;
-  flex-direction: column;
-  flex: 1 0 auto;
+@media screen {
+  body:has(.stage) {
+    display: flex;
+    flex-direction: column;
+    min-height: 100dvh;
+  }
+  main:has(.stage),
+  .stage,
+  .stage > .wrap,
+  .stage > .wrap > .lanes {
+    display: flex;
+    flex-direction: column;
+    flex: 1 0 auto;
+  }
+  .chord-sheet,
+  .tab-panel {
+    flex: 1 0 auto;
+    height: 186px;
+  }
+  .lane {
+    flex: 1 0 auto;
+  }
 }
 .tab-size {
   display: inline-flex;
@@ -1574,8 +1585,6 @@ body:has(.stage[data-expanded="true"])
   padding-block: 12px;
 }
 .tab-panel {
-  flex: 1 0 auto;
-  height: 186px;
   background: white;
 }
 .tab-panel p,
@@ -1732,7 +1741,7 @@ body:has(.stage[data-expanded="true"])
   display: none;
 }
 @media (min-width: 821px) and (height > 930px) {
-  body:has(.tab-panel) {
+  body:has(.stage) {
     .song-head,
     .stage .wrap,
     .deck {
@@ -1771,9 +1780,6 @@ body:has(.stage[data-expanded="true"])
   }
   .stage-foot {
     margin-top: 10px;
-  }
-  .chord-sheet {
-    max-height: clamp(184px, calc(100svh - 557px), 315px);
   }
   .deck {
     padding: 10px 0;
