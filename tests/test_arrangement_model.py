@@ -66,8 +66,8 @@ class Transport:
         return self.response_value
 
 
-def model(tmp_path, transport, **kwargs):
-    budget = Budget(tmp_path, 1, transport=transport)
+def model(tmp_path, transport, *, cap=1, **kwargs):
+    budget = Budget(tmp_path, cap, transport=transport)
     adapter = OpenRouterPythonModel(
         config=ModelConfig(model_id="test/selected", **kwargs),
         request_prefix="job-test",
@@ -258,9 +258,10 @@ def test_provider_rejection_retains_record(tmp_path):
     assert record["http"] == 400 and record["state"] == "rejected"
 
 
-def test_application_job_composes_adapter_and_engine(tmp_path, monkeypatch):
+@pytest.mark.parametrize("cap", [1, None])
+def test_application_job_composes_adapter_and_engine(tmp_path, monkeypatch, cap):
     transport = Transport(response())
-    budget, adapter = model(tmp_path, transport)
+    budget, adapter = model(tmp_path, transport, cap=cap)
     score = dict(
         measures=[dict(start=0, end=1, numerator=4, denominator=4)],
         capo=0,
@@ -344,6 +345,41 @@ def test_actual_charge_exhausts_budget_before_next_dispatch(tmp_path):
     with pytest.raises(RuntimeError, match="insufficient"):
         adapter("Synthetic", None, 100)
     assert len(transport.calls) == before
+
+
+def test_uncapped_requests_record_actual_cost_without_reservations_or_credit_checks(
+    tmp_path,
+):
+    transport = Transport(response(cost=2.0))
+    budget, adapter = model(tmp_path, transport, cap=None)
+
+    def pending_first():
+        pending = json.loads((tmp_path / "ledger.json").read_text())
+        assert pending[f"job-test-{adapter.turn - 1:02d}"] == {
+            "cost": None,
+            "state": "pending",
+        }
+
+    transport.before_dispatch = pending_first
+    for _ in range(2):
+        adapter("Long diagnostic output " * 10000, synthetic_wav(), 16384)
+    assert budget.total() == 4.0
+    assert [path for path, _ in transport.calls] == ["responses", "responses"]
+    assert all("reserved" not in row for row in budget.rows.values())
+    with pytest.raises(ValueError, match="already dispatched"):
+        budget.begin("job-test-00")
+
+
+def test_uncapped_unknown_billing_blocks_dispatch_after_restart(tmp_path):
+    transport = Transport(response())
+    budget = Budget(tmp_path, None, transport=transport)
+    budget.begin("interrupted-request")
+    with pytest.raises(RuntimeError, match="Unknown billing"):
+        budget.total()
+    _, adapter = model(tmp_path, transport, cap=None)
+    with pytest.raises(RuntimeError, match="Unknown billing"):
+        adapter("Synthetic", None, 16384)
+    assert not transport.calls
 
 
 @pytest.mark.parametrize("cost", [float("nan"), float("inf"), -0.1, "0", True])

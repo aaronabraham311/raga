@@ -99,7 +99,7 @@ class StudioCapabilities(Schema):
 class JobRequest(Schema):
     request_id: str = Field(pattern=r"^[0-9a-f-]{36}$")
     model: ModelConfig
-    budget_usd: float = Field(gt=0)
+    budget_usd: float | None = Field(default=None, gt=0)
     regenerate: bool
 
 
@@ -139,7 +139,7 @@ class ProgressLog(Schema):
 
 
 class LedgerEntry(Schema):
-    reserved: float = Field(gt=0)
+    reserved: float | None = Field(default=None, gt=0)
     cost: float | None = Field(default=None, ge=0)
     state: LedgerState
 

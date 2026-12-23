@@ -91,7 +91,7 @@ class JobRecord(Base):
     submission_json: Mapped[str] = mapped_column(Text)
     configuration_json: Mapped[str] = mapped_column(Text)
     configuration_id: Mapped[str] = mapped_column(Text)
-    budget_usd: Mapped[float] = mapped_column(Float)
+    budget_usd: Mapped[float | None] = mapped_column(Float)
     status: Mapped[str] = mapped_column(Text)
     created_at: Mapped[str] = mapped_column(Text)
     cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False)

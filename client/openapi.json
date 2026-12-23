@@ -413,9 +413,16 @@
         "additionalProperties": false,
         "properties": {
           "budget_usd": {
-            "exclusiveMinimum": 0.0,
-            "title": "Budget Usd",
-            "type": "number"
+            "anyOf": [
+              {
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Budget Usd"
           },
           "model": {
             "$ref": "#/components/schemas/ModelConfig"
@@ -433,7 +440,6 @@
         "required": [
           "request_id",
           "model",
-          "budget_usd",
           "regenerate"
         ],
         "title": "JobRequest",
