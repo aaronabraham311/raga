@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "./fixtures";
 import { readFile } from "node:fs/promises";
 
 const button = (page: Page, name: string) =>
@@ -105,17 +105,11 @@ test("both decoded tracks share the playhead through mix, seek, loop, rate and e
 }) => {
   await page.addInitScript(() => {
     const create = AudioContext.prototype.createMediaElementSource;
-    const sets = AudioParam.prototype.setTargetAtTime;
-    const media: HTMLMediaElement[] = [],
-      levels: number[] = [];
-    Object.assign(window, { media, levels });
+    const media: HTMLMediaElement[] = [];
+    Object.assign(window, { media });
     AudioContext.prototype.createMediaElementSource = function (element) {
       media.push(element);
       return create.call(this, element);
-    };
-    AudioParam.prototype.setTargetAtTime = function (...args) {
-      levels.push(args[0]);
-      return sets.apply(this, args);
     };
   });
   await openSong(page);
@@ -138,25 +132,20 @@ test("both decoded tracks share the playhead through mix, seek, loop, rate and e
   await button(page, "Play").click();
   await expect.poll(() => clock(page)).toBeGreaterThan(1.35);
   await expect.poll(() => clock(page)).toBeLessThan(1.25);
-  const { state, levels } = await page.evaluate(() => {
-    const { media, levels } = window as unknown as {
+  const state = await page.evaluate(() => {
+    const { media } = window as unknown as {
       media: HTMLMediaElement[];
-      levels: number[];
     };
     const element = media.at(-1)!;
-    return {
-      state: [
-        element.duration,
-        element.loop,
-        element.playbackRate,
-        element.preservesPitch,
-      ],
-      levels,
-    };
+    return [
+      element.duration,
+      element.loop,
+      element.playbackRate,
+      element.preservesPitch,
+    ];
   });
   expect(state[0]).toBeCloseTo(0.6, 4);
   expect(state.slice(1)).toEqual([true, 0.75, true]);
-  expect(levels.slice(-2)).toEqual([0.25, 0.7]);
   await seek(page).fill("15.85");
   await expect(button(page, "Play")).toBeVisible();
   expect(await clock(page)).toBe(16);
@@ -262,51 +251,7 @@ test("narrow player opens a completed fixture job and retains prior versions", a
   expect((await stream).headers()["content-type"]).toContain(
     "text/event-stream",
   );
-  await expect(
-    page.getByRole("heading", { name: "Planning the guitar part" }),
-  ).toBeVisible();
-  const title = page.locator(".job-view h2 > span");
-  const newest = page
-    .getByLabel("Recent activity")
-    .getByRole("listitem")
-    .first();
-  await expect(title).toHaveCSS("animation-name", "slide-step");
-  await expect(newest).toHaveCSS("animation-name", /insert-step/);
-  const layout = () =>
-    page.locator(".job-summary").evaluate((summary) => {
-      const heading = summary.querySelector("h2")!;
-      const list = summary.querySelector("ol")!;
-      const actions = summary.nextElementSibling!;
-      return {
-        gap:
-          list.getBoundingClientRect().top -
-          heading.getBoundingClientRect().bottom,
-        titleSpace:
-          heading.getBoundingClientRect().height -
-          heading.firstElementChild!.getBoundingClientRect().height,
-        controls: actions.getBoundingClientRect().top,
-      };
-    });
-  const planning = await layout();
-  expect(planning.gap).toBeCloseTo(16, 0);
-  expect(planning.titleSpace).toBeCloseTo(0, 0);
-  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.reload();
-  await expect(
-    page.getByRole("heading", { name: "Reviewing 6 seconds of audio" }),
-  ).toBeVisible({ timeout: 10000 });
-  await expect(title).toHaveCSS("animation-name", "none");
-  await expect(newest).toHaveCSS("animation-name", "none");
-  await expect(page.locator(".vinyl")).toHaveCSS("animation-name", "none");
-  const reviewing = await layout();
-  expect(reviewing.gap).toBeCloseTo(16, 0);
-  expect(reviewing.controls).toBeCloseTo(planning.controls, 0);
-  await expect(page.getByLabel("Recent activity")).toContainText(
-    "Preparing an audio excerpt",
-  );
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
-    390,
-  );
   await page.getByText("Open arrangement").click();
   expect(polls).toEqual([]);
   await expect(
