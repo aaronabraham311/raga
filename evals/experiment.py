@@ -28,6 +28,7 @@ from evals.schemas import (
     TrialResponse,
 )
 from evals.score import score_attempt
+from evals.spending.guard import ACTIVE_SPENDING, SpendingBlocked
 from evals.transcription import TranscriptionExecutor, recover_response, route_changed
 from evals.trial_trace import shareable_trace
 from runner.enums import ErrorCode, ResultStatus, TraceEventKind, TranscriptionMode
@@ -393,7 +394,7 @@ def _execute(
                 shareable_trace(trace.path).model_dump_json(indent=2),
             )
             return
-        RequestArchive.create(
+        archive = RequestArchive.create(
             trace.path,
             request,
             "model-1",
@@ -406,7 +407,11 @@ def _execute(
             TraceEventKind.MODEL_REQUEST, call_id="model-1", text=request.prompt
         )
         try:
+            archive.authorize_send(request)
             response = executor(request)
+        except SpendingBlocked:
+            archive.save_turn(TranscriptionTurn(usage=ModelUsage(cost_usd=0)))
+            raise
         except Exception as exc:
             if executor.execution == ExecutionKind.LOCAL_BASELINE:
                 trace.record(
@@ -428,6 +433,11 @@ def _execute(
         else:
             write_private_file(
                 trace.path / "trial-response.json", response.model_dump_json(indent=2)
+            )
+            archive.save_turn(
+                TranscriptionTurn(
+                    usage=response.usage, model_response=response.model_response
+                )
             )
             trace.record(
                 TraceEventKind.MODEL_RESPONSE,
@@ -451,14 +461,17 @@ def run_experiment(
     reconciliations: dict[str, float] | None = None,
     registry: ExperimentRegistry | None = None,
 ) -> ExperimentReport:
+    guarded = ACTIVE_SPENDING.get() is not None
     if plan.execution == ExecutionKind.LOCAL_BASELINE:
         if budget_usd is not None or estimated_attempt_cost_usd is not None:
             raise ValueError("local baselines do not accept a provider budget")
         budget_usd = estimated_attempt_cost_usd = 0.0
     if mode == ExperimentMode.RUN and executor is None:
         raise ValueError("run mode requires an explicitly supplied executor")
-    if mode == ExperimentMode.RUN and (
-        budget_usd is None or estimated_attempt_cost_usd is None
+    if (
+        mode == ExperimentMode.RUN
+        and not guarded
+        and (budget_usd is None or estimated_attempt_cost_usd is None)
     ):
         raise ValueError("run mode requires an explicit budget and cost estimate")
     if executor is not None and executor.execution != plan.execution:
@@ -468,7 +481,11 @@ def run_experiment(
         and (
             not math.isfinite(value)
             or value < 0
-            or (value == 0 and plan.execution != ExecutionKind.LOCAL_BASELINE)
+            or (
+                value == 0
+                and plan.execution != ExecutionKind.LOCAL_BASELINE
+                and not guarded
+            )
         )
         for value in (budget_usd, estimated_attempt_cost_usd)
     ):
@@ -562,7 +579,7 @@ def run_experiment(
         dispatched = 0
         if mode == ExperimentMode.RUN:
             assert executor is not None
-            assert budget_usd is not None and estimated_attempt_cost_usd is not None
+            assert budget_usd is not None
             for index, trial in enumerate(ledger):
                 if any(a.route_changed for report in reports for a in report.attempts):
                     reason = ExperimentStop.ROUTE_CHANGED
@@ -588,17 +605,37 @@ def run_experiment(
                 if max_trials is not None and dispatched >= max_trials:
                     reason = ExperimentStop.TRIAL_LIMIT
                     break
-                if _spent(reports) + Decimal(str(estimated_attempt_cost_usd)) > Decimal(
-                    str(budget_usd)
-                ):
+                if not guarded and _spent(reports) + Decimal(
+                    str(estimated_attempt_cost_usd)
+                ) > Decimal(str(budget_usd)):
                     reason = ExperimentStop.BUDGET_LIMIT
                     break
                 clip = clips[trial.dataset, trial.case_id]
                 request = _request(trial, clip, plan)
-                _execute(root, clip, request, executor)
+                active = ACTIVE_SPENDING.get()
+                attempt_started = False
+                try:
+                    if active is not None:
+                        active.guard.preflight(request, plan.experiment_id)
+                    attempt_started = True
+                    _execute(root, clip, request, executor)
+                except SpendingBlocked:
+                    dispatched += int(attempt_started)
+                    reason = (
+                        active.guard.stop_reason() or ExperimentStop.BUDGET_LIMIT
+                        if active
+                        else ExperimentStop.BUDGET_LIMIT
+                    )
+                    reports[index] = _read_trial(root, trial, clip, request, plan, mode)
+                    break
                 dispatched += 1
                 reports[index] = _read_trial(root, trial, clip, request, plan, mode)
                 _save_report(root, plan, reports, reason, dispatched)
+                if active is not None:
+                    spending_stop = active.guard.stop_reason()
+                    if spending_stop is not None:
+                        reason = spending_stop
+                        break
             if any(a.cost_usd is None for report in reports for a in report.attempts):
                 reason = ExperimentStop.RECONCILIATION_REQUIRED
             elif any(a.route_changed for report in reports for a in report.attempts):

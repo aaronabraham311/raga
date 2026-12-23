@@ -18,6 +18,7 @@ from evals.schemas import (
     TranscriptionProgram,
     TrialRequest,
 )
+from evals.spending.guard import SpendingBlocked, sandbox_allowance
 from evals.transcription_audio import listening_excerpt
 from evals.transcription_model import provider_request, send_request
 from evals.transcription_program import run_cell, save_cell, save_program, start_program
@@ -348,10 +349,16 @@ class TranscriptionExecutor:
         started = time.monotonic() if autonomous else None
         result = None
         try:
-            with open_clip(factory, request.sandbox_audio, trace=trace) as sandbox:
+            with (
+                sandbox_allowance(request, trace.path) as allowance,
+                open_clip(factory, request.sandbox_audio, trace=trace) as sandbox,
+            ):
+                allowance.created(sandbox.sandbox_id)
                 result = self._loop(
                     request, trace, sandbox, program=program, deadline=deadline
                 )
+        except SpendingBlocked:
+            raise
         except TimeoutError:
             result = _failure(request.job, ErrorCode.TIMEOUT, "sandbox timed out")
         except Exception:
@@ -452,6 +459,21 @@ class TranscriptionExecutor:
                 return _failure(
                     request.job, ErrorCode.TIMEOUT, "deadline elapsed before transport"
                 )
+            try:
+                archive.authorize_send(request)
+            except SpendingBlocked:
+                archive.save_turn(
+                    TranscriptionTurn(
+                        usage=ModelUsage(
+                            input_tokens=0,
+                            output_tokens=0,
+                            reasoning_tokens=0,
+                            cost_usd=0,
+                        ),
+                        error="spending check blocked transport",
+                    )
+                )
+                raise
             try:
                 response = (
                     self.transport(body, timeout_s)
