@@ -187,6 +187,16 @@ def test_single_model_request_and_recording(tmp_path):
     ).read_text() == "synthetic-envelope"
 
 
+def test_model_default_omits_reasoning_from_provider_request(tmp_path):
+    transport = Transport(response())
+    _, adapter = model(tmp_path, transport, reasoning_effort=None)
+    adapter("Synthetic prompt", synthetic_wav(), 16384)
+    body = next(body for path, body in transport.calls if path == "responses")
+    assert "reasoning" not in body
+    receipt = json.loads((tmp_path / "attempt/requests/job-test-00.json").read_text())
+    assert receipt["config"]["reasoning_effort"] is None
+
+
 def test_configured_effort_tokens_and_text_only_input(tmp_path):
     transport = Transport(response())
     _, adapter = model(tmp_path, transport, reasoning_effort="medium")
@@ -200,6 +210,24 @@ def test_configured_effort_tokens_and_text_only_input(tmp_path):
     record = json.loads((tmp_path / "attempt/requests/job-test-00.json").read_text())
     assert "only" not in record["provider_rule"]
     assert record["provider_rule"] == body["provider"]
+
+
+def test_verified_routes_are_applied_to_actual_provider_request(tmp_path):
+    transport = Transport(response())
+    adapter = OpenRouterPythonModel(
+        config=ModelConfig(model_id="test/selected"),
+        request_prefix="route-check",
+        folder=tmp_path / "attempt",
+        budget=Budget(tmp_path, 1, transport=transport),
+        catalog_entry=INFO,
+        transport=transport,
+        allowed_providers=["provider/region"],
+        ignored_providers=["provider/region/short"],
+    )
+    adapter("Synthetic", synthetic_wav(), 123)
+    body = transport.calls[-1][1]
+    assert body["provider"]["only"] == ["provider/region"]
+    assert body["provider"]["ignore"] == ["provider/region/short"]
 
 
 def test_incomplete_is_charged_but_not_executable(tmp_path):

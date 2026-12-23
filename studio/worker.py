@@ -26,8 +26,10 @@ from runner.tracing import redact
 from .enums import JobStatus
 from .files import read_regular
 from .jobs import Jobs, public_job
+from .preflight import IncompatibleGeneration, check_generation
 from .schemas import (
     GenerationConfiguration,
+    GenerationPreflight,
     Job,
     JobRequest,
     ProgressLog,
@@ -138,22 +140,24 @@ def execute_job(
         raise CorruptLibrary("Job recording changed")
     if cancelled():
         raise KeyboardInterrupt
+    routes = check_generation(
+        job.configuration.model,
+        job.configuration.arrangement,
+        library.source_audio(job.song_id),
+        partial(api, timeout=8),
+    )
     directory = library.root / "jobs" / job.id
     directory.mkdir(mode=0o700, exist_ok=True)
-    catalog = api("models")["data"]
+    catalog = [model.model_dump(mode="json") for model in routes.catalog.data]
     entry = next(
-        (row for row in catalog if row["id"] == job.configuration.model.model_id), None
+        row for row in catalog if row["id"] == job.configuration.model.model_id
     )
-    if entry is None:
-        raise ValueError("Configured model is absent from the current catalog")
-    if "audio" not in entry.get("architecture", {}).get("input_modalities", []):
-        raise ValueError(
-            "Choose a model with native audio input for the arrangement studio"
-        )
     (directory / "catalog.json").write_text(json.dumps(entry, indent=2))
     narrator, allocation = _create_narrator(library, job, catalog, cancelled, notify)
     request = OpenRouterPythonModel(
         config=job.configuration.model,
+        allowed_providers=routes.allowed,
+        ignored_providers=routes.ignored or None,
         request_prefix=job.id,
         folder=directory / "attempt",
         budget=Budget(
@@ -198,9 +202,11 @@ class GenerationWorker:
             ],
             None,
         ] = execute_job,
+        catalog_transport: Callable[[str], object] | None = None,
     ):
         self.library, self.settings, self.execute = library, settings, execute
         self.models = settings.models
+        self.catalog_transport = catalog_transport or partial(api, timeout=8)
         self.jobs = Jobs(library)
         self.revision = runtime_revision()
         self.stopping = threading.Event()
@@ -246,6 +252,11 @@ class GenerationWorker:
             raise Conflict("Generation worker is stopped")
         if submission.model not in self.models:
             raise ValueError("Choose an available model")
+        result = self.preflight(song_id, submission.model)
+        if not result.compatible:
+            raise IncompatibleGeneration(result.message)
+        if self.stopping.is_set():
+            raise Conflict("Generation worker is stopped")
         configuration = GenerationConfiguration(
             model=submission.model,
             arrangement=self.settings.arrangement,
@@ -255,6 +266,25 @@ class GenerationWorker:
         job = self.jobs.submit(song_id, submission, configuration)
         self.wake.set()
         return job
+
+    def preflight(self, song_id: str, model: ModelConfig) -> GenerationPreflight:
+        if model not in self.models:
+            raise IncompatibleGeneration(
+                "Choose an available model and reasoning level."
+            )
+        try:
+            check_generation(
+                model,
+                self.settings.arrangement,
+                self.library.source_audio(song_id),
+                self.catalog_transport,
+            )
+        except IncompatibleGeneration as exc:
+            return GenerationPreflight(compatible=False, message=str(exc))
+        return GenerationPreflight(
+            compatible=True,
+            message="No known incompatibilities found. Provider availability and arrangement quality can still vary.",
+        )
 
     def get(self, job_id: str) -> Job:
         job = public_job(self.jobs.get(job_id))

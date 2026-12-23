@@ -177,6 +177,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/songs/{song_id}/preflight": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Preflight */
+        post: operations["generationPreflight"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -291,6 +308,13 @@ export interface components {
             /** Runtime Revision */
             runtime_revision: string;
         };
+        /** GenerationPreflight */
+        GenerationPreflight: {
+            /** Compatible */
+            compatible: boolean;
+            /** Message */
+            message: string;
+        };
         GuitarEvent: [
             number,
             number,
@@ -391,7 +415,7 @@ export interface components {
              * Reasoning Effort
              * @default low
              */
-            reasoning_effort: string;
+            reasoning_effort: string | null;
         };
         /** NarrationConfig */
         NarrationConfig: {
@@ -465,6 +489,10 @@ export interface components {
             name: string;
             /** Start */
             start: number;
+        };
+        /** PreflightRequest */
+        PreflightRequest: {
+            model: components["schemas"]["ModelConfig"];
         };
         /** ProgressMessage */
         ProgressMessage: {
@@ -1371,6 +1399,68 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Job"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    generationPreflight: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                song_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PreflightRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GenerationPreflight"];
                 };
             };
             /** @description Forbidden */

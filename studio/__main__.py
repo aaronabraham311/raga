@@ -8,6 +8,7 @@ import uvicorn
 from runner.arrangement.schemas import ModelConfig
 
 from .api import create_app
+from .catalog import available_models
 from .database import check_database
 from .files import read_regular
 from .jobs import Jobs
@@ -105,6 +106,11 @@ def main() -> None:
                 generation = WorkerSettings(
                     models=[ModelConfig(model_id=arguments.model)]
                 )
+            elif arguments.command == "start" and os.environ.get("OPENROUTER_API_KEY"):
+                try:
+                    generation = WorkerSettings(models=available_models())
+                except (OSError, ValueError) as exc:
+                    print(f"Generation catalog unavailable: {exc}", flush=True)
             if generation is not None and not os.environ.get("OPENROUTER_API_KEY"):
                 parser.error("Set OPENROUTER_API_KEY before enabling remote generation")
             web = arguments.command == "start" or arguments.web

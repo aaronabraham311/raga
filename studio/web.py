@@ -24,11 +24,14 @@ from runner.arrangement.schemas import ModelConfig
 from runner.arrangement.studio_tools import MAX_SCORE_BYTES
 
 from .jobs import ACTIVE, Jobs, public_job
+from .preflight import IncompatibleGeneration, PreflightUnavailable
 from .schemas import (
     ApiError,
+    GenerationPreflight,
     Job,
     JobRequest,
     JobSummary,
+    PreflightRequest,
     SongDetail,
     StudioCapabilities,
 )
@@ -42,6 +45,7 @@ class JobService(Protocol):
     offline_fixture: bool
 
     def submit(self, song_id: str, submission: JobRequest) -> Job: ...
+    def preflight(self, song_id: str, model: ModelConfig) -> GenerationPreflight: ...
     def get(self, job_id: str) -> Job: ...
     def cancel(self, job_id: str) -> Job: ...
     def watch(self, job_id: str) -> AbstractContextManager[asyncio.Event]: ...
@@ -107,7 +111,25 @@ def web_router(imports: bool) -> APIRouter:
         if submission.model not in service.models:
             raise HTTPException(422, "Choose an available model")
         request.app.state.library.get_song(song_id)
-        return service.submit(song_id, submission)
+        try:
+            return service.submit(song_id, submission)
+        except IncompatibleGeneration as exc:
+            raise HTTPException(422, str(exc)) from exc
+        except PreflightUnavailable as exc:
+            raise HTTPException(503, str(exc)) from exc
+
+    @router.post("/songs/{song_id}/preflight", operation_id="generationPreflight")
+    def preflight(
+        song_id: str, submission: PreflightRequest, request: Request
+    ) -> GenerationPreflight:
+        service = worker(request)
+        if submission.model not in service.models:
+            raise HTTPException(422, "Choose an available model and reasoning level.")
+        request.app.state.library.get_song(song_id)
+        try:
+            return service.preflight(song_id, submission.model)
+        except PreflightUnavailable as exc:
+            raise HTTPException(503, str(exc)) from exc
 
     @router.get("/jobs", operation_id="listJobs")
     def list_jobs(
