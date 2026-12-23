@@ -72,7 +72,7 @@ def submit_bytes(
             digest = hashlib.file_digest(stream, "sha256").hexdigest()
         result = AcceptedPerformance.model_validate(
             dict(
-                schema_version=1,
+                schema_version=2,
                 audio_file=PerformanceArtifact.GUITAR,
                 audio_sha256=digest,
                 score=submission.model_dump(exclude={"events"}),

@@ -2,6 +2,7 @@ import json
 
 import pytest
 
+from runner.arrangement.parsers import parse_accepted_result
 from runner.arrangement.performance import submit_bytes
 
 
@@ -19,11 +20,16 @@ from runner.arrangement.performance import submit_bytes
     ],
 )
 def test_event_submission_rejects_chart_fields(tmp_path, field, value):
-    score = dict(capo=0, guide="Synthetic", events=[[0, 1, 0, 0.2, 0.5]])
+    score = dict(
+        measures=[dict(start=0, end=1, numerator=4, denominator=4)],
+        capo=0,
+        guide="Synthetic",
+        events=[[0, 1, 0, 0.2, 0.5]],
+    )
     score[field] = value
     target = tmp_path / "prior.wav"
     target.write_bytes(b"saved")
-    with pytest.raises(ValueError, match="only events, capo and guide"):
+    with pytest.raises(ValueError, match="only events, capo, guide and measures"):
         submit_bytes(json.dumps(score).encode(), 1, target)
     assert target.read_bytes() == b"saved"
 
@@ -33,9 +39,33 @@ def test_event_submission_rejects_chart_fields(tmp_path, field, value):
     [
         ([], "should be an object"),
         ({"capo": 0, "guide": "Synthetic"}, "timed guitar events"),
-        ({"capo": True, "guide": "Synthetic", "events": [[0, 1, 0, 0.2, 0.5]]}, "capo"),
-        ({"capo": 0, "guide": " ", "events": [[0, 1, 0, 0.2, 0.5]]}, "guide"),
-        ({"capo": 0, "guide": "Synthetic", "events": "invalid"}, "array"),
+        (
+            {
+                "measures": [dict(start=0, end=1, numerator=4, denominator=4)],
+                "capo": True,
+                "guide": "Synthetic",
+                "events": [[0, 1, 0, 0.2, 0.5]],
+            },
+            "capo",
+        ),
+        (
+            {
+                "measures": [dict(start=0, end=1, numerator=4, denominator=4)],
+                "capo": 0,
+                "guide": " ",
+                "events": [[0, 1, 0, 0.2, 0.5]],
+            },
+            "guide",
+        ),
+        (
+            {
+                "measures": [dict(start=0, end=1, numerator=4, denominator=4)],
+                "capo": 0,
+                "guide": "Synthetic",
+                "events": "invalid",
+            },
+            "array",
+        ),
     ],
 )
 def test_invalid_event_document_preserves_previous_render(tmp_path, score, message):
@@ -68,7 +98,12 @@ def test_invalid_event_document_preserves_previous_render(tmp_path, score, messa
 def test_precise_field_errors_keep_original_event_indices(tmp_path, event, field):
     # Invalid event follows a later (valid) note: validation refers to input order.
     data = json.dumps(
-        dict(capo=2, guide="Test", events=[[0.8, 6, 2, 0.1, 0.8], event])
+        dict(
+            measures=[dict(start=0, end=1, numerator=4, denominator=4)],
+            capo=2,
+            guide="Test",
+            events=[[0.8, 6, 2, 0.1, 0.8], event],
+        )
     ).encode()
     with pytest.raises(ValueError, match=rf"events\[1\]\.{field}"):
         submit_bytes(data, 1, tmp_path / "guitar.wav")
@@ -85,7 +120,9 @@ def test_invalid_json_does_not_render(tmp_path, data):
 def test_legacy_integral_float_positions_and_optional_capo(tmp_path):
     data = json.dumps(
         dict(
-            guide="Let ring", events=[[0.5, 1.0, 3.0, 0.8, 0.5], [0, 2, 3.0, 0.2, 0.5]]
+            measures=[dict(start=0, end=1, numerator=4, denominator=4)],
+            guide="Let ring",
+            events=[[0.5, 1.0, 3.0, 0.8, 0.5], [0, 2, 3.0, 0.2, 0.5]],
         )
     ).encode()
     result = submit_bytes(data, 1, tmp_path / "guitar.wav")
@@ -94,3 +131,81 @@ def test_legacy_integral_float_positions_and_optional_capo(tmp_path):
     assert (
         result.events[-1][3] == 0.8
     )  # Render ends at recording EOF; request remains intact.
+    assert len(result.score.measures) == 1
+
+
+def test_measures_survive_publication_without_changing_audio(tmp_path):
+    score: dict[str, object] = dict(
+        measures=[dict(start=0, end=1, numerator=4, denominator=4)],
+        guide="Synthetic",
+        events=[[0, 1, 0, 0.2, 0.5]],
+    )
+    original = submit_bytes(json.dumps(score).encode(), 4, tmp_path / "old.wav")
+    score["measures"] = [
+        dict(start=0.25, end=1.75, numerator=3, denominator=4),
+        dict(start=1.75, end=3.5, numerator=7, denominator=8),
+        dict(start=3.75, end=4, numerator=4, denominator=4),
+    ]
+    result = submit_bytes(json.dumps(score).encode(), 4, tmp_path / "new.wav")
+    reopened = parse_accepted_result(result.model_dump_json().encode())
+    assert reopened.score.model_dump()["measures"] == score["measures"]
+    assert original.audio_sha256 == result.audio_sha256
+    assert (tmp_path / "old.wav").read_bytes() == (tmp_path / "new.wav").read_bytes()
+
+
+@pytest.mark.parametrize(
+    "measures",
+    [
+        [],
+        [dict(start=0, end=0, numerator=4, denominator=4)],
+        [dict(start=1, end=0.5, numerator=4, denominator=4)],
+        [dict(start=-0.5, end=1, numerator=4, denominator=4)],
+        [dict(start=0, end=2, numerator=4, denominator=4)],
+        [dict(start=0, end=1, numerator=0, denominator=4)],
+        [dict(start=0, end=1, numerator=4, denominator=3)],
+        [dict(start=0, end=1, numerator=True, denominator=4)],
+        [dict(start=0, end=1, numerator=4, denominator=True)],
+        [dict(start=float("nan"), end=1, numerator=4, denominator=4)],
+        [dict(start=0, end=float("inf"), numerator=4, denominator=4)],
+        [
+            dict(start=0, end=0.6, numerator=4, denominator=4),
+            dict(start=0.5, end=1, numerator=4, denominator=4),
+        ],
+        [
+            dict(start=0.5, end=1, numerator=4, denominator=4),
+            dict(start=0, end=0.5, numerator=4, denominator=4),
+        ],
+    ],
+)
+def test_invalid_measure_timing_preserves_previous_render(tmp_path, measures):
+    score = dict(guide="Synthetic", events=[[0, 1, 0, 0.2, 0.5]], measures=measures)
+    target = tmp_path / "prior.wav"
+    target.write_bytes(b"saved")
+    with pytest.raises(ValueError, match="measures"):
+        submit_bytes(json.dumps(score).encode(), 1, target)
+    assert target.read_bytes() == b"saved"
+
+
+def test_accepted_result_rechecks_measure_bounds(tmp_path):
+    result = submit_bytes(
+        b'{"guide": "Synthetic", "events": [[0, 1, 0, 0.2, 0.5]], "measures": [{"start": 0, "end": 1, "numerator": 4, "denominator": 4}]}',
+        1,
+        tmp_path / "guitar.wav",
+    ).model_dump()
+    result["score"]["measures"] = [dict(start=0, end=2, numerator=4, denominator=4)]
+    with pytest.raises(ValueError, match="measures"):
+        parse_accepted_result(json.dumps(result).encode())
+
+
+def test_measures_are_required_in_submissions_and_saved_results(tmp_path):
+    payload: dict[str, object] = dict(guide="Synthetic", events=[[0, 1, 0, 0.2, 0.5]])
+    with pytest.raises(ValueError, match="measures: Field required"):
+        submit_bytes(json.dumps(payload).encode(), 1, tmp_path / "missing.wav")
+    assert not (tmp_path / "missing.wav").exists()
+    payload["measures"] = [dict(start=0, end=1, numerator=4, denominator=4)]
+    result = submit_bytes(
+        json.dumps(payload).encode(), 1, tmp_path / "guitar.wav"
+    ).model_dump()
+    del result["score"]["measures"]
+    with pytest.raises(ValueError, match="Invalid or unsupported"):
+        parse_accepted_result(json.dumps(result).encode())

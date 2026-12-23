@@ -29,8 +29,8 @@
             "$ref": "#/components/schemas/RenderMetrics"
           },
           "schema_version": {
-            "maximum": 1.0,
-            "minimum": 1.0,
+            "maximum": 2.0,
+            "minimum": 2.0,
             "title": "Schema Version",
             "type": "integer"
           },
@@ -496,12 +496,57 @@
             "pattern": "\\S",
             "title": "Guide",
             "type": "string"
+          },
+          "measures": {
+            "items": {
+              "$ref": "#/components/schemas/PerformanceMeasure"
+            },
+            "maxItems": 10000,
+            "minItems": 1,
+            "title": "Measures",
+            "type": "array"
           }
         },
         "required": [
-          "guide"
+          "guide",
+          "measures"
         ],
         "title": "PerformanceGuide",
+        "type": "object"
+      },
+      "PerformanceMeasure": {
+        "additionalProperties": false,
+        "properties": {
+          "denominator": {
+            "maximum": 64.0,
+            "minimum": 1.0,
+            "title": "Denominator",
+            "type": "integer"
+          },
+          "end": {
+            "exclusiveMinimum": 0.0,
+            "title": "End",
+            "type": "number"
+          },
+          "numerator": {
+            "maximum": 32.0,
+            "minimum": 1.0,
+            "title": "Numerator",
+            "type": "integer"
+          },
+          "start": {
+            "minimum": 0.0,
+            "title": "Start",
+            "type": "number"
+          }
+        },
+        "required": [
+          "start",
+          "end",
+          "numerator",
+          "denominator"
+        ],
+        "title": "PerformanceMeasure",
         "type": "object"
       },
       "RenderMetrics": {

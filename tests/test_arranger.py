@@ -86,7 +86,10 @@ def test_loop_feedback_submission_and_teardown(tmp_path, monkeypatch):
         ]
     )
     score = dict(
-        capo=0, guide="Test", events=[[i * 0.09, 1, 0, 0.05, 0.5] for i in range(10)]
+        measures=[dict(start=0, end=1, numerator=4, denominator=4)],
+        capo=0,
+        guide="Test",
+        events=[[i * 0.09, 1, 0, 0.05, 0.5] for i in range(10)],
     )
 
     class Studio:
@@ -305,7 +308,14 @@ def test_valid_event_submission_has_no_note_count_or_coverage_threshold(
             return 0, "", {"submit": "part.json"}
 
         def artifact(self, path):
-            return json.dumps(dict(capo=0, guide="Synthetic", events=events)).encode()
+            return json.dumps(
+                dict(
+                    measures=[dict(start=0, end=1, numerator=4, denominator=4)],
+                    capo=0,
+                    guide="Synthetic",
+                    events=events,
+                )
+            ).encode()
 
     def request(*args):
         calls.append(args)
@@ -357,7 +367,12 @@ def test_recovery_replays_current_feedback_and_preserves_original_records(
 
         def artifact(self, path):
             return json.dumps(
-                dict(capo=0, guide="Synthetic", events=[[0, 1, 0, 0.2, 0.5]])
+                dict(
+                    measures=[dict(start=0, end=1, numerator=4, denominator=4)],
+                    capo=0,
+                    guide="Synthetic",
+                    events=[[0, 1, 0, 0.2, 0.5]],
+                )
             ).encode()
 
     def request(text, packet, tokens):
@@ -393,7 +408,12 @@ def test_failed_publication_does_not_end_model_session(tmp_path, monkeypatch):
     sandbox = Sandbox()
     folder = tmp_path / "attempt"
     calls = []
-    document = dict(capo=0, guide="Test", events=[[0, 1, 0, 0.2, 0.5]])
+    document = dict(
+        measures=[dict(start=0, end=1, numerator=4, denominator=4)],
+        capo=0,
+        guide="Test",
+        events=[[0, 1, 0, 0.2, 0.5]],
+    )
 
     class Studio:
         def __init__(self, remote):
@@ -562,7 +582,12 @@ def test_published_result_survives_cleanup_failure(tmp_path, monkeypatch):
 
         def artifact(self, path):
             return json.dumps(
-                dict(capo=0, guide="Synthetic", events=[[0, 1, 0, 0.2, 0.5]])
+                dict(
+                    measures=[dict(start=0, end=1, numerator=4, denominator=4)],
+                    capo=0,
+                    guide="Synthetic",
+                    events=[[0, 1, 0, 0.2, 0.5]],
+                )
             ).encode()
 
     monkeypatch.setattr(arranger, "ModalStudio", Studio)

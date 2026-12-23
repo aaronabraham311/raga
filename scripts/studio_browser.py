@@ -9,7 +9,11 @@ import uvicorn
 from scipy.io import wavfile
 
 from runner.arrangement.performance import publish_result
-from runner.arrangement.schemas import ModelConfig, PerformanceSubmission
+from runner.arrangement.schemas import (
+    ModelConfig,
+    PerformanceMeasure,
+    PerformanceSubmission,
+)
 from scripts.studio_worker_fixture import MODELS, fixture_job
 from studio.api import create_app
 from studio.schemas import WorkerSettings
@@ -50,6 +54,21 @@ def seed(library: Library, root: Path) -> None:
                     else [(3, 2, 0.65), (1, 0, 0.4)]
                     if step % 2
                     else [(4, 2, 0.75), (2, 1, 0.6)]
+                )
+            ],
+            measures=[
+                PerformanceMeasure(
+                    start=start, end=end, numerator=numerator, denominator=denominator
+                )
+                for start, end, numerator, denominator in (
+                    (0.5, 2.0, 3, 4),
+                    (2.0, 4.0, 4, 4),
+                    (4.0, 5.75, 7, 8),
+                    (5.75, 8.0, 4, 4),
+                    (8.5, 10.0, 3, 4),
+                    (10.0, 12.0, 4, 4),
+                    (12.0, 14.0, 4, 4),
+                    (14.0, 15.5, 3, 4),
                 )
             ],
         )

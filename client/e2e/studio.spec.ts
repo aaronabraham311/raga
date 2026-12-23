@@ -46,11 +46,58 @@ test("find, switch and reopen a saved version without generating", async ({
     const download = await pending;
     expect(download.suggestedFilename()).toBe(file);
     const data = await readFile(await download.path());
-    if (file.endsWith("json"))
+    if (file.endsWith("json")) {
       expect(JSON.parse(data.toString()).score.capo).toBe(0);
-    else expect(data.subarray(0, 4).toString()).toBe("RIFF");
+      expect(JSON.parse(data.toString()).schema_version).toBe(2);
+      expect(JSON.parse(data.toString()).score.measures).toHaveLength(8);
+    } else expect(data.subarray(0, 4).toString()).toBe("RIFF");
   }
   expect(writes).toEqual([]);
+});
+
+test("saved measures follow seeks, changing meter, gaps, loops and version changes", async ({
+  page,
+}) => {
+  await openSong(page);
+  const position = page.getByTestId("measure-position");
+  await expect(position).toHaveText("Before first measure");
+  await page.getByLabel("Jump to measure").selectOption("1");
+  expect(await clock(page)).toBe(2);
+  await expect(position).toHaveText("Measure 2 of 8 · 4/4");
+  await seek(page).fill("4");
+  await expect(position).toHaveText("Measure 3 of 8 · 7/8");
+  const bar = page.locator(".measure-lines i").filter({ hasText: "3" });
+  await expect(bar).toHaveCSS("left", "0px");
+  await seek(page).fill("8.25");
+  await expect(position).toHaveText("Between measures");
+  await seek(page).fill("16");
+  await expect(position).toHaveText("After last measure");
+  await expect(page.locator(".measure-lines i")).toHaveCount(0);
+  await seek(page).fill("3.85");
+  await button(page, "Loop").click();
+  await page.getByLabel("Start", { exact: true }).fill("3.8");
+  await page.getByLabel("End", { exact: true }).fill("4.3");
+  await button(page, "Apply loop").click();
+  await page.getByLabel("Playback speed").selectOption("0.75");
+  await button(page, "Play").click();
+  await expect(position).toHaveText("Measure 3 of 8 · 7/8");
+  await expect(position).toHaveText("Measure 2 of 8 · 4/4");
+  await button(page, "Pause").click();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByLabel("Jump to measure").selectOption("4");
+  expect(await clock(page)).toBe(8.5);
+  await expect(position).toHaveText("Measure 5 of 8 · 3/4");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    390,
+  );
+  await page.reload();
+  await expect(page.getByLabel("Jump to measure")).toBeEnabled();
+  await page.getByLabel("Arrangement version").selectOption({ index: 0 });
+  await expect(position).toHaveText("Before first measure");
+  await expect(page.getByLabel("Jump to measure")).toBeVisible();
+  await page.getByLabel("Jump to measure").selectOption("2");
+  await expect(position).toHaveText("Measure 3 of 8 · 7/8");
+  await expect(button(page, "Play")).toBeEnabled();
 });
 
 test("both decoded tracks share the playhead through mix, seek, loop, rate and end changes", async ({

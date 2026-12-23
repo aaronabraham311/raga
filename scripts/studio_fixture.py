@@ -30,7 +30,7 @@ def main() -> None:
             )
         bundle = Path(temporary) / "song_version"
         publish_result(
-            b'{"guide":"Synthetic offline fixture", "events":[[0.1,1,0,0.3,0.5]]}',
+            b'{"guide": "Synthetic offline fixture", "events": [[0.1, 1, 0, 0.3, 0.5]], "measures": [{"start": 0, "end": 1, "numerator": 4, "denominator": 4}]}',
             1,
             bundle,
         )

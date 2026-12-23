@@ -3,7 +3,12 @@ import re
 from pydantic import ValidationError
 
 from .picked_guitar import RATE
-from .schemas import AcceptedPerformance, GuitarEvent, PerformanceSubmission
+from .schemas import (
+    AcceptedPerformance,
+    GuitarEvent,
+    PerformanceMeasure,
+    PerformanceSubmission,
+)
 from .studio_tools import MAX_SCORE_BYTES
 
 
@@ -43,7 +48,7 @@ def _submission_errors(exc: ValidationError) -> str:
                 field += f".{_EVENT_FIELDS[loc[2]]}"
         elif error["type"] == "extra_forbidden":
             # Avoid echoing arbitrary field names from untrusted submissions.
-            messages.append("Supply only events, capo and guide")
+            messages.append("Supply only events, capo, guide and measures")
             continue
         elif loc == ("events",) and error["type"] == "missing":
             messages.append("events: Supply timed guitar events")
@@ -70,6 +75,22 @@ def _check_event_bounds(events: list[GuitarEvent], capo: int, duration: float) -
             )
 
 
+def _check_measure_bounds(measures: list[PerformanceMeasure], duration: float) -> None:
+    previous_end = 0.0
+    for index, measure in enumerate(measures):
+        if measure.denominator & (measure.denominator - 1):
+            raise ValueError(f"measures[{index}].denominator: Must be a power of two")
+        if not measure.start < measure.end <= duration:
+            raise ValueError(
+                f"measures[{index}]: Require start < end <= recording duration"
+            )
+        if measure.start < previous_end:
+            raise ValueError(
+                f"measures[{index}]: Measures must be ordered and not overlap"
+            )
+        previous_end = measure.end
+
+
 def parse_submission(data: bytes, duration: float) -> PerformanceSubmission:
     if type(duration) not in (int, float) or not 1 / RATE <= duration <= 900:
         raise ValueError("Duration must be at least one sample and at most 900 seconds")
@@ -80,6 +101,7 @@ def parse_submission(data: bytes, duration: float) -> PerformanceSubmission:
     except ValidationError as exc:
         raise ValueError(_submission_errors(exc)) from None
     _check_event_bounds(submission.events, submission.capo, duration)
+    _check_measure_bounds(submission.measures, duration)
     return submission
 
 
@@ -89,6 +111,7 @@ def parse_accepted_result(data: bytes) -> AcceptedPerformance:
     except ValidationError as exc:
         raise ValueError("Invalid or unsupported accepted performance result") from exc
     _check_event_bounds(result.events, result.score.capo, result.metrics.duration)
+    _check_measure_bounds(result.score.measures, result.metrics.duration)
     if (
         not len(result.events)
         == result.metrics.valid_notes

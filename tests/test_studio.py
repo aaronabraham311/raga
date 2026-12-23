@@ -41,7 +41,7 @@ def saved(tmp_path):
         )
     bundle = tmp_path / "accepted"
     publish_result(
-        b'{"guide":"Synthetic fixture", "events":[[0.1, 1, 0, 0.3, 0.5]]}',
+        b'{"guide": "Synthetic fixture", "events": [[0.1, 1, 0, 0.3, 0.5]], "measures": [{"start": 0, "end": 1, "numerator": 4, "denominator": 4}]}',
         1,
         bundle,
     )
