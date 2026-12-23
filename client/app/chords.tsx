@@ -25,8 +25,7 @@ function Diagram({ change }: { change: Change }) {
       className="grip"
     >
       <title>
-        {shape} · {grip.code} · Saved frets ·{" "}
-        {fingers ? "Saved fingers" : "Finger numbers not saved"}
+        {shape} · {grip.code} · Saved frets{fingers ? " · Saved fingers" : ""}
       </title>
       <g fill="none" stroke="currentColor">
         {Array.from({ length: rows + 1 }, (_, i) => (
@@ -112,7 +111,6 @@ export const ChordSheet = memo(function ChordSheet({
             <figcaption>{change.shape}</figcaption>
             <Diagram change={change} />
             <code>{change.grip?.code}</code>
-            {!change.grip?.fingers && <small>Finger numbers not saved</small>}
           </figure>
         ))}
       </div>
@@ -211,9 +209,6 @@ export function Cue({
           <small>Now</small>
           <strong data-testid="shape">{current?.shape ?? "—"}</strong>
           {current?.grip && <code>{current.grip.code}</code>}
-          {current?.grip && !current.grip.fingers && (
-            <small>Finger numbers not saved</small>
-          )}
           <small>
             {current?.chord === "N"
               ? "No chord"

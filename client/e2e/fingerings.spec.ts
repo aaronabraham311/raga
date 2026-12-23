@@ -56,7 +56,15 @@ test("existing frets stay visible without invented finger numbers or shapes", as
   await expect(page.locator(".cue .grip")).toHaveAccessibleName(
     "Am low to high, mute, open, fret 2, fret 2, fret 1, open",
   );
-  await expect(page.locator(".cue")).toContainText("Finger numbers not saved");
+  await expect(page.locator(".cue .grip title")).toHaveText(
+    "Am · x02210 · Saved frets",
+  );
+  await expect(page.locator("body")).not.toContainText("Finger numbers not saved");
+  await page.emulateMedia({ media: "print" });
+  await expect(page.locator(".print-grips")).not.toContainText(
+    "Finger numbers not saved",
+  );
+  await page.emulateMedia({ media: "screen" });
   await page.getByRole("button", { name: /Measure 2 · C at/ }).click();
   await expect(page.getByTestId("shape")).toHaveText("C");
   await expect(page.locator(".cue")).toContainText("Shape unavailable");
