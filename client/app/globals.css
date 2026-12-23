@@ -174,10 +174,6 @@ header {
 .jobs-heading p {
   color: var(--dim);
 }
-.song-jobs h2 {
-  font-size: 20px;
-  margin-bottom: 16px;
-}
 .job-filters {
   margin-bottom: 28px;
 }
@@ -300,9 +296,6 @@ header {
   align-items: center;
   gap: 16px;
   padding-block: 20px;
-}
-.song-jobs {
-  padding-top: 28px;
 }
 @media (max-width: 600px) {
   .top:has(.studio-nav) {
