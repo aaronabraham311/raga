@@ -314,7 +314,7 @@ export interface components {
             /** Cost Usd */
             cost_usd?: number | null;
             /** Duration Seconds */
-            duration_seconds?: number | null;
+            duration_seconds: number;
             /** Id */
             id: string;
             /** Message */
@@ -360,7 +360,7 @@ export interface components {
             /** Created At */
             created_at: string;
             /** Duration Seconds */
-            duration_seconds?: number | null;
+            duration_seconds: number;
             /** Id */
             id: string;
             /** Message */

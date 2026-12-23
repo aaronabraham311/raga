@@ -29,6 +29,7 @@ test("progress keeps controls stable and respects reduced motion", async ({
     song_id: song.id,
     status: "running",
     billing_status: "not_started",
+    duration_seconds: 0,
     cancel_requested: false,
     activity: [
       { stage: "preparing", started_at: "2026-12-23T00:00:00Z" },

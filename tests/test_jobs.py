@@ -189,7 +189,7 @@ def test_real_worker_api_import_generate_reopen_and_no_duplicate_dispatch(
         assert saved["duration_seconds"] == elapsed
         summaries = {row["id"]: row for row in client.get("/api/v1/jobs").json()}
         assert summaries[job_id]["duration_seconds"] == elapsed
-        assert summaries[reused["id"]]["duration_seconds"] is None
+        assert summaries[reused["id"]]["duration_seconds"] == 0
         assert summaries[reused["id"]]["cost_usd"] == 0
         stream = client.get(job_url + "/events")
         assert stream.headers["content-type"].startswith("text/event-stream")
@@ -302,7 +302,7 @@ def test_restart_recovers_accepted_bundle_or_marks_interrupted_without_dispatch(
             )["elapsed_seconds"]
             assert recovered.duration_seconds == elapsed > 0
         else:
-            assert recovered.duration_seconds is None
+            assert recovered.duration_seconds == 0
         assert not calls
         assert library.get_song(song_id).version_count == int(accepted)
         assert jobs.claim() is None
@@ -313,7 +313,12 @@ def test_restart_recovers_accepted_bundle_or_marks_interrupted_without_dispatch(
 def test_recorded_duration_survives_unknown_billing_and_missing_attempt_log(tmp_path):
     library, song_id, jobs, config = setup_song(tmp_path)
     job = jobs.submit(song_id, request(), config)
+    assert job.duration_seconds == 0
     jobs.claim()
+    with library._write() as session:
+        row = session.get(JobRecord, job.id)
+        assert row is not None
+        row.duration_seconds = 180
     directory = jobs.directory(job.id)
     attempt = directory / "attempt/session.json"
     attempt.parent.mkdir(parents=True)
@@ -604,7 +609,7 @@ def test_job_list_is_paginated_active_first_and_survives_read_only_restart(tmp_p
             assert all(row["song_title"] == "Worker study" for row in summaries)
             assert summaries[0]["status"] == "queued"
             assert summaries[1]["message"] == "Could not finish"
-            assert all(row["duration_seconds"] is None for row in summaries)
+            assert all(row["duration_seconds"] == 0 for row in summaries)
             for row in summaries:
                 assert set(row) == {
                     "song_title",

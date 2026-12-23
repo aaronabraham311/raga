@@ -28,7 +28,13 @@ test("jobs table combines status filters and follows refreshed job outcomes", as
     cost_usd:
       status === "completed" ? 0.1234 : status === "cancelled" ? 0 : null,
     duration_seconds:
-      status === "completed" ? 125.8 : status === "failed" ? 17 : null,
+      status === "completed"
+        ? 125.8
+        : status === "failed"
+          ? 17
+          : status === "interrupted"
+            ? 180
+            : 0,
     cancel_requested: false,
   }));
   const submissions: string[] = [];
@@ -60,7 +66,8 @@ test("jobs table combines status filters and follows refreshed job outcomes", as
     table.getByRole("row", { name: new RegExp(name) }).locator("td.job-metric");
   await expect(metrics("completed study")).toHaveText(["$0.1234", "2:05"]);
   await expect(metrics("failed study")).toHaveText(["Unknown", "0:17"]);
-  await expect(metrics("cancelled study")).toHaveText(["$0.0000", "—"]);
+  await expect(metrics("cancelled study")).toHaveText(["$0.0000", "0:00"]);
+  await expect(metrics("interrupted study")).toHaveText(["—", "3:00"]);
   await expect(metrics("queued study")).toHaveText(["Pending", "Pending"]);
   await expect(metrics("running study")).toHaveText(["Pending", "Pending"]);
   await filter("Failed").check();

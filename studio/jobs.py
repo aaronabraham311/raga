@@ -159,6 +159,7 @@ class Jobs:
                 cancel_requested=False,
                 song_version_id=cached.id if cached else None,
                 cost_usd=0.0 if cached else None,
+                duration_seconds=0.0,
                 billing_status=BillingStatus.NOT_STARTED,
                 cleanup_confirmed=None,
                 message="Reused a saved version without inference" if cached else None,
@@ -259,7 +260,7 @@ class Jobs:
                 cost,
                 cleanup,
             )
-            if row.duration_seconds is None:
+            if duration is not None:
                 row.duration_seconds = duration
 
     def finish(
