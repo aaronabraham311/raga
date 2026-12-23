@@ -15,12 +15,14 @@ from evals import batch, experiment
 from evals.enums import ExecutionKind, ExperimentMode, ExperimentStop
 from evals.experiment import run_experiment
 from evals.experiment_plan import create_experiment_plan, trial_ledger
+from evals.parsers import parse_direct_revision
 from evals.schemas import ModelRoute, SharedTrialTrace
 from evals.transcription import (
     CANDIDATE_PATH,
     EXCERPT_PATH,
     TranscriptionExecutor,
     _listen,
+    instructions,
 )
 from evals.transcription_audio import listening_excerpt
 from evals.transcription_model import provider_request
@@ -32,6 +34,7 @@ from runner.enums import (
     ListeningSource,
     TraceEventKind,
     TranscriptionMode,
+    TranscriptionTask,
 )
 from runner.models import OpenRouterModel
 from runner.parsers import parse_prediction, parse_transcription_turn
@@ -1173,10 +1176,28 @@ def test_autonomous_failure_cleanup(transcription_plan, tmp_path, failure):
     )
 
 
+@pytest.mark.parametrize("mode", TranscriptionMode)
+@pytest.mark.parametrize("task", [TranscriptionTask.NOTES, TranscriptionTask.CHORDS])
+def test_prediction_example(transcription_plan, mode, task):
+    plan = _single(transcription_plan, mode=mode)
+    request = experiment._request(trial_ledger(plan)[0], plan.clips[0], plan)
+    job = request.job.model_copy(update={"task": task, "duration_s": 2.75})
+    text = instructions(request.model_copy(update={"job": job}))
+    raw = text.split("JSON example: ", 1)[1].splitlines()[0]
+    if mode == TranscriptionMode.DIRECT_MULTITURN:
+        raw = parse_direct_revision(raw).prediction.model_dump_json()
+    prediction = parse_prediction(job, raw)
+    assert len(prediction.events) == 1
+    assert prediction.events[0].end == job.duration_s
+    missing_task = json.loads(raw)
+    del missing_task["task"]
+    with pytest.raises(ValueError, match="union_tag_not_found"):
+        parse_prediction(job, json.dumps(missing_task))
+
+
 def test_autonomous_default_factory_uses_clean_persistent_modal(transcription_plan):
     from evals.experiment import _request
     from evals.experiment_plan import trial_ledger
-    from evals.transcription import instructions
 
     plan = _single(transcription_plan, mode=TranscriptionMode.AUTONOMOUS)
     request = _request(trial_ledger(plan)[0], plan.clips[0], plan)
