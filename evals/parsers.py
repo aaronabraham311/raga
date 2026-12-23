@@ -16,6 +16,7 @@ from evals.schemas import (
     ExperimentConfig,
     ExperimentPlan,
     MelodyReference,
+    NoteReferenceEvent,
     NotesReference,
     RecordingPrompts,
     Reference,
@@ -287,6 +288,78 @@ def parse_guitarset_reference(
         task=TranscriptionTask.CHORDS,
         events=tuple(events),
         unscored=tuple(unscored),
+    )
+
+
+def parse_guitarset_notes(
+    raw_json: bytes,
+    recording_id: str,
+    source_duration: float,
+    crop_start: float,
+    crop_duration: float,
+) -> NotesReference:
+    if not (
+        all(
+            math.isfinite(value)
+            for value in (source_duration, crop_start, crop_duration)
+        )
+        and source_duration > 0
+        and crop_start >= 0
+        and crop_duration > 0
+        and crop_start + crop_duration <= source_duration
+    ):
+        raise ValueError("invalid note source or crop duration")
+    jams = json.loads(raw_json)
+    metadata = jams["file_metadata"]
+    if metadata["title"] != recording_id:
+        raise ValueError("JAMS title does not match microphone recording")
+    if not math.isclose(
+        metadata["duration"], source_duration, rel_tol=0, abs_tol=0.001
+    ):
+        raise ValueError("JAMS duration does not match microphone recording")
+    tracks = [a for a in jams["annotations"] if a["namespace"] == "note_midi"]
+    if len(tracks) != 6:
+        raise ValueError("expected six GuitarSet note_midi tracks")
+    events = []
+    for track_index, track in enumerate(tracks):
+        for source_index, item in enumerate(track["data"]):
+            start = float(item["time"])
+            end = start + float(item["duration"])
+            pitch = float(item["value"])
+            if not (
+                math.isfinite(start)
+                and math.isfinite(end)
+                and math.isfinite(pitch)
+                and 0 <= pitch <= 127
+                and 0 <= start < end <= source_duration + 0.001
+            ):
+                raise ValueError("invalid GuitarSet note source interval")
+            if end <= crop_start or start >= crop_start + crop_duration:
+                continue
+            events.append(
+                NoteReferenceEvent(
+                    start=max(0.0, start - crop_start),
+                    end=min(crop_duration, end - crop_start),
+                    midi=pitch,
+                    source_start=start,
+                    source_end=end,
+                    track=track_index,
+                    source_index=source_index,
+                    onset_censored=start < crop_start,
+                    offset_censored=end > crop_start + crop_duration,
+                )
+            )
+    reference = NotesReference(
+        v=1, task=TranscriptionTask.NOTES, crop_start_s=crop_start, events=tuple(events)
+    )
+    return _validate_notes_reference(
+        TranscriptionJob(
+            v=1,
+            id="guitarset-notes",
+            task=TranscriptionTask.NOTES,
+            duration_s=crop_duration,
+        ),
+        reference,
     )
 
 

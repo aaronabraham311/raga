@@ -1,9 +1,9 @@
 import argparse
 import io
+import json
 import re
 import wave
 from pathlib import Path
-from uuid import uuid4
 
 from evals.enums import DatasetSplit
 from evals.manifest import (
@@ -13,7 +13,7 @@ from evals.manifest import (
     prepare_audio,
     validate_manifest,
 )
-from evals.parsers import parse_guitarset_reference
+from evals.parsers import parse_guitarset_notes, parse_guitarset_reference
 from evals.schemas import DatasetCase, DatasetManifest, ReferenceFile, SourceCrop
 from runner.enums import TranscriptionTask
 from runner.tracing import write_private_file
@@ -29,8 +29,15 @@ KNOWN_TIMING_ERRORS = {"04_BN3-154-E_comp", "04_Jazz1-200-B_comp"}
 
 
 def ingest_guitarset(
-    root: Path, recording_id: str, crop: SourceCrop, split: DatasetSplit
+    root: Path,
+    recording_id: str,
+    crop: SourceCrop,
+    split: DatasetSplit,
+    *,
+    task: TranscriptionTask = TranscriptionTask.CHORDS,
 ) -> DatasetManifest:
+    if task not in (TranscriptionTask.CHORDS, TranscriptionTask.NOTES):
+        raise ValueError("GuitarSet supports chords and notes")
     match = re.fullmatch(
         r"\d{2}_((?:BN|Funk|Jazz|Rock|SS)[123])-\d+-[A-G][#b]?_(?:comp|solo)",
         recording_id,
@@ -58,13 +65,19 @@ def ingest_guitarset(
         rate = wav.getframerate()
         source_duration = wav.getnframes() / rate
     audio = prepare_audio(source, crop)
-    reference = parse_guitarset_reference(
+    parser = (
+        parse_guitarset_notes
+        if task == TranscriptionTask.NOTES
+        else parse_guitarset_reference
+    )
+    reference = parser(
         jams, recording_id, source_duration, crop.start_frame / rate, audio.duration_s
     )
-    reference_id = f"performed-jams-sha256-{_sha256(jams)}"
+    prefix = "notes" if task == TranscriptionTask.NOTES else "performed"
+    reference_id = f"{prefix}-jams-sha256-{_sha256(jams)}"
     cases = existing.cases if existing is not None else ()
     for case in cases:
-        if case.recording_id != recording_id:
+        if case.recording_id != recording_id or case.task != task:
             continue
         if case.split != split or case.references[0].id != reference_id:
             raise ValueError("existing recording has a different split or JAMS source")
@@ -72,7 +85,19 @@ def ingest_guitarset(
             assert existing is not None
             return existing
 
-    case_id = uuid4().hex
+    case_id = _sha256(
+        json.dumps(
+            {
+                "source": _sha256(source),
+                "jams": _sha256(jams),
+                "crop": crop.model_dump(),
+                "split": split,
+                "task": task,
+                "release": RELEASE,
+            },
+            sort_keys=True,
+        ).encode()
+    )[:32]
     reference_path = f"{case_id}.reference.json"
     raw_reference = reference.model_dump_json(indent=2) + "\n"
     case = DatasetCase(
@@ -84,7 +109,7 @@ def ingest_guitarset(
         source_path=source_path,
         source_sha256=_sha256(source),
         crop=crop,
-        task=TranscriptionTask.CHORDS,
+        task=task,
         prepared_pcm_sha256=audio.pcm_sha256,
         references=(
             ReferenceFile(
@@ -98,7 +123,11 @@ def ingest_guitarset(
         v=1,
         dataset="GuitarSet",
         release=RELEASE,
-        manifest_version=uuid4().hex,
+        manifest_version=_sha256(
+            json.dumps(
+                [c.model_dump(mode="json") for c in (*cases, case)], sort_keys=True
+            ).encode()
+        )[:32],
         provenance=PROVENANCE,
         usage_rights=USAGE_RIGHTS,
         preprocessing_version=1,
@@ -128,6 +157,12 @@ def main() -> None:
     parser.add_argument("--start-frame", type=int, required=True)
     parser.add_argument("--end-frame", type=int, required=True)
     parser.add_argument(
+        "--task",
+        type=TranscriptionTask,
+        choices=(TranscriptionTask.CHORDS, TranscriptionTask.NOTES),
+        default=TranscriptionTask.CHORDS,
+    )
+    parser.add_argument(
         "--split",
         type=DatasetSplit,
         choices=list(DatasetSplit),
@@ -135,7 +170,9 @@ def main() -> None:
     )
     args = parser.parse_args()
     crop = SourceCrop(start_frame=args.start_frame, end_frame=args.end_frame)
-    manifest = ingest_guitarset(args.root, args.recording_id, crop, args.split)
+    manifest = ingest_guitarset(
+        args.root, args.recording_id, crop, args.split, task=args.task
+    )
     print(f"Validated {len(manifest.cases)} case(s) in {args.root / 'manifest.json'}")
 
 
