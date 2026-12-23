@@ -8,6 +8,7 @@ from evals.experiment_plan import create_experiment_plan, trial_ledger
 from evals.parsers import parse_experiment_plan
 from evals.pilot import create_pilot_plan
 from evals.schemas import ModelRoute, TrialRequest, TrialResponse
+from evals.transcription import TranscriptionExecutor
 from runner.enums import ResultStatus, TranscriptionTask
 from runner.schemas import (
     ChordEvent,
@@ -45,7 +46,7 @@ class OfflineMock:
 
 def main(argv: list[str]) -> None:
     parser = argparse.ArgumentParser(
-        description="Freeze and replay private experiment trials; no live provider dispatch."
+        description="Freeze, preview, execute and replay private experiment trials."
     )
     commands = parser.add_subparsers(dest="command", required=True)
     configure = commands.add_parser(
@@ -63,7 +64,7 @@ def main(argv: list[str]) -> None:
             "Condition text in a recording prompt file overrides common text.\n"
             "Freeze after editing or committing. Changes to frozen inputs or code\n"
             "require a new plan and run directory. Keep private files under runs/\n"
-            "and datasets/. Provider execution requires the RAG-35 executor."
+            "and datasets/. Provider routes require a capability snapshot and explicit transfer permissions."
         ),
     )
     configure.add_argument("config", type=Path, help="JSON ExperimentConfig.")
@@ -96,19 +97,29 @@ def main(argv: list[str]) -> None:
     )
     experiment = commands.add_parser(
         "experiment",
-        help="Preview, mock, replay or score a frozen plan offline.",
+        help="Preview, execute, mock, replay or score a frozen plan.",
         description="Use the original local audio, references and source revision. Completed predictions are never dispatched again, including after grading failures.",
     )
     experiment.add_argument("plan", type=Path)
     experiment.add_argument("root", type=Path)
     experiment.add_argument(
         "--mode",
-        choices=["preview", "mock", "replay", "score-only"],
+        choices=["preview", "run", "mock", "replay", "score-only"],
         default="preview",
-        help="preview makes no inference; mock uses constant no-chord/empty-note responses at zero cost; replay reads saved grades; score-only rebuilds grades from saved predictions.",
+        help="run dispatches provider requests with explicit budget and transfer permissions; preview makes no inference; mock uses constant zero-cost responses; replay reads saved grades; score-only rebuilds grades from saved predictions.",
     )
     experiment.add_argument(
-        "--stop-after", type=int, help="Maximum new mock attempts this invocation."
+        "--budget-usd",
+        type=float,
+        help="Explicit approved model budget for provider execution; excludes sandbox charges.",
+    )
+    experiment.add_argument(
+        "--estimated-attempt-cost-usd",
+        type=float,
+        help="Conservative reservation per trial, including all agent turns.",
+    )
+    experiment.add_argument(
+        "--stop-after", type=int, help="Maximum new attempts this invocation."
     )
     experiment.add_argument(
         "--retry-failed",
@@ -164,13 +175,20 @@ def main(argv: list[str]) -> None:
                 raise ValueError("duplicate reconciliation")
             reconciliations[attempt_id] = float(cost)
         mock = args.mode == "mock"
+        provider = args.mode == "run"
         report = run_experiment(
             args.root,
             plan,
-            mode=ExperimentMode.RUN if mock else ExperimentMode(args.mode),
-            executor=OfflineMock() if mock else None,
-            budget_usd=1.0 if mock else None,
-            estimated_attempt_cost_usd=0.01 if mock else None,
+            mode=ExperimentMode.RUN if mock or provider else ExperimentMode(args.mode),
+            executor=OfflineMock()
+            if mock
+            else TranscriptionExecutor()
+            if provider
+            else None,
+            budget_usd=1.0 if mock else args.budget_usd,
+            estimated_attempt_cost_usd=0.01
+            if mock
+            else args.estimated_attempt_cost_usd,
             max_trials=args.stop_after,
             retry_failed=args.retry_failed,
             reconciliations=reconciliations,

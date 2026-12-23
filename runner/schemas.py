@@ -6,6 +6,7 @@ from pydantic import (
     BaseModel,
     ConfigDict,
     Field,
+    RootModel,
     model_validator,
 )
 
@@ -13,6 +14,8 @@ from runner.enums import (
     AgentInputMode,
     AgentTool,
     ErrorCode,
+    ListeningSource,
+    ProviderDataCollection,
     ResultStatus,
     RunEnvironment,
     TraceEventKind,
@@ -78,6 +81,16 @@ class ChordPrediction(VersionedModel):
     def require_contiguous_chords(self) -> Self:
         _validate_timeline(self.events, contiguous=True)
         return self
+
+
+class ChordOnsets(
+    RootModel[
+        Annotated[
+            tuple[tuple[Annotated[float, Field(ge=0)], str], ...], Field(min_length=1)
+        ]
+    ]
+):
+    model_config = ConfigDict(strict=True, frozen=True, allow_inf_nan=False)
 
 
 class MelodyPrediction(VersionedModel):
@@ -163,6 +176,47 @@ class ModelTurn(SchemaModel):
     usage: ModelUsage
     error: str | None = None
     model_response: ModelResponseMetadata | None = None
+
+
+class RouteCapabilities(SchemaModel):
+    model: str = Field(min_length=1)
+    provider: str = Field(min_length=1)
+    native_audio: bool
+    tools: bool
+    reasoning_efforts: tuple[str, ...]
+    max_output_tokens: int = Field(ge=16)
+    responses_api: bool = True
+    source: str = Field(min_length=1)
+
+
+class ProviderRouting(SchemaModel):
+    only: tuple[str, ...]
+    allow_fallbacks: bool = False
+    require_parameters: bool = True
+    data_collection: Literal[ProviderDataCollection.DENY] = ProviderDataCollection.DENY
+
+
+class Listen(SchemaModel):
+    name: Literal[AgentTool.LISTEN] = AgentTool.LISTEN
+    source: ListeningSource
+    start: float = Field(ge=0)
+    end: float = Field(gt=0)
+
+
+class TranscriptionTurn(SchemaModel):
+    text: str | None = None
+    action: (
+        Annotated[RunPython | Submit | Listen, Field(discriminator="name")] | None
+    ) = None
+    usage: ModelUsage
+    model_response: ModelResponseMetadata | None = None
+    error: str | None = None
+
+
+class TranscriptionObservation(SchemaModel):
+    action: Annotated[RunPython | Submit | Listen, Field(discriminator="name")]
+    output: str
+    exit_code: int
 
 
 class TraceEvent(VersionedModel):

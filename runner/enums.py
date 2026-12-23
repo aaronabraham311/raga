@@ -21,6 +21,18 @@ class ErrorCode(StrEnum):
 class AgentTool(StrEnum):
     RUN_PYTHON = "run_python"
     SUBMIT = "submit"
+    LISTEN = "listen"
+
+
+class TranscriptionMode(StrEnum):
+    DIRECT = "direct"
+    PYTHON = "python"
+    PYTHON_LISTEN = "python_listen"
+
+
+class ListeningSource(StrEnum):
+    ORIGINAL = "original"
+    CANDIDATE = "candidate"
 
 
 class AgentInputMode(StrEnum):
