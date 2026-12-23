@@ -79,6 +79,42 @@
           "bytes": 230444
         }
       ]
+    },
+    {
+      "kind": "riley_fl",
+      "repository": "https://github.com/xavriley/piano_transcription_inference",
+      "revision": "7568dc7f78b625e40cf9776e2806d164006610e3",
+      "directory": "riley",
+      "patch": "riley.patch",
+      "patch_sha256": "c9b258fdffa4926be5b5413149a16bc538f8334e500c2fd2851d84ddcc8387b8",
+      "requirements": "riley.requirements.lock",
+      "requirements_sha256": "077d389cf3a0f1d19b6e4e51b457625094e8690ba5d41169e09f732bfc1e1380",
+      "checkpoints": [
+        {
+          "path": "guitar-fl.pth",
+          "sha256": "50d93dba89bdd3401849bc735614478e83d9f46d21fa3f71d8aca5acc0a52028",
+          "bytes": 98916957,
+          "url": "https://huggingface.co/xavriley/midi-transcription-models/resolve/b7bec65a2b860aca72856b0feef58b5df407b777/guitar-fl.pth"
+        }
+      ]
+    },
+    {
+      "kind": "riley_gaps",
+      "repository": "https://github.com/xavriley/piano_transcription_inference",
+      "revision": "7568dc7f78b625e40cf9776e2806d164006610e3",
+      "directory": "riley",
+      "patch": "riley.patch",
+      "patch_sha256": "c9b258fdffa4926be5b5413149a16bc538f8334e500c2fd2851d84ddcc8387b8",
+      "requirements": "riley.requirements.lock",
+      "requirements_sha256": "077d389cf3a0f1d19b6e4e51b457625094e8690ba5d41169e09f732bfc1e1380",
+      "checkpoints": [
+        {
+          "path": "guitar-gaps-paper-version-12200_iterations.pth",
+          "sha256": "94a7c936ec9fde83686d29007dc256274384e832739cadece39e92cee3b69a7e",
+          "bytes": 99256753,
+          "url": "https://huggingface.co/xavriley/midi-transcription-models/resolve/b7bec65a2b860aca72856b0feef58b5df407b777/guitar-gaps-paper-version-12200_iterations.pth"
+        }
+      ]
     }
   ],
   "local_weights": [

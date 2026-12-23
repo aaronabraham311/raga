@@ -28,7 +28,12 @@ def main() -> None:
     setup.add_argument(
         "--notes-only",
         action="store_true",
-        help="Set up only the pinned Basic Pitch ONNX CPU note baseline.",
+        help="Set up note baselines only (Basic Pitch by default).",
+    )
+    setup.add_argument(
+        "--with-riley",
+        action="store_true",
+        help="Add riley_fl and riley_gaps (paper checkpoint) to --notes-only.",
     )
     setup.add_argument(
         "--with-chordformer",
@@ -85,6 +90,7 @@ def main() -> None:
             with_chordformer=args.with_chordformer,
             local_weights=args.local_weights,
             notes_only=args.notes_only,
+            with_riley=args.with_riley,
         )
         print(result.model_dump_json(indent=2))
         return

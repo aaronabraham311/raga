@@ -1,0 +1,15 @@
+diff --git a/piano_transcription_inference/inference.py b/piano_transcription_inference/inference.py
+index 8b54801..d32ee15 100644
+--- a/piano_transcription_inference/inference.py
++++ b/piano_transcription_inference/inference.py
+@@ -60,8 +60,8 @@ class PianoTranscription(object):
+             classes_num=self.classes_num)
+
+         # Load model
+-        checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=False)
+-        self.model.load_state_dict(checkpoint['model'], strict=False)
++        checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=True)
++        self.model.load_state_dict(checkpoint['model'], strict=True)
+
+         # Parallel
+         if 'cuda' in str(device) or 'mps' in str(device):

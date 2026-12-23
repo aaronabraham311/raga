@@ -3,7 +3,7 @@ from collections import defaultdict
 from pathlib import Path
 from statistics import mean, median
 
-from evals.baselines.enums import BaselineKind
+from evals.baselines.enums import NOTE_KINDS, BaselineKind
 from evals.baselines.schemas import (
     BaselineReceipt,
     BaselineSet,
@@ -85,7 +85,7 @@ def summarize(
                 if systems[model].kind in (
                     BaselineKind.BTC,
                     BaselineKind.CHORDFORMER,
-                    BaselineKind.BASIC_PITCH,
+                    *NOTE_KINDS,
                 ):
                     if item.preprocessing_s is not None:
                         preprocessing.append(item.preprocessing_s)

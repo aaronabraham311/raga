@@ -45,20 +45,36 @@ def _request() -> TrialRequest:
     )
 
 
-def _worker(tmp_path: Path, monkeypatch, notes: list[dict], *, malformed=False):
+def _worker(
+    tmp_path: Path,
+    monkeypatch,
+    notes: list[dict],
+    *,
+    malformed=False,
+    riley=False,
+    serialization="onnx",
+):
     script = tmp_path / "trusted-worker.py"
     payload = json.dumps(notes)
+    extra = (
+        "assert '--riley' in sys.argv and '--melodia-trick' not in sys.argv\n"
+        "assert sys.argv[sys.argv.index('--checkpoint')+1].endswith('test.pth')\n"
+        if riley
+        else ""
+    )
     script.write_text(
         "import argparse,hashlib,json,sys\n"
         "from pathlib import Path\n"
         "p=argparse.ArgumentParser();p.add_argument('--output-root');args,_=p.parse_known_args()\n"
         "root=Path(args.output_root);root.mkdir(parents=True,exist_ok=True)\n"
+        f"{extra}"
         "for line in sys.stdin:\n"
         " request=json.loads(line);assert set(request)=={'audio'}\n"
         " assert Path(request['audio']).read_bytes()[:4]==b'RIFF'\n"
         " output=root/'native.npz';output.write_bytes(b'trusted-activation-fixture')\n"
         f" notes=json.loads({payload!r})\n"
-        " value={'notes':notes,'native_output':{'path':str(output),'sha256':hashlib.sha256(output.read_bytes()).hexdigest()},'runtime':{'engine_version':'fixture','package_version':'fixture','platform':'fixture','machine':'fixture'},'preprocessing_s':None,'inference_s':0.2,'decoding_s':0.1,'inference_includes_preprocessing':True}\n"
+        f" serialization={serialization!r}\n"
+        " value={'notes':notes,'native_output':{'path':str(output),'sha256':hashlib.sha256(output.read_bytes()).hexdigest()},'runtime':{'serialization':serialization,'engine_version':'fixture','package_version':'fixture','platform':'fixture','machine':'fixture'},'preprocessing_s':None,'inference_s':0.2,'decoding_s':0.1,'inference_includes_preprocessing':True}\n"
         + (
             " print('{bad-json',flush=True)\n"
             if malformed
@@ -276,3 +292,72 @@ def test_note_setup_rejects_mixed_selection_before_writing(tmp_path):
     with pytest.raises(ValueError, match="note-only"):
         setup_baselines(tmp_path / "untouched", notes_only=True, with_chordformer=True)
     assert not (tmp_path / "untouched").exists()
+
+
+def test_riley_is_opt_in_and_requires_note_setup(tmp_path):
+    with pytest.raises(ValueError, match="requires --notes-only"):
+        setup_baselines(tmp_path / "untouched", with_riley=True)
+    assert not (tmp_path / "untouched").exists()
+
+
+@pytest.mark.parametrize(
+    ("kind", "filename"),
+    [
+        (BaselineKind.RILEY_FL, "guitar-fl.pth"),
+        (BaselineKind.RILEY_GAPS, "guitar-gaps-paper-version-12200_iterations.pth"),
+    ],
+)
+def test_riley_rejects_replaced_weights_before_launch(tmp_path, kind, filename):
+    from evals.baselines.planning import riley_checkpoint
+
+    (tmp_path / filename).write_bytes(b"wrong state dict")
+    config = BaselineConfig(
+        name=kind.value,
+        kind=kind,
+        checkout=str(tmp_path),
+        requirements=str(tmp_path / "requirements.lock"),
+    )
+    with pytest.raises(ValueError, match=f"wrong checkpoint for {kind.value}"):
+        riley_checkpoint(config)
+
+
+@pytest.mark.parametrize("kind", [BaselineKind.RILEY_FL, BaselineKind.RILEY_GAPS])
+@pytest.mark.parametrize("serialization", ["pytorch", "onnx"])
+def test_riley_uses_audio_only_note_worker_and_checks_runtime(
+    tmp_path, monkeypatch, kind, serialization
+):
+    settings = _worker(
+        tmp_path,
+        monkeypatch,
+        [_native(0.1, 0.5, 60), _native(0.1, 0.5, 64)],
+        riley=True,
+        serialization=serialization,
+    )
+    monkeypatch.setattr(
+        runtime, "riley_checkpoint", lambda config: tmp_path / "test.pth"
+    )
+    system = settings.systems[0].model_copy(
+        update={"kind": kind, "name": kind.value, "basic_pitch": None}
+    )
+    request = _request().model_copy(
+        update={"route": ModelRoute(model=kind.value, provider="local")}
+    )
+    root = tmp_path / "run"
+    executor = BaselineExecutor(BaselineSet(v=1, systems=(system,)), root)
+    try:
+        result = executor(request)
+    finally:
+        executor.close()
+    receipt = BaselineReceipt.model_validate_json(
+        next((root / "receipts").rglob("*.json")).read_bytes()
+    )
+    assert receipt.kind == kind
+    if serialization == "pytorch":
+        assert result.result.status == ResultStatus.COMPLETE
+        assert isinstance(result.result.prediction, NotesPrediction)
+        assert [n.midi for n in result.result.prediction.events] == [60, 64]
+        assert receipt.native_output and receipt.runtime
+        assert receipt.runtime.serialization == "pytorch"
+    else:
+        assert result.result.status == ResultStatus.FAILED
+        assert "unexpected runtime" in result.result.error.message
