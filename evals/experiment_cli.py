@@ -20,7 +20,6 @@ from runner.tracing import write_private_file
 
 
 class OfflineMock:
-    # Deliberately uninformative: exercise the ledger and scorer without labels.
     execution = ExecutionKind.OFFLINE_MOCK
 
     def __call__(self, request: TrialRequest) -> TrialResponse:
@@ -50,17 +49,38 @@ def main(argv: list[str]) -> None:
     )
     commands = parser.add_subparsers(dest="command", required=True)
     configure = commands.add_parser(
-        "plan", help="Freeze a configurable experiment from JSON."
+        "plan",
+        help="Freeze a configurable experiment from JSON.",
+        description="Validate local manifests, audio and prompts, then freeze one experiment. Paths resolve relative to the config file.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog=(
+            "Example configs (adapt paths, recordings and model routes):\n"
+            "  evals/examples/guidance-pilot.json\n"
+            "  evals/examples/chord-repeatability.json\n\n"
+            "Use a distinct experiment_id and run directory for each experiment:\n"
+            "  python -m evals.batch plan runs/one.json runs/one/plan.json\n"
+            "  python -m evals.batch experiment runs/one/plan.json runs/one --mode preview\n\n"
+            "Condition text in a recording prompt file overrides common text.\n"
+            "Freeze after editing or committing. Changes to frozen inputs or code\n"
+            "require a new plan and run directory. Keep private files under runs/\n"
+            "and datasets/. Provider execution requires the RAG-35 executor."
+        ),
     )
-    configure.add_argument("config", type=Path)
+    configure.add_argument("config", type=Path, help="JSON ExperimentConfig.")
     configure.add_argument(
         "plan", type=Path, help="Private destination under ignored runs/."
     )
     pilot = commands.add_parser(
         "pilot", help="Freeze the six-clip pilot from its saved specification."
     )
-    pilot.add_argument("outputs", type=Path)
-    pilot.add_argument("dataset", type=Path)
+    pilot.add_argument(
+        "outputs",
+        type=Path,
+        help="Directory containing pilot-prompts.json and selection.jsonl.",
+    )
+    pilot.add_argument(
+        "dataset", type=Path, help="Prepared AAM dataset root containing manifest.json."
+    )
     pilot.add_argument(
         "plan", type=Path, help="Private destination, preferably under ignored runs/."
     )
@@ -75,19 +95,32 @@ def main(argv: list[str]) -> None:
         help="Freeze as an offline mock; cannot be resumed with a provider executor.",
     )
     experiment = commands.add_parser(
-        "experiment", help="Preview, mock, replay or score a frozen plan offline."
+        "experiment",
+        help="Preview, mock, replay or score a frozen plan offline.",
+        description="Use the original local audio, references and source revision. Completed predictions are never dispatched again, including after grading failures.",
     )
     experiment.add_argument("plan", type=Path)
     experiment.add_argument("root", type=Path)
     experiment.add_argument(
-        "--mode", choices=["preview", "mock", "replay", "score-only"], default="preview"
+        "--mode",
+        choices=["preview", "mock", "replay", "score-only"],
+        default="preview",
+        help="preview makes no inference; mock uses constant no-chord/empty-note responses at zero cost; replay reads saved grades; score-only rebuilds grades from saved predictions.",
     )
     experiment.add_argument(
         "--stop-after", type=int, help="Maximum new mock attempts this invocation."
     )
-    experiment.add_argument("--retry-failed", action="store_true")
     experiment.add_argument(
-        "--reconcile", action="append", default=[], metavar="ATTEMPT_ID=TOTAL_USD"
+        "--retry-failed",
+        action="store_true",
+        help="Explicitly retry failed/interrupted trials after any unknown charges are reconciled.",
+    )
+    experiment.add_argument(
+        "--reconcile",
+        action="append",
+        default=[],
+        metavar="ATTEMPT_ID=TOTAL_USD",
+        help="Record the verified total cost of an attempt with missing billing data.",
     )
     try:
         args = parser.parse_args(argv)

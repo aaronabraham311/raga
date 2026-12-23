@@ -33,7 +33,6 @@ def _git(*args: str) -> bytes:
 
 
 def code_identity() -> tuple[str, str]:
-    # Include tracked assets and new, nonignored source files, including dirty edits.
     names = _git("ls-files", "--cached", "--others", "--exclude-standard", "-z")
     files = []
     for name in sorted(set(names.split(b"\0")) - {b""}):
@@ -56,7 +55,6 @@ def _rank(seed: str, text: str) -> str:
 
 
 def trial_ledger(plan: ExperimentPlan) -> tuple[ExperimentTrial, ...]:
-    # This is also the execution order. No separately maintained job list.
     trials = []
     for repeat in plan.repeats:
         clips = sorted(
@@ -184,7 +182,6 @@ def build_experiment_plan(
     *,
     inputs: tuple[FrozenFile, ...] = (),
 ) -> ExperimentPlan:
-    # Resolve every configured path relative to its config, never the shell cwd.
     if len({item.condition for item in config.conditions}) != len(config.conditions):
         raise ValueError("duplicate condition in configuration")
     assets: dict[str, FrozenFile] = {}

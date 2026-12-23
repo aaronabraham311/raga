@@ -52,8 +52,8 @@ def _mute(wav: bytes) -> bytes:
     output = io.BytesIO()
     with wave.open(output, "wb") as target:
         target.setparams(params)
-        # Eight-bit WAV is unsigned; zero amplitude is 128.
-        target.writeframes(bytes([128 if params.sampwidth == 1 else 0]) * size)
+        silence_sample = 128 if params.sampwidth == 1 else 0
+        target.writeframes(bytes([silence_sample]) * size)
     return output.getvalue()
 
 
@@ -75,7 +75,6 @@ def _request(
 
 
 def _request_digest(request: TrialRequest) -> str:
-    # Audio bytes stay out of JSON; hash the exact conditioned WAV independently.
     return sha256(
         request.model_dump_json(exclude={"audio"}).encode()
         + b"\0"
@@ -419,7 +418,6 @@ def run_experiment(
                 dispatched += 1
                 reports[index] = _read_trial(root, trial, clip, request, plan, mode)
                 _save_report(root, plan, reports, reason, dispatched)
-            # Check the last dispatched attempt as well, even if it ended the ledger.
             if any(a.cost_usd is None for report in reports for a in report.attempts):
                 reason = ExperimentStop.RECONCILIATION_REQUIRED
             elif _spent(reports) > Decimal(str(budget_usd)):
