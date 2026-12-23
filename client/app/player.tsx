@@ -1,3 +1,5 @@
+import { DownloadTab } from "./tab";
+import { chartFor } from "./harmony";
 import { useEffect, useState } from "react";
 import {
   BookOpen,
@@ -24,11 +26,10 @@ function Guide({ version: v }: { version: Version }) {
     <>
       <p className="guide">{p.score.guide}</p>
       <p>
-        String 1 is the highest string. Numbers count frets from the nut.{" "}
-        {p.score.capo
-          ? "Play fret " + p.score.capo + " open at the capo."
-          : "Zero means an open string."}{" "}
-        Follow the highlighted column from top to bottom for simultaneous notes.
+        String 1 is high E. Tab shows frets from the capo, with 0 for open. Read
+        stacked notes together. Live shows absolute frets from the nut. Diagrams
+        suggest a grip for each shape. Read low E on the left, fingers 1–4 from
+        index to pinky. A dash means unlabelled, N.C. means no chord.
       </p>
       <details>
         <summary>Arrangement details</summary>
@@ -136,7 +137,13 @@ export function Player({
           </button>
         </div>
       </div>
-      <Stage version={version} now={now} ready={ready} seek={audio.seek} />
+      <Stage
+        key={version.id}
+        version={version}
+        now={now}
+        ready={ready}
+        seek={audio.seek}
+      />
       {audio.error ? (
         <div className="empty" role="alert">
           Could not play both tracks. Check the saved audio or try again.
@@ -254,6 +261,10 @@ export function Player({
             <Guide version={version} />
           ) : modal === "export" ? (
             <div className="downloads">
+              <DownloadTab
+                part={version.performance}
+                chart={chartFor(version.performance.score, duration)}
+              />
               {(["part", "guitar", "source"] as const).map((kind) => (
                 <a
                   className="outline-btn"

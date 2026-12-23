@@ -1,9 +1,11 @@
 import base64
 import io
 import json
+import shutil
 import socket
 import wave
 from dataclasses import dataclass, field
+from functools import partial
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -433,6 +435,9 @@ class FixtureSandbox:
 
     def upload(self, path, data):
         self.files[path] = data
+
+    def run_cell(self, code, output, limit):
+        raise AssertionError("persistent execution was not configured")
 
     def run(self, *command):
         self.commands.append(command)
@@ -887,3 +892,360 @@ def test_trial_deadline_stops_before_tool_or_next_request(
     )
     assert report.complete == 0 and len(transport.bodies) == 1 and not sandbox.commands
     assert sandbox.terminated and report.known_model_cost_usd == 0.001
+
+
+AUTONOMOUS_CELLS = (
+    "assert 'energy' not in globals()\n"
+    "from pathlib import Path\n"
+    "assert not Path('/tmp/raga/prediction.json').exists()\n"
+    "from scipy.io import wavfile\n"
+    "import numpy as np\n"
+    "rate, samples = wavfile.read('/tmp/raga/clip.wav')\n"
+    "energy = float(np.mean(samples.astype(float) ** 2))\n"
+    "print(energy)\n",
+    "import json\n"
+    "prediction = {'v': 1, 'task': 'chords', 'events': "
+    "[{'start': 0, 'end': len(samples) / rate, "
+    "'chord': 'N' if energy == 0 else 'C'}]}\n"
+    "with open('/tmp/raga/prediction.json', 'w') as file:\n"
+    "    json.dump(prediction, file)\n",
+)
+
+
+class TrustedKernelSandbox:
+    image_revision = "local-trusted-fixture"
+
+    def __init__(self, path):
+        import subprocess
+        import sys
+
+        self.path = path
+        path.mkdir()
+        self.sandbox_id = path.name
+        self.uploads = []
+        self.terminated = False
+        source = Path(__file__).parents[1] / "runner"
+        self.client = (source / "python_cell.py").read_text()
+        self.process = subprocess.Popen(
+            [
+                sys.executable,
+                "-I",
+                "-u",
+                "-c",
+                (source / "python_kernel.py").read_text(),
+                str(path / "cell.sock"),
+                str(path),
+            ],
+            cwd=path,
+        )
+
+    def upload(self, path, data):
+        self.uploads.append(path)
+        (self.path / Path(path).name).write_bytes(data)
+
+    def run(self, *command):
+        raise AssertionError("autonomous mode must use the persistent worker")
+
+    def run_cell(self, code, output, limit):
+        import subprocess
+        import sys
+
+        assert code in AUTONOMOUS_CELLS
+        trusted_code = code.replace("/tmp/raga/", str(self.path) + "/")
+        completed = subprocess.run(
+            [
+                sys.executable,
+                "-I",
+                "-c",
+                self.client,
+                str(self.path / "cell.sock"),
+                trusted_code,
+                str(self.path / Path(output).name),
+                str(limit),
+            ],
+            cwd=self.path,
+            timeout=10,
+            check=False,
+        )
+        return completed.returncode
+
+    def read(self, path, *, max_bytes=MAX_READ_BYTES):
+        raw = (self.path / Path(path).name).read_bytes()
+        if len(raw) > max_bytes:
+            raise ValueError("fixture file too large")
+        return raw
+
+    def terminate(self):
+        self.process.kill()
+        self.process.wait(timeout=5)
+        self.terminated = True
+
+
+def test_autonomous_cells_replay_and_cross_clip_isolation(transcription_plan, tmp_path):
+    from evals.schemas import TranscriptionProgram
+    from evals.transcription_program import replay_program
+    from runner.sandbox import CLIP_PATH
+
+    plan = _single(
+        transcription_plan,
+        mode=TranscriptionMode.AUTONOMOUS,
+        include_audio=False,
+        prompt="Draft: SECRET_DRAFT with FFT hints",
+    )
+    first = plan.clips[0]
+    second = transcription_plan.clips[1]
+    plan = plan.model_copy(
+        update={
+            "clips": (
+                first,
+                second.model_copy(update={"prompts": first.prompts}),
+            )
+        }
+    )
+    actions = [
+        *(dict(name="run_python", code=code) for code in AUTONOMOUS_CELLS),
+        {"name": "submit"},
+    ]
+    transport = RecordingTransport(replies=[_reply(action=a) for a in actions * 2])
+    sandboxes = []
+
+    def factory():
+        sandbox = TrustedKernelSandbox(tmp_path / f"kernel-{len(sandboxes)}")
+        sandboxes.append(sandbox)
+        return sandbox
+
+    root = tmp_path / "run"
+    report = _run(
+        root, plan, TranscriptionExecutor(transport=transport, create_sandbox=factory)
+    )
+    assert report.complete == report.scored == 2
+    assert len(transport.bodies) == 6
+    assert len(sandboxes) == 2 and all(s.terminated for s in sandboxes)
+    assert all(s.uploads == [CLIP_PATH] for s in sandboxes)
+    assert "SECRET_DRAFT" not in json.dumps(transport.bodies)
+    assert "FFT" not in json.dumps(transport.bodies)
+    observed_energy = []
+    for trial in report.trials:
+        archive = root / trial.attempts[0].archive
+        path = archive / "program"
+        program = TranscriptionProgram.model_validate_json(
+            (path / "program.json").read_bytes()
+        )
+        assert len(program.cells) == 2
+        assert len(program.observations) == len(program.model_usage) == 3
+        assert program.result == read_attempt(archive)[2]
+        assert program.sandbox_cpu_s is None and program.elapsed_s > 0
+        assert program.route.max_turns == plan.routes[0].max_turns
+        assert not (archive / "revised-prediction.json").exists()
+        observed_energy.append(program.observations[0].output)
+        assert replay_program(path, create_sandbox=factory) == program.result
+        assert "energy" in (path / "cell-0002.py").read_text()
+        assert all(file.stat().st_mode & 0o077 == 0 for file in path.iterdir())
+        shared = (archive / "shareable.json").read_text()
+        assert "wavfile" not in shared and "samples" not in shared
+        corrupt = tmp_path / f"corrupt-{trial.trial.id}"
+        shutil.copytree(path, corrupt)
+        (corrupt / "cell-0001.py").write_text("changed")
+        calls = len(sandboxes)
+        with pytest.raises(ValueError, match="dependency changed"):
+            replay_program(corrupt, create_sandbox=factory)
+        assert len(sandboxes) == calls
+    assert observed_energy[0] != observed_energy[1]
+    assert all(s.terminated for s in sandboxes)
+    assert run_experiment(root, plan, mode=ExperimentMode.REPLAY).dispatched == 0
+
+
+def test_autonomous_submission_and_repair(transcription_plan, tmp_path):
+    plan = _single(transcription_plan, mode=TranscriptionMode.AUTONOMOUS)
+    sandbox = FixtureSandbox()
+    sandbox.submissions = [b"{}", _json_prediction().encode()]
+    transport = RecordingTransport(replies=[_reply(action={"name": "submit"})] * 2)
+    report = _run(
+        tmp_path / "run",
+        plan,
+        TranscriptionExecutor(transport=transport, create_sandbox=lambda: sandbox),
+    )
+    assert report.complete == 1 and len(transport.bodies) == 2
+    assert sandbox.terminated and not sandbox.commands
+    assert "repair format" in json.dumps(transport.bodies[1])
+    assert "revise once" not in json.dumps(transport.bodies)
+    assert "render" not in transport.bodies[0]["instructions"]
+    assert [t["name"] for t in transport.bodies[0]["tools"]] == ["run_python", "submit"]
+
+
+@pytest.mark.parametrize(
+    "failure", ["timeout", "submit_timeout", "cleanup", "turns", "tokens", "tools"]
+)
+def test_autonomous_failure_cleanup(transcription_plan, tmp_path, failure):
+    from evals.schemas import TranscriptionProgram
+
+    plan = _single(transcription_plan, mode=TranscriptionMode.AUTONOMOUS)
+    changes = (
+        {"max_turns": 1}
+        if failure == "turns"
+        else {"max_output_tokens": 16}
+        if failure == "tokens"
+        else {"max_tool_calls": 1}
+        if failure == "tools"
+        else {}
+    )
+    plan = plan.model_copy(
+        update={"routes": (plan.routes[0].model_copy(update=changes),)}
+    )
+    sandbox = FixtureSandbox()
+    sandbox.run_cell = (
+        MagicMock(side_effect=TimeoutError("fixture timeout"))
+        if failure == "timeout"
+        else MagicMock(return_value=0)
+    )
+    sandbox.files[OUTPUT_PATH] = b""
+    if failure == "submit_timeout":
+        sandbox.read = MagicMock(side_effect=TimeoutError("submission read timed out"))
+    if failure == "cleanup":
+        sandbox.terminate = MagicMock(side_effect=RuntimeError("cleanup failed"))
+    transport = RecordingTransport(
+        replies=[
+            _reply(
+                action={"name": "submit"}
+                if failure in ("cleanup", "submit_timeout")
+                else {"name": "run_python", "code": "pass"}
+            )
+        ]
+    )
+    report = _run(
+        tmp_path / "run",
+        plan,
+        TranscriptionExecutor(transport=transport, create_sandbox=lambda: sandbox),
+    )
+    assert report.complete == 0 and len(transport.bodies) == 1
+    if failure == "cleanup":
+        assert isinstance(sandbox.terminate, MagicMock)
+        sandbox.terminate.assert_called_once()
+    else:
+        assert sandbox.terminated
+    archive = tmp_path / "run" / report.trials[0].attempts[0].archive
+    program = TranscriptionProgram.model_validate_json(
+        (archive / "program/program.json").read_bytes()
+    )
+    assert isinstance(program.result, FailedResult)
+    assert program.result.error.code == (
+        ErrorCode.EXECUTION_ERROR if failure == "cleanup" else ErrorCode.TIMEOUT
+    )
+
+
+def test_autonomous_default_factory_uses_clean_persistent_modal(transcription_plan):
+    from evals.experiment import _request
+    from evals.experiment_plan import trial_ledger
+    from evals.transcription import instructions
+
+    plan = _single(transcription_plan, mode=TranscriptionMode.AUTONOMOUS)
+    request = _request(trial_ledger(plan)[0], plan.clips[0], plan)
+    factory = TranscriptionExecutor._sandbox_factory(request)
+    assert isinstance(factory, partial)
+    assert factory.keywords == {
+        "persistent_python": True,
+        "lifetime_seconds": 300,
+        "command_timeout_seconds": 60,
+    }
+    text = instructions(request)
+    for value in (
+        "clip.wav",
+        "prediction.json",
+        "3000",
+        "8 model turns",
+        "8 tool calls",
+    ):
+        assert value in text
+    for hint in ("FFT", "chroma", "onset", "render", "revision"):
+        assert hint not in text
+
+
+def test_autonomous_deadline_includes_tool_execution(
+    transcription_plan, tmp_path, monkeypatch
+):
+    from evals.schemas import TranscriptionProgram
+
+    plan = _single(transcription_plan, mode=TranscriptionMode.AUTONOMOUS)
+    clock = MagicMock()
+    clock.monotonic.return_value = 0
+    monkeypatch.setattr("evals.transcription.time", clock)
+    sandbox = FixtureSandbox()
+    sandbox.files[OUTPUT_PATH] = b"finished after deadline"
+
+    def overrun(code, output, limit):
+        clock.monotonic.return_value = 301
+        return 0
+
+    sandbox.run_cell = overrun
+    transport = RecordingTransport(
+        replies=[_reply(action={"name": "run_python", "code": "pass"})]
+    )
+    root = tmp_path / "run"
+    report = _run(
+        root,
+        plan,
+        TranscriptionExecutor(transport=transport, create_sandbox=lambda: sandbox),
+    )
+    assert report.complete == 0 and len(transport.bodies) == 1 and sandbox.terminated
+    archive = root / report.trials[0].attempts[0].archive
+    program = TranscriptionProgram.model_validate_json(
+        (archive / "program/program.json").read_bytes()
+    )
+    assert isinstance(program.result, FailedResult)
+    assert program.result.error.code == ErrorCode.TIMEOUT
+    assert program.elapsed_s == 301
+    assert len(program.observations) == len(program.cells) == 1
+
+
+def test_autonomous_example_freezes_and_runs_through_cli(
+    pilot, tmp_path, monkeypatch, capsys
+):
+    from evals.experiment_cli import main
+
+    source_plan, _, dataset = pilot
+    config = json.loads(
+        (
+            Path(__file__).parents[1] / "evals/examples/autonomous-chords.json"
+        ).read_text()
+    )
+    config["datasets"] = [
+        {
+            "dataset": "AAM",
+            "root": str(dataset),
+            "split": "development",
+            "recording_ids": [source_plan.clips[0].case.recording_id],
+        }
+    ]
+    config["routes"] = [_route().model_dump(mode="json")]
+    config_file = tmp_path / "autonomous.json"
+    config_file.write_text(json.dumps(config))
+    frozen = tmp_path / "autonomous-plan.json"
+    main(["plan", str(config_file), str(frozen)])
+    assert json.loads(capsys.readouterr().out)["trials"] == 1
+    sandbox = FixtureSandbox()
+    transport = RecordingTransport(replies=[_reply(action={"name": "submit"})])
+    executor = TranscriptionExecutor(
+        transport=transport, create_sandbox=lambda: sandbox
+    )
+    monkeypatch.setattr("evals.experiment_cli.TranscriptionExecutor", lambda: executor)
+    root = tmp_path / "run"
+    main(
+        [
+            "experiment",
+            str(frozen),
+            str(root),
+            "--mode",
+            "run",
+            "--budget-usd",
+            "1",
+            "--estimated-attempt-cost-usd",
+            "0.01",
+        ]
+    )
+    report = json.loads(capsys.readouterr().out)
+    assert report["complete"] == report["scored"] == 1
+    assert len(transport.bodies) == 1 and sandbox.terminated
+    assert (
+        root / report["trials"][0]["attempts"][0]["archive"] / "program/program.json"
+    ).exists()
+    assert transport.bodies[0]["input"][0]["content"][0]["type"] == "input_audio"

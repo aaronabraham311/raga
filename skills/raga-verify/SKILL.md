@@ -98,6 +98,15 @@ Report the candidate commit/diff, outcome, command/artifact, observed result and
 
 Use the PR template. Explain the single-song outcome and give Aaron one or two concrete checks. When a visual explains the change better than bullets, select a meaningful Mermaid flowchart, state diagram, sequence diagram, architecture/data-flow diagram, or small before/after visual. A simple change needs no diagram. Check the visual against the actual implementation; do not narrate the same steps again. Link full logs or put long recipes in expandable details. Include remaining gaps, especially mocked boundaries and unmeasured musical quality. Keep the description aligned with the final code.
 
+### Verify the saved PR description
+
+Do this after every description creation or edit, including the final edit:
+
+1. Re-read the saved body through GitHub tooling. Use a body file or structured argument for multiline writes, preserving real newlines and code fences.
+2. Open or reload the saved PR in the browser. Inspect the rendered description, not only Markdown source or the editor preview. Check every Mermaid diagram for a rendered graphic and the absence of parser errors such as "Unable to render rich display". Avoid literal semicolons in sequence-diagram message labels; they can be parsed as statement separators.
+3. Expand every details section. Check headings, tables, lists, code blocks, link destinations and attachments. For video, also follow the playback check above.
+4. Repair any error, save, and repeat the rendered check after the final edit. Report the checked PR URL and observed result. If browser verification is blocked, explicitly leave it incomplete; a successful CLI/API write does not establish correct rendering.
+
 ## Workflow references
 
 These informed the verification approach; they do not install or invoke other plugins:
