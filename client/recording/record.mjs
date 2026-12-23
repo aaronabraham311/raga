@@ -347,7 +347,7 @@ async function record(options) {
     report.job_id = initial.id;
     mark("job_submitted");
     let job;
-    for (let i = 0; i < 2100; i++) {
+    for (let i = 0; i < (mode === "offline" ? 60 : 2100); i++) {
       job = await page.request
         .get(url + "api/v1/jobs/" + initial.id)
         .then((r) => r.json());
