@@ -145,7 +145,8 @@ def test_relocated_archive_rebuilds_without_original_or_network(pilot, tmp_path)
     database = tmp_path / "rebuilt.sqlite"
     command = (
         "import runpy,socket,sys;"
-        "socket.socket=lambda *a,**k:(_ for _ in ()).throw(AssertionError('network'));"
+        "socket.socket=type('BlockedSocket',(socket.socket,),"
+        "{'__init__':lambda *a,**k:(_ for _ in ()).throw(AssertionError('network'))});"
         "sys.argv=['evals.archive','rebuild',sys.argv[1],sys.argv[2]];"
         "runpy.run_module('evals.archive',run_name='__main__')"
     )
@@ -242,6 +243,34 @@ def test_tampered_object_preserves_existing_database(pilot, tmp_path):
     with pytest.raises(ValueError, match="checksum mismatch"):
         rebuild_index(archive, database)
     assert database.read_bytes() == before
+
+
+@pytest.mark.parametrize(
+    "failure_at", ["upgrade_database", "_index_experiment", "validate_database"]
+)
+def test_failed_rebuild_keeps_published_index(pilot, tmp_path, monkeypatch, failure_at):
+    from evals.archive import index
+
+    source, archive, database = (
+        tmp_path / "source",
+        tmp_path / "archive",
+        tmp_path / "analysis.sqlite",
+    )
+    execute(source, archive_plan(pilot))
+    capture_experiment(source, archive, EvidenceKind.FRESH)
+    rebuild_index(archive, database)
+    before = database.read_bytes()
+    original = getattr(index, failure_at)
+
+    def fail(*args, **kwargs):
+        original(*args, **kwargs)
+        raise RuntimeError("interrupted rebuild")
+
+    monkeypatch.setattr(index, failure_at, fail)
+    with pytest.raises(RuntimeError, match="interrupted rebuild"):
+        rebuild_index(archive, database)
+    assert database.read_bytes() == before
+    assert not list(tmp_path.glob(".analysis.sqlite.*"))
 
 
 def test_tampered_manifest_rejected(pilot, tmp_path):

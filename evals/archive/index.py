@@ -3,15 +3,38 @@ import io
 import json
 import math
 import os
-import sqlite3
 from dataclasses import dataclass
 from decimal import Decimal
 from pathlib import Path
 from uuid import uuid4
 
+import sqlalchemy as sa
 from pydantic import TypeAdapter
+from sqlalchemy.dialects.sqlite import insert as sqlite_insert
+from sqlalchemy.engine import Connection
 
+from evals.archive.database import (
+    database_engine,
+    results_view,
+    upgrade_database,
+    validate_database,
+)
 from evals.archive.enums import EvidenceKind
+from evals.archive.models import (
+    ArchiveMetadataRecord,
+    AttemptRecord,
+    CallRecord,
+    EvaluationRecord,
+    EventRecord,
+    ExperimentRecord,
+    FileRecord,
+    MaskRecord,
+    ProgramRecord,
+    ReferenceRecord,
+    ScoreRecord,
+    SnapshotRecord,
+    TrialRecord,
+)
 from evals.archive.parsers import validate_evidence_path
 from evals.archive.schemas import (
     EvidenceFile,
@@ -56,85 +79,6 @@ from runner.schemas import (
 )
 
 SCHEMA_VERSION = "raga-archive-v1"
-SQL = """
-PRAGMA foreign_keys=ON;
-CREATE TABLE metadata(key TEXT PRIMARY KEY,value TEXT NOT NULL);
-CREATE TABLE snapshots(snapshot_id TEXT PRIMARY KEY,captured_at TEXT NOT NULL);
-CREATE TABLE files(
- snapshot_id TEXT REFERENCES snapshots,path TEXT,sha256 TEXT,size INTEGER,
- PRIMARY KEY(snapshot_id,path));
-CREATE TABLE experiments(
- experiment_id TEXT PRIMARY KEY,source_kind TEXT NOT NULL,execution TEXT,
- protocol TEXT,stage TEXT,revision TEXT,code_hash TEXT,plan_hash TEXT,
- archive_prefix TEXT,plan_json TEXT NOT NULL);
-CREATE TABLE trials(
- trial_id TEXT PRIMARY KEY,experiment_id TEXT REFERENCES experiments,
- sequence INTEGER,dataset TEXT,panel TEXT,recording_id TEXT,group_id TEXT,
- case_id TEXT,task TEXT,split TEXT,wav_sha256 TEXT,pcm_sha256 TEXT,
- model TEXT,condition TEXT,repeat INTEGER,duration_s REAL,scorer TEXT,
- ref_hash TEXT,prompt TEXT,mute_audio INTEGER,crop_start_frame INTEGER,
- crop_end_frame INTEGER,scorer_json TEXT,trial_json TEXT);
-CREATE TABLE attempts(
- attempt_id TEXT PRIMARY KEY,trial_id TEXT REFERENCES trials,status TEXT,
- started_at TEXT,latency_s REAL,run_cost_usd REAL,original_cost_usd REAL,
- reported_cost_usd REAL,model_requests INTEGER,response_hash TEXT,
- archive TEXT,metadata_json TEXT,result_json TEXT,resources_json TEXT,
- cost_reconciled INTEGER);
-CREATE TABLE programs(attempt_id TEXT PRIMARY KEY REFERENCES attempts,program_json TEXT);
-CREATE TABLE calls(
- attempt_id TEXT REFERENCES attempts,call_id TEXT,intent_json TEXT,
- receipt_json TEXT,usage_json TEXT,response_json TEXT,cost_usd REAL,
- PRIMARY KEY(attempt_id,call_id));
-CREATE TABLE scores(
- attempt_id TEXT REFERENCES attempts,reference_id TEXT,scorer_hash TEXT,
- name TEXT,value REAL,PRIMARY KEY(attempt_id,reference_id,scorer_hash,name));
-CREATE TABLE evaluations(
- attempt_id TEXT REFERENCES attempts,reference_id TEXT,reference_sha256 TEXT,
- scorer_hash TEXT,details_json TEXT,
- PRIMARY KEY(attempt_id,reference_id,scorer_hash));
-CREATE TABLE reference_records(sha256 TEXT PRIMARY KEY,reference_json TEXT);
-CREATE TABLE events(
- owner TEXT,owner_id TEXT,event_index INTEGER,start_s REAL,end_s REAL,
- pitch REAL,chord TEXT,data_json TEXT,
- PRIMARY KEY(owner,owner_id,event_index));
-CREATE TABLE masks(
- reference_sha256 TEXT REFERENCES reference_records,event_index INTEGER,
- start_s REAL,end_s REAL,reason TEXT,PRIMARY KEY(reference_sha256,event_index));
-CREATE VIEW trial_results AS
- SELECT e.source_kind,t.*,a.attempt_id,a.status,a.latency_s,
- CASE WHEN EXISTS(SELECT 1 FROM attempts c WHERE c.trial_id=t.trial_id
-                  AND c.run_cost_usd IS NULL) THEN NULL
-      ELSE COALESCE((SELECT SUM(c.run_cost_usd) FROM attempts c
-                     WHERE c.trial_id=t.trial_id),0) END AS run_cost_usd,
- (SELECT COUNT(*) FROM attempts c WHERE c.trial_id=t.trial_id) AS attempt_count,
- MAX(0,(SELECT COUNT(*) FROM attempts c WHERE c.trial_id=t.trial_id)-1) AS retry_count,
- (SELECT SUM(c.model_requests) FROM attempts c
-   WHERE c.trial_id=t.trial_id) AS model_requests,
- (SELECT MAX(s.value) FROM scores s WHERE s.attempt_id=a.attempt_id
-   AND s.name='major_minor_accuracy') AS harmony,
- (SELECT MAX(s.value) FROM scores s WHERE s.attempt_id=a.attempt_id
-   AND s.name='boundary_250ms_f1') AS f1_250,
- (SELECT MAX(s.value) FROM scores s WHERE s.attempt_id=a.attempt_id
-   AND s.name='boundary_100ms_f1') AS f1_100,
- (SELECT MAX(s.value) FROM scores s WHERE s.attempt_id=a.attempt_id
-   AND s.name='note_f1') AS note_f1,
- (SELECT MAX(s.value) FROM scores s WHERE s.attempt_id=a.attempt_id
-   AND s.name='note_with_offset_f1') AS note_with_offset_f1
- FROM experiments e JOIN trials t USING(experiment_id)
- LEFT JOIN attempts a ON a.attempt_id=(SELECT b.attempt_id FROM attempts b
-   WHERE b.trial_id=t.trial_id
-   ORDER BY (b.status='complete') DESC,b.started_at DESC,b.attempt_id DESC LIMIT 1);
-CREATE VIEW results AS SELECT * FROM trial_results WHERE source_kind!='mock';
-CREATE VIEW matched_guitar AS
- SELECT a.recording_id,a.group_id,a.harmony AS carbon_replay_harmony,
- b.harmony AS chordformer_harmony,
- 100*(a.harmony-b.harmony) AS harmony_delta_pp,
- 100*(a.f1_250-b.f1_250) AS timing_delta_pp
- FROM results a JOIN results b
- USING(panel,recording_id,wav_sha256,pcm_sha256,ref_hash,scorer,repeat,condition)
- WHERE a.model='raga-carbon-signal-replay' AND b.model='chordformer'
- AND a.panel='GuitarSet-accompaniment';
-"""
 
 
 @dataclass(frozen=True)
@@ -294,7 +238,7 @@ def _validate_manifest(
 
 
 def _insert_trial(
-    db: sqlite3.Connection, archived: ArchivedPlan, trial: ExperimentTrial
+    db: Connection, archived: ArchivedPlan, trial: ExperimentTrial
 ) -> None:
     clip = _clip(archived.plan, trial)
     prompt = next(p for p in clip.prompts if p.condition == trial.condition)
@@ -307,55 +251,55 @@ def _insert_trial(
     reference_identity = refs[0] if len(refs) == 1 else digest(_json(refs).encode())
     config_json = _json(clip.scorer.model_dump(mode="json"))
     db.execute(
-        "INSERT INTO trials VALUES(" + ",".join("?" for _ in range(24)) + ")",
-        (
-            trial.id,
-            trial.experiment_id,
-            trial.sequence,
-            trial.dataset,
-            panel,
-            trial.recording_id,
-            clip.case.group_id,
-            trial.case_id,
-            clip.job.task,
-            clip.case.split,
-            clip.wav_sha256,
-            clip.case.prepared_pcm_sha256,
-            trial.model,
-            trial.condition,
-            trial.repeat,
-            clip.job.duration_s,
-            digest(config_json.encode()),
-            reference_identity,
-            prompt.text,
-            prompt.mute_audio,
-            clip.case.crop.start_frame,
-            clip.case.crop.end_frame,
-            config_json,
-            trial.model_dump_json(),
-        ),
+        sa.insert(TrialRecord).values(
+            trial_id=trial.id,
+            experiment_id=trial.experiment_id,
+            sequence=trial.sequence,
+            dataset=trial.dataset,
+            panel=panel,
+            recording_id=trial.recording_id,
+            group_id=clip.case.group_id,
+            case_id=trial.case_id,
+            task=clip.job.task,
+            split=clip.case.split,
+            wav_sha256=clip.wav_sha256,
+            pcm_sha256=clip.case.prepared_pcm_sha256,
+            model=trial.model,
+            condition=trial.condition,
+            repeat=trial.repeat,
+            duration_s=clip.job.duration_s,
+            scorer=digest(config_json.encode()),
+            ref_hash=reference_identity,
+            prompt=prompt.text,
+            mute_audio=prompt.mute_audio,
+            crop_start_frame=clip.case.crop.start_frame,
+            crop_end_frame=clip.case.crop.end_frame,
+            scorer_json=config_json,
+            trial_json=trial.model_dump_json(),
+        )
     )
 
 
 def _events(
-    db: sqlite3.Connection,
+    db: Connection,
     owner: str,
     identity: str,
     prediction: Prediction | ChordReference | MelodyReference | NotesReference,
 ) -> None:
     for index, event in enumerate(prediction.events):
         db.execute(
-            "INSERT OR IGNORE INTO events VALUES(?,?,?,?,?,?,?,?)",
-            (
-                owner,
-                identity,
-                index,
-                event.start,
-                event.end,
-                getattr(event, "midi", None),
-                getattr(event, "chord", None),
-                event.model_dump_json(),
-            ),
+            sqlite_insert(EventRecord)
+            .values(
+                owner=owner,
+                owner_id=identity,
+                event_index=index,
+                start_s=event.start,
+                end_s=event.end,
+                pitch=getattr(event, "midi", None),
+                chord=getattr(event, "chord", None),
+                data_json=event.model_dump_json(),
+            )
+            .on_conflict_do_nothing()
         )
 
 
@@ -390,7 +334,7 @@ def _rescore(
 
 
 def _score_attempt(
-    db: sqlite3.Connection,
+    db: Connection,
     root: Path,
     files: dict[str, EvidenceFile],
     path: str,
@@ -417,14 +361,25 @@ def _score_attempt(
             raise ValueError("reference checksum differs from frozen plan")
         reference = parse_reference(clip.job, raw)
         db.execute(
-            "INSERT OR IGNORE INTO reference_records VALUES(?,?)",
-            (file.sha256, reference.model_dump_json()),
+            sqlite_insert(ReferenceRecord)
+            .values(
+                sha256=file.sha256,
+                reference_json=reference.model_dump_json(),
+            )
+            .on_conflict_do_nothing()
         )
         _events(db, "reference", file.sha256, reference)
         for index, mask in enumerate(reference.unscored):
             db.execute(
-                "INSERT OR IGNORE INTO masks VALUES(?,?,?,?,?)",
-                (file.sha256, index, mask.start, mask.end, mask.reason),
+                sqlite_insert(MaskRecord)
+                .values(
+                    reference_sha256=file.sha256,
+                    event_index=index,
+                    start_s=mask.start,
+                    end_s=mask.end,
+                    reason=mask.reason,
+                )
+                .on_conflict_do_nothing()
             )
         metrics, details = _rescore(reference, result.prediction, clip)
         if saved:
@@ -442,13 +397,23 @@ def _score_attempt(
                 raise ValueError("offline re-score differs from saved grade")
         attempt_id = path.rsplit("/", 1)[-1]
         db.execute(
-            "INSERT INTO evaluations VALUES(?,?,?,?,?)",
-            (attempt_id, file.id, file.sha256, scorer_hash, details),
+            sa.insert(EvaluationRecord).values(
+                attempt_id=attempt_id,
+                reference_id=file.id,
+                reference_sha256=file.sha256,
+                scorer_hash=scorer_hash,
+                details_json=details,
+            )
         )
         for name, value in metrics.items():
             db.execute(
-                "INSERT INTO scores VALUES(?,?,?,?,?)",
-                (attempt_id, file.id, scorer_hash, name, value),
+                sa.insert(ScoreRecord).values(
+                    attempt_id=attempt_id,
+                    reference_id=file.id,
+                    scorer_hash=scorer_hash,
+                    name=name,
+                    value=value,
+                )
             )
 
 
@@ -530,7 +495,7 @@ def _calls(
 
 
 def _program(
-    db: sqlite3.Connection,
+    db: Connection,
     root: Path,
     files: dict[str, EvidenceFile],
     path: str,
@@ -564,13 +529,15 @@ def _program(
     ):
         raise ValueError("program audio differs from the frozen clip")
     db.execute(
-        "INSERT INTO programs VALUES(?,?)",
-        (metadata.attempt_id, program.model_dump_json()),
+        sa.insert(ProgramRecord).values(
+            attempt_id=metadata.attempt_id,
+            program_json=program.model_dump_json(),
+        )
     )
 
 
 def _attempt(
-    db: sqlite3.Connection,
+    db: Connection,
     root: Path,
     files: dict[str, EvidenceFile],
     archived: ArchivedPlan,
@@ -644,24 +611,23 @@ def _attempt(
         else 0.0
     )
     db.execute(
-        "INSERT INTO attempts VALUES(" + ",".join("?" for _ in range(15)) + ")",
-        (
-            metadata.attempt_id,
-            trial.id,
-            result.status if result is not None else TrialStatus.INTERRUPTED,
-            metadata.started_at.isoformat(),
-            resources.elapsed_s if resources else latency,
-            cost,
-            cost if archived.kind == EvidenceKind.FRESH else None,
-            float(known_cost),
-            len(calls),
-            digest(result.model_dump_json().encode()) if result else None,
-            path,
-            metadata.model_dump_json(),
-            result.model_dump_json() if result else None,
-            resources.model_dump_json() if resources else None,
-            reconciled,
-        ),
+        sa.insert(AttemptRecord).values(
+            attempt_id=metadata.attempt_id,
+            trial_id=trial.id,
+            status=result.status if result is not None else TrialStatus.INTERRUPTED,
+            started_at=metadata.started_at.isoformat(),
+            latency_s=resources.elapsed_s if resources else latency,
+            run_cost_usd=cost,
+            original_cost_usd=cost if archived.kind == EvidenceKind.FRESH else None,
+            reported_cost_usd=float(known_cost),
+            model_requests=len(calls),
+            response_hash=digest(result.model_dump_json().encode()) if result else None,
+            archive=path,
+            metadata_json=metadata.model_dump_json(),
+            result_json=result.model_dump_json() if result else None,
+            resources_json=resources.model_dump_json() if resources else None,
+            cost_reconciled=reconciled,
+        )
     )
     prompt = next(item for item in clip.prompts if item.condition == trial.condition)
     _program(
@@ -675,16 +641,15 @@ def _attempt(
     )
     for call in calls:
         db.execute(
-            "INSERT INTO calls VALUES(?,?,?,?,?,?,?)",
-            (
-                metadata.attempt_id,
-                call.id,
-                call.intent.model_dump_json() if call.intent else None,
-                call.receipt.model_dump_json() if call.receipt else None,
-                call.usage.model_dump_json() if call.usage else None,
-                call.turn.model_dump_json() if call.turn else None,
-                call.usage.cost_usd if call.usage else None,
-            ),
+            sa.insert(CallRecord).values(
+                attempt_id=metadata.attempt_id,
+                call_id=call.id,
+                intent_json=call.intent.model_dump_json() if call.intent else None,
+                receipt_json=call.receipt.model_dump_json() if call.receipt else None,
+                usage_json=call.usage.model_dump_json() if call.usage else None,
+                response_json=call.turn.model_dump_json() if call.turn else None,
+                cost_usd=call.usage.cost_usd if call.usage else None,
+            )
         )
     if isinstance(result, CompletedResult):
         _events(db, "prediction", metadata.attempt_id, result.prediction)
@@ -692,26 +657,25 @@ def _attempt(
 
 
 def _index_experiment(
-    db: sqlite3.Connection,
+    db: Connection,
     root: Path,
     files: dict[str, EvidenceFile],
     archived: ArchivedPlan,
 ) -> None:
     plan = archived.plan
     db.execute(
-        "INSERT INTO experiments VALUES(?,?,?,?,?,?,?,?,?,?)",
-        (
-            plan.experiment_id,
-            archived.kind,
-            plan.execution,
-            plan.protocol,
-            plan.stage,
-            plan.code_revision,
-            plan.code_sha256,
-            digest(plan.model_dump_json().encode()),
-            archived.prefix,
-            plan.model_dump_json(),
-        ),
+        sa.insert(ExperimentRecord).values(
+            experiment_id=plan.experiment_id,
+            source_kind=archived.kind,
+            execution=plan.execution,
+            protocol=plan.protocol,
+            stage=plan.stage,
+            revision=plan.code_revision,
+            code_hash=plan.code_sha256,
+            plan_hash=digest(plan.model_dump_json().encode()),
+            archive_prefix=archived.prefix,
+            plan_json=plan.model_dump_json(),
+        )
     )
     trials = {trial.id: trial for trial in trial_ledger(plan)}
     for trial in trials.values():
@@ -742,8 +706,10 @@ def _index_experiment(
                     "dispatched attempt is missing initialization evidence"
                 )
     duplicated = db.execute(
-        "SELECT trial_id FROM attempts WHERE status='complete' "
-        "GROUP BY trial_id HAVING COUNT(*)>1"
+        sa.select(AttemptRecord.trial_id)
+        .where(AttemptRecord.status == "complete")
+        .group_by(AttemptRecord.trial_id)
+        .having(sa.func.count() > 1)
     ).fetchone()
     if duplicated:
         raise ValueError("multiple completed predictions for one scheduled trial")
@@ -761,36 +727,63 @@ def rebuild_index(root: Path, database: Path) -> RebuildReport:
     try:
         descriptor = os.open(temporary, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
         os.close(descriptor)
-        with sqlite3.connect(temporary) as db:
-            db.executescript(SQL)
-            db.execute(
-                "INSERT INTO metadata VALUES('schema_version',?)", (SCHEMA_VERSION,)
-            )
-            for identity, manifest in load_snapshots(root):
+        engine = database_engine(temporary)
+        try:
+            with engine.begin() as db:
+                db.exec_driver_sql("BEGIN IMMEDIATE")
+                upgrade_database(db)
                 db.execute(
-                    "INSERT INTO snapshots VALUES(?,?)",
-                    (identity, manifest.captured_at.isoformat()),
+                    sa.insert(ArchiveMetadataRecord).values(
+                        key="schema_version", value=SCHEMA_VERSION
+                    )
                 )
-                db.executemany(
-                    "INSERT INTO files VALUES(?,?,?,?)",
-                    (
-                        (identity, item.path, item.sha256, item.size)
-                        for item in manifest.files
-                    ),
-                )
-            for archived in experiments:
-                _index_experiment(db, root, files, archived)
-            counts = [
-                db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
-                for table in ("experiments", "trials", "attempts", "scores")
-            ]
-            scored = db.execute(
-                "SELECT COUNT(DISTINCT attempt_id) FROM evaluations"
-            ).fetchone()[0]
-            mocks = db.execute(
-                "SELECT COUNT(*) FROM trial_results WHERE source_kind='mock'"
-            ).fetchone()[0]
-            db.commit()
+                for identity, manifest in load_snapshots(root):
+                    db.execute(
+                        sa.insert(SnapshotRecord).values(
+                            snapshot_id=identity,
+                            captured_at=manifest.captured_at.isoformat(),
+                        )
+                    )
+                    if manifest.files:
+                        db.execute(
+                            sa.insert(FileRecord),
+                            [
+                                dict(
+                                    snapshot_id=identity,
+                                    path=item.path,
+                                    sha256=item.sha256,
+                                    size=item.size,
+                                )
+                                for item in manifest.files
+                            ],
+                        )
+                for archived in experiments:
+                    _index_experiment(db, root, files, archived)
+                counts = [
+                    db.execute(
+                        sa.select(sa.func.count()).select_from(model)
+                    ).scalar_one()
+                    for model in (
+                        ExperimentRecord,
+                        TrialRecord,
+                        AttemptRecord,
+                        ScoreRecord,
+                    )
+                ]
+                scored = db.execute(
+                    sa.select(sa.func.count(sa.distinct(EvaluationRecord.attempt_id)))
+                ).scalar_one()
+                view = results_view(db, include_mocks=True)
+                mocks = db.execute(
+                    sa.select(sa.func.count())
+                    .select_from(view)
+                    .where(view.c.source_kind == "mock")
+                ).scalar_one()
+                validate_database(db)
+                if db.exec_driver_sql("PRAGMA foreign_key_check").first():
+                    raise ValueError("analysis index contains broken references")
+        finally:
+            engine.dispose()
         os.replace(temporary, database)
     finally:
         temporary.unlink(missing_ok=True)
@@ -808,25 +801,35 @@ def rebuild_index(root: Path, database: Path) -> RebuildReport:
 def export_trials(
     database: Path, target: Path, *, include_mocks: bool = False
 ) -> ExportManifest:
-    with sqlite3.connect(f"file:{database.resolve()}?mode=ro", uri=True) as db:
-        version = db.execute(
-            "SELECT value FROM metadata WHERE key='schema_version'"
-        ).fetchone()
-        if version != (SCHEMA_VERSION,):
-            raise ValueError("unsupported analysis database schema")
-        view = "trial_results" if include_mocks else "results"
-        cursor = db.execute(f"SELECT * FROM {view} ORDER BY experiment_id,sequence")
-        rows = cursor.fetchall()
-        output = io.StringIO(newline="")
-        writer = csv.writer(output, lineterminator="\n")
-        writer.writerow(column[0] for column in cursor.description)
-        writer.writerows(rows)
-        identities = tuple(
-            row[0]
-            for row in db.execute(
-                "SELECT snapshot_id FROM snapshots ORDER BY snapshot_id"
+    engine = database_engine(database, read_only=True)
+    try:
+        with engine.connect() as db:
+            validate_database(db)
+            version = db.scalar(
+                sa.select(ArchiveMetadataRecord.value).where(
+                    ArchiveMetadataRecord.key == "schema_version"
+                )
             )
-        )
+            if version != SCHEMA_VERSION:
+                raise ValueError("unsupported analysis database schema")
+            view = results_view(db, include_mocks=include_mocks)
+            cursor = db.execute(
+                sa.select(view).order_by(view.c.experiment_id, view.c.sequence)
+            )
+            rows = cursor.fetchall()
+            output = io.StringIO(newline="")
+            writer = csv.writer(output, lineterminator="\n")
+            writer.writerow(cursor.keys())
+            writer.writerows(rows)
+            identities = tuple(
+                db.scalars(
+                    sa.select(SnapshotRecord.snapshot_id).order_by(
+                        SnapshotRecord.snapshot_id
+                    )
+                )
+            )
+    finally:
+        engine.dispose()
     raw = output.getvalue()
     manifest = ExportManifest(
         v=1,
