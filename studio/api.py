@@ -49,7 +49,10 @@ def create_app(directory: Path | None = None) -> FastAPI:
         if (
             request.client is None
             or request.client.host not in ("127.0.0.1", "::1")
-            or request.headers.get("sec-fetch-site") == "cross-site"
+            or (
+                request.headers.get("sec-fetch-site") == "cross-site"
+                and "origin" not in request.headers
+            )
             or (
                 "origin" in request.headers
                 and request.headers["origin"] not in UI_ORIGINS
