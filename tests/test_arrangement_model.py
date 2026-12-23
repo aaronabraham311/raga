@@ -5,10 +5,12 @@ import urllib.error
 from email.message import Message
 
 import pytest
+from pydantic import ValidationError
 
 from runner import arranger
 from runner.arrangement.model import Budget, OpenRouterPythonModel
-from runner.arrangement.schemas import ArrangementConfig, ModelConfig
+from runner.arrangement.schemas import ArrangementConfig, ModelConfig, RequestReceipt
+from runner.enums import RequestState
 from scripts.sandbox_smoke import synthetic_wav
 
 INFO = {
@@ -71,13 +73,37 @@ def model(tmp_path, transport, **kwargs):
 
 
 def test_single_model_request_and_recording(tmp_path):
-    transport = Transport(response())
+    payload = response()
+    payload["usage"].update(
+        prompt_tokens=8, completion_tokens_details={"reasoning_tokens": 3}
+    )
+    transport = Transport(payload)
     budget, adapter = model(tmp_path, transport, provider="test-provider")
     assert transport.calls == []
 
     def reserved_first():
         rows = json.loads((tmp_path / "ledger.json").read_text())
         assert rows["job-test-00"]["state"] == "pending"
+        pending = json.loads(
+            (tmp_path / "attempt/requests/job-test-00.json").read_text()
+        )
+        assert set(pending) == {
+            "id",
+            "model",
+            "config",
+            "prompt",
+            "audio_sha256",
+            "provider_rule",
+            "max_output_tokens",
+            "state",
+            "cost",
+        }
+        assert pending["config"] == {
+            "model_id": "test/selected",
+            "provider": "test-provider",
+            "reasoning_effort": "low",
+        }
+        assert pending["state"] == "pending" and pending["cost"] is None
 
     transport.before_dispatch = reserved_first
     audio = synthetic_wav()
@@ -113,6 +139,33 @@ def test_single_model_request_and_recording(tmp_path):
     record = json.loads((tmp_path / "attempt/requests/job-test-00.json").read_text())
     assert record["reply"] == reply and record["cost"] == 0.02
     assert record["audio_sha256"] == arranger.digest(audio)
+    assert record["usage"] == payload["usage"]
+    assert record["config"]["reasoning_effort"] == "low"
+    assert set(record) == {
+        "id",
+        "model",
+        "config",
+        "prompt",
+        "audio_sha256",
+        "provider_rule",
+        "max_output_tokens",
+        "state",
+        "cost",
+        "generation",
+        "response_status",
+        "usage",
+        "actual_model",
+        "reply",
+        "seconds",
+    }
+    typed_receipt = RequestReceipt.model_validate_json(json.dumps(record))
+    assert typed_receipt.state is RequestState.COMPLETED
+    assert typed_receipt.cost == 0.02
+    with pytest.raises(ValidationError):
+        typed_receipt.cost = -1.0
+    assert typed_receipt.cost == 0.02
+    with pytest.raises(ValidationError):
+        RequestReceipt.model_validate_json(json.dumps({**record, "state": "typo"}))
     assert budget.rows[receipt]["state"] == "settled" and budget.total() == 0.02
     assert (
         tmp_path / "attempt/requests/job-test-00.response"
@@ -388,3 +441,19 @@ def test_receipt_lookup_interruption_is_not_retried(tmp_path, provider_fails):
     with pytest.raises(RuntimeError, match="Unknown billing"):
         adapter("Synthetic", None, 100)
     assert sum(path == "responses" for path, _ in transport.calls) == 1
+
+
+def test_malformed_provider_metadata_preserves_known_charge(tmp_path):
+    transport = Transport(dict(response(), status=123))
+    budget, adapter = model(tmp_path, transport)
+    with pytest.raises(ValidationError, match="response_status"):
+        adapter("Synthetic", None, 100)
+    receipt = RequestReceipt.model_validate_json(
+        (tmp_path / "attempt/requests/job-test-00.json").read_text()
+    )
+    assert receipt.state is RequestState.FAILED
+    assert receipt.cost == 0.02 and receipt.reply is None
+    assert budget.rows["job-test-00"]["state"] == "settled"
+    assert budget.total() == 0.02
+    assert sum(path == "responses" for path, _ in transport.calls) == 1
+    assert not any(path.startswith("generation?") for path, _ in transport.calls)

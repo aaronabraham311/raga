@@ -1,9 +1,9 @@
 from dataclasses import dataclass
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, JsonValue
 
-from runner.enums import AudioFormat, PerformanceArtifact
+from runner.enums import AudioFormat, PerformanceArtifact, RequestState
 
 
 class ArrangementConfig(BaseModel):
@@ -28,6 +28,31 @@ class ModelConfig(BaseModel):
     model_id: str = Field(min_length=1)
     provider: str | None = Field(default=None, min_length=1)
     reasoning_effort: str = Field(default="low", min_length=1)
+
+
+class RequestReceipt(BaseModel):
+    model_config = ConfigDict(
+        strict=True, extra="forbid", validate_assignment=True, allow_inf_nan=False
+    )
+
+    id: str = Field(min_length=1)
+    model: str = Field(min_length=1)
+    config: ModelConfig
+    prompt: str
+    audio_sha256: str | None = Field(pattern=r"^[0-9a-f]{64}$")
+    provider_rule: dict[str, JsonValue]
+    max_output_tokens: int = Field(gt=0)
+    state: RequestState = RequestState.PENDING
+    cost: float | None = Field(default=None, ge=0)
+    generation: str | None = None
+    response_status: str | None = None
+    actual_model: str | None = None
+    usage: dict[str, JsonValue] | None = None
+    reply: str | None = None
+    http: int | None = Field(default=None, ge=100, le=599)
+    error: str | None = None
+    receipt_error: str | None = None
+    seconds: float | None = Field(default=None, ge=0)
 
 
 # The positional representation deliberately mirrors the agent's JSON array.
