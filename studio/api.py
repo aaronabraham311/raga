@@ -9,7 +9,7 @@ from starlette.middleware.cors import CORSMiddleware
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from .enums import ArtifactKind
-from .schemas import ApiError, ResultDetail, SongDetail, SongSummary
+from .schemas import ApiError, SongDetail, SongSummary, SongVersion
 from .store import CorruptLibrary, Library, NotFound
 
 UI_ORIGINS = (
@@ -91,18 +91,18 @@ def create_app(directory: Path | None = None) -> FastAPI:
     def get_song(song_id: str, request: Request) -> SongDetail:
         return request.app.state.library.get_song(song_id)
 
-    @app.get("/api/v1/results/{result_id}", operation_id="getResult")
-    def get_result(result_id: str, request: Request) -> ResultDetail:
-        return request.app.state.library.get_result(result_id)
+    @app.get("/api/v1/song-versions/{song_version_id}", operation_id="getSongVersion")
+    def get_song_version(song_version_id: str, request: Request) -> SongVersion:
+        return request.app.state.library.get_song_version(song_version_id)
 
     @app.head(
-        "/api/v1/results/{result_id}/artifacts/{kind}",
-        operation_id="headArtifact",
+        "/api/v1/song-versions/{song_version_id}/artifacts/{kind}",
+        operation_id="headSongVersionArtifact",
         response_class=FileResponse,
     )
     @app.get(
-        "/api/v1/results/{result_id}/artifacts/{kind}",
-        operation_id="getArtifact",
+        "/api/v1/song-versions/{song_version_id}/artifacts/{kind}",
+        operation_id="getSongVersionArtifact",
         response_class=FileResponse,
         responses={
             200: {
@@ -118,8 +118,10 @@ def create_app(directory: Path | None = None) -> FastAPI:
             416: {"description": "Unsatisfiable byte range"},
         },
     )
-    def get_artifact(result_id: str, kind: ArtifactKind, request: Request):
-        path = request.app.state.library.artifact(result_id, kind)
+    def get_song_version_artifact(
+        song_version_id: str, kind: ArtifactKind, request: Request
+    ):
+        path = request.app.state.library.song_version_artifact(song_version_id, kind)
         audio = kind in (ArtifactKind.SOURCE, ArtifactKind.GUITAR)
         return FileResponse(
             path, media_type="audio/wav" if audio else "application/json"

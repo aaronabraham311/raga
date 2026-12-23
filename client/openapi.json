@@ -263,56 +263,6 @@
         "title": "PerformanceGuide",
         "type": "object"
       },
-      "Provenance": {
-        "additionalProperties": false,
-        "properties": {
-          "configuration": {
-            "anyOf": [
-              {
-                "$ref": "#/components/schemas/GenerationConfiguration"
-              },
-              {
-                "type": "null"
-              }
-            ]
-          },
-          "origin": {
-            "const": "saved_import",
-            "default": "saved_import",
-            "title": "Origin",
-            "type": "string"
-          },
-          "prepared_sha256": {
-            "pattern": "^[0-9a-f]{64}$",
-            "title": "Prepared Sha256",
-            "type": "string"
-          },
-          "schema_version": {
-            "default": 1,
-            "maximum": 1.0,
-            "minimum": 1.0,
-            "title": "Schema Version",
-            "type": "integer"
-          },
-          "source_association": {
-            "const": "operator_paired",
-            "default": "operator_paired",
-            "title": "Source Association",
-            "type": "string"
-          },
-          "source_sha256": {
-            "pattern": "^[0-9a-f]{64}$",
-            "title": "Source Sha256",
-            "type": "string"
-          }
-        },
-        "required": [
-          "source_sha256",
-          "prepared_sha256"
-        ],
-        "title": "Provenance",
-        "type": "object"
-      },
       "RenderMetrics": {
         "additionalProperties": false,
         "properties": {
@@ -408,7 +358,121 @@
         "title": "RenderMetrics",
         "type": "object"
       },
-      "ResultDetail": {
+      "SongDetail": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "duration_seconds": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 900.0,
+            "title": "Duration Seconds",
+            "type": "number"
+          },
+          "frame_count": {
+            "exclusiveMinimum": 0.0,
+            "title": "Frame Count",
+            "type": "integer"
+          },
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "sample_rate": {
+            "exclusiveMinimum": 0.0,
+            "title": "Sample Rate",
+            "type": "integer"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Title",
+            "type": "string"
+          },
+          "version_count": {
+            "minimum": 0.0,
+            "title": "Version Count",
+            "type": "integer"
+          },
+          "versions": {
+            "items": {
+              "$ref": "#/components/schemas/SongVersionSummary"
+            },
+            "title": "Versions",
+            "type": "array"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "created_at",
+          "duration_seconds",
+          "sample_rate",
+          "frame_count",
+          "version_count",
+          "versions"
+        ],
+        "title": "SongDetail",
+        "type": "object"
+      },
+      "SongSummary": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "title": "Created At",
+            "type": "string"
+          },
+          "duration_seconds": {
+            "exclusiveMinimum": 0.0,
+            "maximum": 900.0,
+            "title": "Duration Seconds",
+            "type": "number"
+          },
+          "frame_count": {
+            "exclusiveMinimum": 0.0,
+            "title": "Frame Count",
+            "type": "integer"
+          },
+          "id": {
+            "pattern": "^[0-9a-f]{32}$",
+            "title": "Id",
+            "type": "string"
+          },
+          "sample_rate": {
+            "exclusiveMinimum": 0.0,
+            "title": "Sample Rate",
+            "type": "integer"
+          },
+          "title": {
+            "maxLength": 200,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Title",
+            "type": "string"
+          },
+          "version_count": {
+            "minimum": 0.0,
+            "title": "Version Count",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "created_at",
+          "duration_seconds",
+          "sample_rate",
+          "frame_count",
+          "version_count"
+        ],
+        "title": "SongSummary",
+        "type": "object"
+      },
+      "SongVersion": {
         "additionalProperties": false,
         "properties": {
           "artifacts": {
@@ -446,7 +510,7 @@
             "$ref": "#/components/schemas/AcceptedPerformance"
           },
           "provenance": {
-            "$ref": "#/components/schemas/Provenance"
+            "$ref": "#/components/schemas/SongVersionProvenance"
           },
           "song_id": {
             "pattern": "^[0-9a-f]{32}$",
@@ -462,10 +526,60 @@
           "provenance",
           "artifacts"
         ],
-        "title": "ResultDetail",
+        "title": "SongVersion",
         "type": "object"
       },
-      "ResultSummary": {
+      "SongVersionProvenance": {
+        "additionalProperties": false,
+        "properties": {
+          "configuration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/GenerationConfiguration"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "origin": {
+            "const": "saved_import",
+            "default": "saved_import",
+            "title": "Origin",
+            "type": "string"
+          },
+          "prepared_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Prepared Sha256",
+            "type": "string"
+          },
+          "schema_version": {
+            "default": 1,
+            "maximum": 1.0,
+            "minimum": 1.0,
+            "title": "Schema Version",
+            "type": "integer"
+          },
+          "source_association": {
+            "const": "operator_paired",
+            "default": "operator_paired",
+            "title": "Source Association",
+            "type": "string"
+          },
+          "source_sha256": {
+            "pattern": "^[0-9a-f]{64}$",
+            "title": "Source Sha256",
+            "type": "string"
+          }
+        },
+        "required": [
+          "source_sha256",
+          "prepared_sha256"
+        ],
+        "title": "SongVersionProvenance",
+        "type": "object"
+      },
+      "SongVersionSummary": {
         "additionalProperties": false,
         "properties": {
           "configuration_id": {
@@ -500,121 +614,7 @@
           "song_id",
           "created_at"
         ],
-        "title": "ResultSummary",
-        "type": "object"
-      },
-      "SongDetail": {
-        "additionalProperties": false,
-        "properties": {
-          "created_at": {
-            "title": "Created At",
-            "type": "string"
-          },
-          "duration_seconds": {
-            "exclusiveMinimum": 0.0,
-            "maximum": 900.0,
-            "title": "Duration Seconds",
-            "type": "number"
-          },
-          "frame_count": {
-            "exclusiveMinimum": 0.0,
-            "title": "Frame Count",
-            "type": "integer"
-          },
-          "id": {
-            "pattern": "^[0-9a-f]{32}$",
-            "title": "Id",
-            "type": "string"
-          },
-          "result_count": {
-            "minimum": 0.0,
-            "title": "Result Count",
-            "type": "integer"
-          },
-          "results": {
-            "items": {
-              "$ref": "#/components/schemas/ResultSummary"
-            },
-            "title": "Results",
-            "type": "array"
-          },
-          "sample_rate": {
-            "exclusiveMinimum": 0.0,
-            "title": "Sample Rate",
-            "type": "integer"
-          },
-          "title": {
-            "maxLength": 200,
-            "minLength": 1,
-            "pattern": "\\S",
-            "title": "Title",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "created_at",
-          "duration_seconds",
-          "sample_rate",
-          "frame_count",
-          "result_count",
-          "results"
-        ],
-        "title": "SongDetail",
-        "type": "object"
-      },
-      "SongSummary": {
-        "additionalProperties": false,
-        "properties": {
-          "created_at": {
-            "title": "Created At",
-            "type": "string"
-          },
-          "duration_seconds": {
-            "exclusiveMinimum": 0.0,
-            "maximum": 900.0,
-            "title": "Duration Seconds",
-            "type": "number"
-          },
-          "frame_count": {
-            "exclusiveMinimum": 0.0,
-            "title": "Frame Count",
-            "type": "integer"
-          },
-          "id": {
-            "pattern": "^[0-9a-f]{32}$",
-            "title": "Id",
-            "type": "string"
-          },
-          "result_count": {
-            "minimum": 0.0,
-            "title": "Result Count",
-            "type": "integer"
-          },
-          "sample_rate": {
-            "exclusiveMinimum": 0.0,
-            "title": "Sample Rate",
-            "type": "integer"
-          },
-          "title": {
-            "maxLength": 200,
-            "minLength": 1,
-            "pattern": "\\S",
-            "title": "Title",
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "title",
-          "created_at",
-          "duration_seconds",
-          "sample_rate",
-          "frame_count",
-          "result_count"
-        ],
-        "title": "SongSummary",
+        "title": "SongVersionSummary",
         "type": "object"
       },
       "WideSpanExample": {
@@ -656,16 +656,16 @@
   },
   "openapi": "3.1.0",
   "paths": {
-    "/api/v1/results/{result_id}": {
+    "/api/v1/song-versions/{song_version_id}": {
       "get": {
-        "operationId": "getResult",
+        "operationId": "getSongVersion",
         "parameters": [
           {
             "in": "path",
-            "name": "result_id",
+            "name": "song_version_id",
             "required": true,
             "schema": {
-              "title": "Result Id",
+              "title": "Song Version Id",
               "type": "string"
             }
           }
@@ -675,7 +675,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ResultDetail"
+                  "$ref": "#/components/schemas/SongVersion"
                 }
               }
             },
@@ -722,19 +722,19 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "Get Result"
+        "summary": "Get Song Version"
       }
     },
-    "/api/v1/results/{result_id}/artifacts/{kind}": {
+    "/api/v1/song-versions/{song_version_id}/artifacts/{kind}": {
       "get": {
-        "operationId": "getArtifact",
+        "operationId": "getSongVersionArtifact",
         "parameters": [
           {
             "in": "path",
-            "name": "result_id",
+            "name": "song_version_id",
             "required": true,
             "schema": {
-              "title": "Result Id",
+              "title": "Song Version Id",
               "type": "string"
             }
           },
@@ -812,17 +812,17 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "Get Artifact"
+        "summary": "Get Song Version Artifact"
       },
       "head": {
-        "operationId": "headArtifact",
+        "operationId": "headSongVersionArtifact",
         "parameters": [
           {
             "in": "path",
-            "name": "result_id",
+            "name": "song_version_id",
             "required": true,
             "schema": {
-              "title": "Result Id",
+              "title": "Song Version Id",
               "type": "string"
             }
           },
@@ -880,7 +880,7 @@
             "description": "Unprocessable Content"
           }
         },
-        "summary": "Get Artifact"
+        "summary": "Get Song Version Artifact"
       }
     },
     "/api/v1/songs": {

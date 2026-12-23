@@ -8,7 +8,7 @@ class ArtifactKind(StrEnum):
     PROVENANCE = "provenance"
 
 
-class ResultOrigin(StrEnum):
+class SongVersionOrigin(StrEnum):
     SAVED_IMPORT = "saved_import"
 
 

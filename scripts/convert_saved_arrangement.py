@@ -19,16 +19,16 @@ def convert(audio: Path, legacy_bundle: Path, output: Path) -> None:
     part = json.loads(read_regular(legacy_bundle / "part.json", MAX_SCORE_BYTES))
     if not isinstance(part, dict) or "schema_version" in part:
         raise ValueError(
-            "Expected a legacy score/events result, not a versioned bundle"
+            "Expected a legacy score/events arrangement, not a versioned bundle"
         )
     score = part.get("score")
     if not isinstance(score, dict) or "events" not in part:
-        raise ValueError("Legacy result must contain score and events")
+        raise ValueError("Legacy arrangement must contain score and events")
     submission = json.dumps({**score, "events": part["events"]}).encode()
     saved = read_regular(legacy_bundle / "guitar.wav", MAX_UPLOAD_BYTES)
     output.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=output.parent) as temporary:
-        candidate = Path(temporary) / "result"
+        candidate = Path(temporary) / "song_version"
         publish_result(submission, prepared.metadata.duration_seconds, candidate)
         if (candidate / "guitar.wav").read_bytes() != saved:
             raise ValueError("Converted guitar WAV differs from the saved render")

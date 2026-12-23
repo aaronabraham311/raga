@@ -8,7 +8,7 @@ from runner.arrangement.schemas import (
     ModelConfig,
 )
 
-from .enums import ArtifactKind, ResultOrigin, SourceAssociation
+from .enums import ArtifactKind, SongVersionOrigin, SourceAssociation
 
 
 class Schema(BaseModel):
@@ -28,9 +28,9 @@ class GenerationConfiguration(Schema):
     runtime_revision: str = Field(pattern=r"^[0-9a-f]{40}$")
 
 
-class Provenance(Schema):
+class SongVersionProvenance(Schema):
     schema_version: int = Field(default=1, ge=1, le=1)
-    origin: Literal[ResultOrigin.SAVED_IMPORT] = ResultOrigin.SAVED_IMPORT
+    origin: Literal[SongVersionOrigin.SAVED_IMPORT] = SongVersionOrigin.SAVED_IMPORT
     source_association: Literal[SourceAssociation.OPERATOR_PAIRED] = (
         SourceAssociation.OPERATOR_PAIRED
     )
@@ -39,7 +39,7 @@ class Provenance(Schema):
     configuration: GenerationConfiguration | None = None
 
 
-class ResultSummary(Schema):
+class SongVersionSummary(Schema):
     id: str = Field(pattern=r"^[0-9a-f]{32}$")
     song_id: str = Field(pattern=r"^[0-9a-f]{32}$")
     created_at: str
@@ -53,25 +53,25 @@ class SongSummary(Schema):
     duration_seconds: float = Field(gt=0, le=900)
     sample_rate: int = Field(gt=0)
     frame_count: int = Field(gt=0)
-    result_count: int = Field(ge=0)
+    version_count: int = Field(ge=0)
 
 
 class SongDetail(SongSummary):
-    results: list[ResultSummary]
+    versions: list[SongVersionSummary]
 
 
-class ResultDetail(ResultSummary):
+class SongVersion(SongVersionSummary):
     performance: AcceptedPerformance
-    provenance: Provenance
+    provenance: SongVersionProvenance
     artifacts: dict[ArtifactKind, str]
 
 
 class LibraryExport(Schema):
-    schema_version: int = Field(default=1, ge=1, le=1)
+    schema_version: int = Field(default=2, ge=2, le=2)
     song: SongDetail
 
 
-class ImportReceipt(Schema):
+class SongVersionImportReceipt(Schema):
     song_id: str
-    result_id: str
+    song_version_id: str
     reused: bool

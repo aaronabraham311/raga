@@ -1,6 +1,6 @@
 erDiagram
     AUDIO ||--o| SONGS : "deduplicated prepared recording"
-    SONGS ||--o{ RESULTS : "retains immutable versions"
+    SONGS ||--o{ SONG_VERSIONS : "retains immutable versions"
 
     AUDIO {
         text sha256 PK "prepared WAV content identity; internal"
@@ -16,7 +16,7 @@ erDiagram
         text created_at "UTC"
     }
 
-    RESULTS {
+    SONG_VERSIONS {
         text id PK "opaque UUID hex; also bundle directory name"
         text song_id FK "delete cascades metadata"
         text created_at "UTC"
