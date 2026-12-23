@@ -29,6 +29,7 @@ def _stored(row: JobRecord) -> StoredJob:
         status=JobStatus(row.status),
         song_version_id=row.song_version_id,
         cost_usd=row.cost_usd,
+        duration_seconds=row.duration_seconds,
         billing_status=BillingStatus(row.billing_status),
         cancel_requested=row.cancel_requested,
         cleanup_confirmed=row.cleanup_confirmed,
@@ -158,6 +159,7 @@ class Jobs:
                 cancel_requested=False,
                 song_version_id=cached.id if cached else None,
                 cost_usd=0.0 if cached else None,
+                duration_seconds=0.0,
                 billing_status=BillingStatus.NOT_STARTED,
                 cleanup_confirmed=None,
                 message="Reused a saved version without inference" if cached else None,
@@ -218,6 +220,7 @@ class Jobs:
         ledgers = (directory / "ledger.json", directory / "narration/ledger.json")
         status, cost = BillingStatus.NOT_STARTED, 0.0
         cleanup = None
+        duration = None
         try:
             entries = [
                 entry
@@ -238,11 +241,14 @@ class Jobs:
                     cost = None
                 elif known:
                     status = BillingStatus.KNOWN
+        except OSError, ValueError:
+            status, cost = BillingStatus.UNKNOWN, None
+        try:
             session_file = directory / "attempt" / "session.json"
             if session_file.exists():
-                cleanup = parse_attempt_summary(
-                    read_regular(session_file, 65536)
-                ).sandbox_cleanup_confirmed
+                attempt = parse_attempt_summary(read_regular(session_file, 65536))
+                cleanup = attempt.sandbox_cleanup_confirmed
+                duration = attempt.elapsed_seconds
         except OSError, ValueError:
             status, cost = BillingStatus.UNKNOWN, None
         with self.library._write() as session:
@@ -254,6 +260,8 @@ class Jobs:
                 cost,
                 cleanup,
             )
+            if duration is not None:
+                row.duration_seconds = duration
 
     def finish(
         self, job_id: str, status: JobStatus, message: str | None = None

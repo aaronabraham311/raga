@@ -313,6 +313,8 @@ export interface components {
             cleanup_confirmed?: boolean | null;
             /** Cost Usd */
             cost_usd?: number | null;
+            /** Duration Seconds */
+            duration_seconds: number;
             /** Id */
             id: string;
             /** Message */
@@ -357,6 +359,8 @@ export interface components {
             cost_usd?: number | null;
             /** Created At */
             created_at: string;
+            /** Duration Seconds */
+            duration_seconds: number;
             /** Id */
             id: string;
             /** Message */
