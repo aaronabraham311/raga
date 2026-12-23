@@ -4,6 +4,7 @@ import hashlib
 import json
 import math
 import os
+import sys
 from collections import defaultdict
 from collections.abc import Callable, Sequence
 from decimal import Decimal
@@ -430,6 +431,11 @@ def run_batch(
 
 
 def main() -> None:
+    if sys.argv[1:2] in (["pilot"], ["experiment"]):
+        from evals.experiment_cli import main as experiment_main
+
+        experiment_main(sys.argv[1:])
+        return
     parser = argparse.ArgumentParser(
         description="Plan or run a resumable local benchmark batch."
     )
