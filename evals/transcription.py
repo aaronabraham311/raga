@@ -10,9 +10,10 @@ from pathlib import Path
 from evals.enums import ExecutionKind
 from evals.persistence import save_private
 from evals.requests import RequestArchive
-from evals.schemas import TrialRequest
+from evals.schemas import TranscriptionProgram, TrialRequest
 from evals.transcription_audio import listening_excerpt
 from evals.transcription_model import provider_request, send_request
+from evals.transcription_program import run_cell, save_cell, save_program, start_program
 from runner.controller import PREDICTION_PATH, _failure, _run_python
 from runner.enums import (
     ErrorCode,
@@ -48,6 +49,20 @@ def instructions(request: TrialRequest) -> str:
         if request.job.task == TranscriptionTask.CHORDS
         else MelodyPrediction
     )
+    if request.mode == TranscriptionMode.AUTONOMOUS:
+        return (
+            f"Transcribe chords from the {request.job.duration_s}-second recording at {CLIP_PATH}. "
+            "Use clip-relative seconds and concert pitch. Cover the full clip; use N for silence. "
+            "You have Python, NumPy and SciPy in a network-blocked sandbox. "
+            "Python variables and files persist within this trial. "
+            f"Write JSON to {PREDICTION_PATH} and call submit when finished. "
+            "Return one tool call per turn. The first valid submission ends the trial. "
+            f"Schema: {json.dumps(schema.model_json_schema())}. "
+            f"Limits: {request.route.max_turns} model turns, "
+            f"{request.route.max_tool_calls} tool calls, "
+            f"{request.route.max_output_tokens} total output tokens, "
+            f"{request.route.wall_time_s} seconds, 2 CPU cores, 2048 MiB memory."
+        )
     base = (
         f"Transcribe the {request.job.duration_s}-second clip. "
         "Use clip-relative seconds and concert pitch. Chords must cover the entire clip; use N for silence. "
@@ -240,10 +255,13 @@ class TranscriptionExecutor:
         self.create_sandbox = create_sandbox
 
     def run(self, request: TrialRequest, trace: AttemptTrace) -> TranscriptionResult:
+        autonomous = request.mode == TranscriptionMode.AUTONOMOUS
+        if autonomous and request.job.task != TranscriptionTask.CHORDS:
+            raise ValueError("autonomous mode currently supports chords")
         provider_request(
             request,
             instructions(request),
-            request.prompt,
+            "" if autonomous else request.prompt,
             audio=request.audio,
             max_output_tokens=request.route.max_output_tokens,
         )
@@ -252,26 +270,48 @@ class TranscriptionExecutor:
         if request.sandbox_audio is None:
             raise ValueError("agent condition requires audio")
         factory = self.create_sandbox or self._sandbox_factory(request)
+        program_path = trace.path / "program"
+        program = start_program(program_path, request) if autonomous else None
+        started = time.monotonic() if autonomous else None
+        result = None
         try:
             with open_clip(factory, request.sandbox_audio, trace=trace) as sandbox:
-                return self._loop(request, trace, sandbox)
+                result = self._loop(request, trace, sandbox, program=program)
         except TimeoutError:
-            return _failure(request.job, ErrorCode.TIMEOUT, "sandbox timed out")
+            result = _failure(request.job, ErrorCode.TIMEOUT, "sandbox timed out")
         except Exception:
-            return _failure(
+            result = _failure(
                 request.job, ErrorCode.EXECUTION_ERROR, "sandbox execution failed"
             )
+        finally:
+            if program is not None and started is not None:
+                program.elapsed_s = time.monotonic() - started
+                program.result = result
+                save_program(program_path, program)
+        assert result is not None
+        return result
 
     @staticmethod
     def _sandbox_factory(request: TrialRequest) -> Callable[[], Sandbox]:
+        options = (
+            {"persistent_python": True}
+            if request.mode == TranscriptionMode.AUTONOMOUS
+            else {}
+        )
         return partial(
             ModalSandbox.create,
             lifetime_seconds=max(1, int(request.route.wall_time_s)),
             command_timeout_seconds=min(60, max(1, int(request.route.wall_time_s))),
+            **options,
         )
 
     def _loop(
-        self, request: TrialRequest, trace: AttemptTrace, sandbox: Sandbox | None
+        self,
+        request: TrialRequest,
+        trace: AttemptTrace,
+        sandbox: Sandbox | None,
+        *,
+        program: TranscriptionProgram | None = None,
     ) -> TranscriptionResult:
         remaining = request.route.max_output_tokens
         deadline = time.monotonic() + request.route.wall_time_s
@@ -291,7 +331,7 @@ class TranscriptionExecutor:
             body = provider_request(
                 request,
                 instructions(request),
-                request.prompt
+                ("" if program is not None else request.prompt)
                 + "\n"
                 + json.dumps([item.model_dump(mode="json") for item in history]),
                 audio=audio,
@@ -321,6 +361,9 @@ class TranscriptionExecutor:
                     exit_code=1,
                 )
                 return _failure(request.job, ErrorCode.MODEL_ERROR, "model call failed")
+            if program is not None:
+                program.model_usage += (response.usage,)
+                save_program(trace.path / "program", program)
             trace.record(
                 TraceEventKind.MODEL_RESPONSE,
                 call_id=call_id,
@@ -380,9 +423,14 @@ class TranscriptionExecutor:
             result = None
             output = ""
             exit_code = 0
+            timed_out = False
             try:
                 if isinstance(action, RunPython):
-                    output, exit_code = _run_python(sandbox, action.code)
+                    if program is not None:
+                        save_cell(trace.path / "program", program, action.code)
+                        output, exit_code = run_cell(sandbox, action.code)
+                    else:
+                        output, exit_code = _run_python(sandbox, action.code)
                 elif isinstance(action, Listen):
                     audio = _listen(request, sandbox, action)
                     listened_after_first |= (
@@ -395,7 +443,9 @@ class TranscriptionExecutor:
                             request,
                             sandbox.read(PREDICTION_PATH, max_bytes=MAX_READ_BYTES),
                         )
-                    except ValueError, OSError:
+                    except (ValueError, OSError) as exc:
+                        if program is not None and isinstance(exc, TimeoutError):
+                            raise
                         trace.record(
                             TraceEventKind.VALIDATION_ERROR,
                             text="invalid submission JSON; repair format",
@@ -426,10 +476,16 @@ class TranscriptionExecutor:
                                 trace.path / name, result.prediction.model_dump_json()
                             )
                             output = (
-                                "prediction accepted; revise once and submit again"
+                                "prediction accepted"
+                                if program is not None
+                                else "prediction accepted; revise once and submit again"
                                 if first is None
                                 else "revised prediction accepted"
                             )
+            except TimeoutError:
+                result = None
+                output, exit_code = "tool failed (TimeoutError)", 1
+                timed_out = program is not None
             except Exception as exc:
                 result = None
                 output, exit_code = f"tool failed ({type(exc).__name__})", 1
@@ -444,8 +500,13 @@ class TranscriptionExecutor:
                     action=action, output=output, exit_code=exit_code
                 )
             )
+            if program is not None:
+                program.observations = tuple(history)
+                save_program(trace.path / "program", program)
+                if timed_out or time.monotonic() >= deadline:
+                    break
             if result is not None:
-                if first is not None:
+                if program is not None or first is not None:
                     return result
                 first = result
         return _failure(

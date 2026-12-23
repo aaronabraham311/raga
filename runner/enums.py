@@ -38,6 +38,7 @@ class TranscriptionMode(StrEnum):
     DIRECT = "direct"
     PYTHON = "python"
     PYTHON_LISTEN = "python_listen"
+    AUTONOMOUS = "autonomous"
 
 
 class ListeningSource(StrEnum):
