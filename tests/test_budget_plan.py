@@ -42,12 +42,12 @@ def budget_config(pilot, tmp_path, monkeypatch):
                     {
                         "condition": "direct",
                         "text": "Transcribe the clip.",
-                        "mode": "direct",
+                        "mode": "direct_multiturn",
                     },
                     {
                         "condition": "python",
                         "text": "Transcribe the clip.",
-                        "mode": "python",
+                        "mode": "autonomous",
                     },
                 ],
                 "routes": [
@@ -191,3 +191,21 @@ def test_source_and_audio_drift_fail_before_dispatch(budget_config, changed):
         audio.write_bytes(audio.read_bytes() + b" ")
     with pytest.raises(ValueError):
         validate_experiment(plan)
+
+
+@pytest.mark.parametrize(
+    "change", ["legacy_direct", "guided_python", "extra_arm", "prompt_file"]
+)
+def test_matched_budget_planner_rejects_unmatched_controls(budget_config, change):
+    config = json.loads(budget_config.read_text())
+    if change == "legacy_direct":
+        config["conditions"][0]["mode"] = "direct"
+    elif change == "guided_python":
+        config["conditions"][1]["mode"] = "python"
+    elif change == "extra_arm":
+        config["conditions"].append({"condition": "extra", "text": "extra"})
+    else:
+        config["datasets"][0]["prompts"] = "private-prompts.json"
+    budget_config.write_text(json.dumps(config))
+    with pytest.raises(ValueError, match="pair|prompt files"):
+        build_budget_plans(budget_config, task=TranscriptionTask.CHORDS)

@@ -1,0 +1,30 @@
+{
+  "v": 1,
+  "experiment_id": "matched-development-v1",
+  "protocol": "matched-transcription-v1",
+  "stage": "development",
+  "execution": "provider",
+  "datasets": [
+    {
+      "dataset": "GuitarSet",
+      "root": "../../datasets/my-prepared-guitarset",
+      "split": "development",
+      "recording_ids": ["take-one"]
+    }
+  ],
+  "conditions": [
+    {"condition": "direct", "mode": "direct_multiturn", "text": "Transcribe the recording.", "include_audio": true},
+    {"condition": "python", "mode": "autonomous", "text": "Transcribe the recording.", "include_audio": true}
+  ],
+  "routes": [
+    {
+      "model": "MODEL_ID",
+      "provider": "PROVIDER_ID",
+      "capabilities": null,
+      "permit_audio_transfer": false,
+      "permit_sandbox_transfer": false,
+      "reasoning_effort": "low"
+    }
+  ],
+  "repeats": [1]
+}

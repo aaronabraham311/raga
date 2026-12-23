@@ -21,7 +21,10 @@ def provider_request(
     max_output_tokens: int,
 ) -> dict:
     route = request.route
-    direct = request.mode == TranscriptionMode.DIRECT
+    direct = request.mode in (
+        TranscriptionMode.DIRECT,
+        TranscriptionMode.DIRECT_MULTITURN,
+    )
     routing = validate_route(
         route.model,
         route.provider,

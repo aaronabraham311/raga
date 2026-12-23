@@ -133,13 +133,23 @@ def validate_experiment(plan: ExperimentPlan) -> None:
                         and prompt.mode == TranscriptionMode.DIRECT
                     ):
                         raise ValueError("muting requires an audio input")
+                    if prompt.mode == TranscriptionMode.DIRECT_MULTITURN and (
+                        not prompt.include_audio or prompt.mute_audio
+                    ):
+                        raise ValueError(
+                            "multi-turn direct control requires original native audio"
+                        )
                     validate_route(
                         route.model,
                         route.provider,
                         route.capabilities,
                         native_audio=prompt.include_audio
                         or prompt.mode == TranscriptionMode.PYTHON_LISTEN,
-                        tools=prompt.mode != TranscriptionMode.DIRECT,
+                        tools=prompt.mode
+                        not in (
+                            TranscriptionMode.DIRECT,
+                            TranscriptionMode.DIRECT_MULTITURN,
+                        ),
                         reasoning_effort=route.reasoning_effort,
                         max_output_tokens=route.max_output_tokens,
                         permit_audio_transfer=route.permit_audio_transfer,

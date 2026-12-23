@@ -7,9 +7,8 @@ from evals.experiment_plan import build_experiment_plan, sha256, trial_ledger
 from evals.parsers import parse_experiment_config
 from evals.persistence import save_private
 from evals.schemas import ExperimentPlan, ExperimentQueue, FrozenFile, InferenceBudget
-from runner.enums import TranscriptionTask
+from runner.enums import TranscriptionMode, TranscriptionTask
 
-# Development settings from RAG-44; calibration must precede confirmation.
 DEVELOPMENT_BUDGETS = (
     InferenceBudget(
         level=InferenceBudgetLevel.LOW, output_tokens=4000, wall_time_s=75, turns=4
@@ -38,6 +37,15 @@ def build_budget_plans(
         raise ValueError(
             "budget comparisons require original native audio in every condition"
         )
+    if len(config.conditions) != 2 or {item.mode for item in config.conditions} != {
+        TranscriptionMode.DIRECT_MULTITURN,
+        TranscriptionMode.AUTONOMOUS,
+    }:
+        raise ValueError(
+            "budget comparisons require a multi-turn direct and autonomous pair"
+        )
+    if any(dataset.prompts is not None for dataset in config.datasets):
+        raise ValueError("matched comparisons exclude recording-specific prompt files")
     plans = []
     audio_identity = None
     presets = {budget.level: budget for budget in DEVELOPMENT_BUDGETS}
@@ -54,7 +62,6 @@ def build_budget_plans(
             )
             for route in config.routes
         )
-        # Existing ledgers namespace IDs by experiment_id. Keep old IDs unchanged.
         budget_config = config.model_copy(
             update={
                 "experiment_id": f"{config.experiment_id}-{task}-{level}",
@@ -82,7 +89,7 @@ def build_budget_plans(
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description="Freeze separate development plans per task and inference budget without dispatching requests.",
-        epilog="Uses the modes in the supplied ExperimentConfig. This does not add a multi-turn direct control or authorize spending. The existing single-turn direct mode remains single-turn.",
+        epilog="Requires a direct_multiturn/autonomous pair. Planning makes no provider or sandbox requests. Settings are for development calibration; legacy single-turn direct remains available through the generic experiment planner.",
     )
     parser.add_argument("config", type=Path)
     parser.add_argument(
@@ -106,7 +113,6 @@ def main(argv: list[str] | None = None) -> None:
             task=args.task,
             levels=tuple(args.budget or InferenceBudgetLevel),
         )
-        # Never replace an earlier frozen matrix. No output until all plans validate.
         args.destination.mkdir(mode=0o700, parents=True, exist_ok=False)
         names = tuple(f"{plan.experiment_id}.json" for plan in plans)
         for name, plan in zip(names, plans, strict=True):

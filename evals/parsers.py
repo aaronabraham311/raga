@@ -12,6 +12,7 @@ from evals.schemas import (
     BatchPlan,
     ChordReference,
     DatasetManifest,
+    DirectRevision,
     ExperimentConfig,
     ExperimentPlan,
     MelodyReference,
@@ -379,3 +380,7 @@ def parse_aam_reference(
     return ChordReference(
         v=1, task=TranscriptionTask.CHORDS, events=tuple(events), unscored=unscored
     )
+
+
+def parse_direct_revision(raw: str) -> DirectRevision:
+    return DirectRevision.model_validate_json(raw, strict=True)
