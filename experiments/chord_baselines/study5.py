@@ -1,3 +1,4 @@
+import argparse
 import csv
 import json
 from pathlib import Path
@@ -8,13 +9,15 @@ from evals.baselines.schemas import (
     BaselineConfig,
     BaselineSet,
     PredictionArchive,
-    ReplayExpectation,
-    Study5Case,
-    Study5Import,
 )
 from evals.experiment_plan import frozen_file, sha256
 from evals.manifest import prepare_job
 from evals.parsers import parse_manifest
+from experiments.chord_baselines.schemas import (
+    ReplayExpectation,
+    Study5Case,
+    Study5Import,
+)
 from runner.enums import TranscriptionTask
 from runner.parsers import parse_prediction
 from runner.schemas import ChordPrediction
@@ -141,3 +144,20 @@ def import_study5(repo: Path, output: Path) -> Study5Import:
     )
     write_private_file(output / "study5.json", result.model_dump_json(indent=2))
     return result
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(
+        description="One-time Study 5 archive import; run as python -m experiments.chord_baselines.study5."
+    )
+    parser.add_argument("repo", type=Path)
+    parser.add_argument("output", type=Path)
+    args = parser.parse_args()
+    result = import_study5(args.repo, args.output)
+    print(
+        f"Imported {len(result.expectations)} predictions on {len(result.cases)} excerpts."
+    )
+
+
+if __name__ == "__main__":
+    main()

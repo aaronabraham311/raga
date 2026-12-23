@@ -4,13 +4,20 @@ from pathlib import Path
 from statistics import mean, median
 
 from evals.baselines.enums import BaselineKind
-from evals.baselines.schemas import BaselineReceipt, BaselineSet, BaselineSummary
+from evals.baselines.schemas import (
+    BaselineReceipt,
+    BaselineSet,
+    BaselineSummary,
+    ReportGroups,
+)
 from evals.enums import TrialStatus
 from evals.parsers import parse_experiment_plan
 from evals.schemas import ExperimentReport
 
 
-def summarize(root: Path, settings: BaselineSet) -> tuple[BaselineSummary, ...]:
+def summarize(
+    root: Path, settings: BaselineSet, assignments: ReportGroups | None = None
+) -> tuple[BaselineSummary, ...]:
     report = ExperimentReport.model_validate_json((root / "report.json").read_bytes())
     plan = parse_experiment_plan((root / "plan.json").read_bytes())
     if (
@@ -19,15 +26,24 @@ def summarize(root: Path, settings: BaselineSet) -> tuple[BaselineSummary, ...]:
     ):
         raise ValueError("report differs from saved plan")
     systems = {system.name: system for system in settings.systems}
+    assigned = (
+        {
+            (item.dataset, item.recording_id): item.group
+            for item in assignments.assignments
+        }
+        if assignments
+        else {}
+    )
+    selected = {
+        (trial.trial.dataset, trial.trial.recording_id) for trial in report.trials
+    }
+    if assignments is not None and set(assigned) != selected:
+        raise ValueError("report groups must cover exactly the selected recordings")
     groups = defaultdict(list)
     for trial in report.trials:
-        stratum = trial.trial.dataset
-        if stratum.lower() == "guitarset":
-            stratum += (
-                "-solo"
-                if trial.trial.recording_id.endswith("_solo")
-                else "-accompaniment"
-            )
+        stratum = assigned.get(
+            (trial.trial.dataset, trial.trial.recording_id), trial.trial.dataset
+        )
         groups[trial.trial.model, stratum].append(trial)
     summaries = []
     for (model, stratum), trials in sorted(groups.items()):

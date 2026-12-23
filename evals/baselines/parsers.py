@@ -3,10 +3,13 @@ from itertools import pairwise
 
 from mir_eval import chord
 
+from evals.baselines.enums import BaselineKind
 from evals.baselines.schemas import (
     BaselineSet,
     LabInterval,
     PredictionArchive,
+    ReportGroups,
+    SetupManifest,
     WorkerResponse,
 )
 from evals.scorers.chord_labels import prediction_label
@@ -19,6 +22,30 @@ def parse_baselines(raw: str | bytes) -> BaselineSet:
     names = [system.name for system in result.systems]
     if len(set(names)) != len(names):
         raise ValueError("duplicate baseline name")
+    return result
+
+
+def parse_report_groups(raw: str | bytes) -> ReportGroups:
+    result = ReportGroups.model_validate_json(raw)
+    keys = [(item.dataset, item.recording_id) for item in result.assignments]
+    if len(set(keys)) != len(keys):
+        raise ValueError("duplicate report group assignment")
+    return result
+
+
+def parse_setup_manifest(raw: str | bytes) -> SetupManifest:
+    result = SetupManifest.model_validate_json(raw)
+    for source in result.systems:
+        if source.kind not in (BaselineKind.BTC, BaselineKind.CHORDFORMER):
+            raise ValueError("setup source must be a published specialist")
+        for name in (
+            source.directory,
+            source.patch,
+            source.requirements,
+            *(item.path for item in source.checkpoints),
+        ):
+            if name.startswith("/") or ".." in name.split("/"):
+                raise ValueError("setup asset path must be relative")
     return result
 
 

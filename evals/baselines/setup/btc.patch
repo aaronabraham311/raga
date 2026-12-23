@@ -1,0 +1,51 @@
+diff --git a/test.py b/test.py
+index a11e26f..bcead90 100644
+--- a/test.py
++++ b/test.py
+@@ -36,7 +36,11 @@ model = BTC_model(config=config.model).to(device)
+ 
+ # Load model
+ if os.path.isfile(model_file):
+-    checkpoint = torch.load(model_file)
++    with torch.serialization.safe_globals([
++        np.core.multiarray.scalar, np.dtype,
++        type(np.dtype('float32')), type(np.dtype('float64')),
++    ]):
++        checkpoint = torch.load(model_file, map_location=device, weights_only=True)
+     mean = checkpoint['mean']
+     std = checkpoint['std']
+     model.load_state_dict(checkpoint['model'])
+diff --git a/utils/hparams.py b/utils/hparams.py
+index a78cf42..8832420 100644
+--- a/utils/hparams.py
++++ b/utils/hparams.py
+@@ -26,7 +26,7 @@ class HParams(object):
+     @classmethod
+     def load(cls, path):
+         with open(path, 'r') as f:
+-            return cls(**yaml.load(f))
++            return cls(**yaml.safe_load(f))
+ 
+ 
+ if __name__ == '__main__':
+diff --git a/utils/mir_eval_modules.py b/utils/mir_eval_modules.py
+index b385b00..1543221 100644
+--- a/utils/mir_eval_modules.py
++++ b/utils/mir_eval_modules.py
+@@ -29,6 +29,7 @@ def idx2voca_chord():
+ def audio_file_to_features(audio_file, config):
+     original_wav, sr = librosa.load(audio_file, sr=config.mp3['song_hz'], mono=True)
+     currunt_sec_hz = 0
++    feature = None
+     while len(original_wav) > currunt_sec_hz + config.mp3['song_hz'] * config.mp3['inst_len']:
+         start_idx = int(currunt_sec_hz)
+         end_idx = int(currunt_sec_hz + config.mp3['song_hz'] * config.mp3['inst_len'])
+@@ -39,7 +40,7 @@ def audio_file_to_features(audio_file, config):
+             feature = np.concatenate((feature, tmp), axis=1)
+         currunt_sec_hz = end_idx
+     tmp = librosa.cqt(original_wav[currunt_sec_hz:], sr=sr, n_bins=config.feature['n_bins'], bins_per_octave=config.feature['bins_per_octave'], hop_length=config.feature['hop_length'])
+-    feature = np.concatenate((feature, tmp), axis=1)
++    feature = tmp if feature is None else np.concatenate((feature, tmp), axis=1)
+     feature = np.log(np.abs(feature) + 1e-6)
+     feature_per_second = config.mp3['inst_len'] / config.model['timestep']
+     song_length_second = len(original_wav)/config.mp3['song_hz']

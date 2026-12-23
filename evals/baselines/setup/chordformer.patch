@@ -1,0 +1,14 @@
+diff --git a/confor_head16.py b/confor_head16.py
+index 22b04d1..7b80cd0 100644
+--- a/confor_head16.py
++++ b/confor_head16.py
+@@ -21,7 +21,8 @@ def set_specific_gpu(gpu_index=5):
+     else:
+         raise RuntimeError("No GPU is available.")
+ 
+-set_specific_gpu()  # This will set the third GPU
++if torch.cuda.is_available():
++    set_specific_gpu(0)
+ 
+ SHIFT_LOW=-5
+ SHIFT_HIGH=6

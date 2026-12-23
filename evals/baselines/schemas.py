@@ -78,20 +78,49 @@ class BaselineSummary(SchemaModel):
     local_api_cost_usd: float = 0.0
 
 
-class Study5Case(SchemaModel):
-    key: str
+class ReportGroup(SchemaModel):
+    dataset: str = Field(min_length=1)
+    recording_id: str = Field(min_length=1)
+    group: str = Field(min_length=1)
+
+
+class ReportGroups(VersionedModel):
+    assignments: Annotated[tuple[ReportGroup, ...], Field(min_length=1)]
+
+
+class SetupCheckpoint(SchemaModel):
+    path: str
+    sha256: SHA256
+    bytes: int | None = Field(default=None, gt=0)
+
+
+class SetupSource(SchemaModel):
+    kind: BaselineKind
+    repository: str = Field(
+        pattern=r"^https://github.com/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+$"
+    )
+    revision: str = Field(pattern=r"^[0-9a-f]{40}$")
+    directory: str
+    patch: str
+    patch_sha256: SHA256
+    requirements: str
+    requirements_sha256: SHA256
+    checkpoints: tuple[SetupCheckpoint, ...]
+
+
+class SetupManifest(VersionedModel):
+    python: str
+    platform: str
+    machine: str
+    systems: tuple[SetupSource, ...]
+    local_weights: tuple[SetupCheckpoint, ...]
+
+
+class SetupReceipt(VersionedModel):
     root: str
-    case_id: str
-    audio_sha256: SHA256
-
-
-class ReplayExpectation(SchemaModel):
-    key: str
-    model: str
-    metrics: dict[str, float]
-
-
-class Study5Import(VersionedModel):
-    cases: tuple[Study5Case, ...]
-    expectations: tuple[ReplayExpectation, ...]
-    sources: tuple[FrozenFile, ...]
+    python: str
+    platform: str
+    machine: str
+    baselines: BaselineSet
+    local_weights_available: bool
+    chordformer_diagnostic_only: bool

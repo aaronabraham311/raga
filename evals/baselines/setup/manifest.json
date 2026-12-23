@@ -1,0 +1,81 @@
+{
+  "v": 1,
+  "python": "3.10.13",
+  "platform": "Darwin",
+  "machine": "arm64",
+  "systems": [
+    {
+      "kind": "btc",
+      "repository": "https://github.com/jayg996/BTC-ISMIR19",
+      "revision": "2682317be668032e6e4b269ded36adaa2ad57df0",
+      "directory": "BTC-ISMIR19",
+      "patch": "btc.patch",
+      "patch_sha256": "3e473635f35f57083000e45bef4e3658f085262657277c2bd792ad97450beb81",
+      "requirements": "btc.requirements.lock",
+      "requirements_sha256": "f8d7059619e3a287f08b2b172bb9b714c64ec0217ee6f7237223e7fef5b2c67c",
+      "checkpoints": [
+        {
+          "path": "test/btc_model.pt",
+          "bytes": 12154754,
+          "sha256": "71c2c5db17e8c43b8a9a9da5db36ef2d667158c07a214eba16344c154c00bf54"
+        },
+        {
+          "path": "test/btc_model_large_voca.pt",
+          "bytes": 12229576,
+          "sha256": "1673d23f8f9a55ae7f9e8b80a51da616debb22675b8d8b67ea6ce0ef37b0ab51"
+        }
+      ]
+    },
+    {
+      "kind": "chordformer",
+      "repository": "https://github.com/mwaseemrandhawa/ChordFormer",
+      "revision": "3da11c078c802b3f5a2ff0f6f8ec184a41537844",
+      "directory": "ChordFormer",
+      "patch": "chordformer.patch",
+      "patch_sha256": "5825f01d3b27444c168d27c34b60a1746389252204cffe61ece6beb0d42aa070",
+      "requirements": "chordformer.requirements.lock",
+      "requirements_sha256": "17f8f8c7f68d8783c80c91456cca9f4ec67bc2ad680f79955a9f17845309cd8e",
+      "checkpoints": [
+        {
+          "path": "cache_data/chordformer_head16(1.0,1.0)_s0.best.sdict",
+          "bytes": 73652838,
+          "sha256": "2c496ad69036bd58e59a78ec1f42f60c23840c20553f08c8dd8f93b0711f5c57"
+        },
+        {
+          "path": "cache_data/chordformer_head16(1.0,1.0)_s1.best.sdict",
+          "bytes": 73652838,
+          "sha256": "c6072f4237bc64472bb0efc5e6ced5a8e76b15fd5a171d6b250fe88029d6647d"
+        },
+        {
+          "path": "cache_data/chordformer_head16(1.0,1.0)_s2.best.sdict",
+          "bytes": 73652838,
+          "sha256": "239a96e76da24c0d654739d2657e1f8341dd649cb052ce90437b4b22a8ff6e51"
+        },
+        {
+          "path": "cache_data/chordformer_head16(1.0,1.0)_s3.best.sdict",
+          "bytes": 73652838,
+          "sha256": "0e04b933293ad7cb6895c91a63aa6940832adb46a1b895e77afd3d837a24af1b"
+        },
+        {
+          "path": "cache_data/chordformer_head16(1.0,1.0)_s4.best.sdict",
+          "bytes": 73652838,
+          "sha256": "e46e18ff3f2b3f8bef8446b744f4b544d4e6d98cf937ae2b98d42bb22b3da906"
+        }
+      ]
+    }
+  ],
+  "local_weights": [
+    {
+      "path": "fitted.npy",
+      "sha256": "ff98373ff545baeb380ddfef879922dda0049521e385f7f8bb2464a49f111a2d"
+    },
+    {
+      "path": "sparse.npz",
+      "sha256": "b7b168efb397a94f0550d1f01722c466024c978eaa9b6c6ae0d75d0b8ca00779"
+    },
+    {
+      "path": "transition.npy",
+      "sha256": "21bd1635095dd6b8516c2a037708bca74515d533ce9091a36a6ae94d55850308"
+    }
+  ]
+}
