@@ -81,12 +81,6 @@ class LibraryExport(Schema):
     song: SongDetail
 
 
-class SongDeletionArtifacts(Schema):
-    audio_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
-    song_version_ids: list[str]
-    job_ids: list[str]
-
-
 class SongVersionImportReceipt(Schema):
     song_id: str
     song_version_id: str

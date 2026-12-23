@@ -7,6 +7,7 @@ import time
 import wave
 from concurrent.futures import ThreadPoolExecutor
 from functools import partial
+from pathlib import Path
 from uuid import uuid4
 
 import pytest
@@ -569,7 +570,7 @@ def test_empty_job_list_without_generation(tmp_path):
 def test_delete_removes_all_terminal_jobs_files_and_versions(tmp_path):
     from sqlalchemy import select
 
-    from studio.models import SongDeletionRecord
+    from studio.models import SongRecord, SongVersionRecord
     from studio.store import NotFound
 
     library, song_id, jobs, config = setup_song(tmp_path)
@@ -598,7 +599,9 @@ def test_delete_removes_all_terminal_jobs_files_and_versions(tmp_path):
         with pytest.raises(NotFound):
             jobs.get(job_id)
     with Session(library.engine) as session:
-        assert session.scalar(select(SongDeletionRecord)) is None
+        assert session.get(SongRecord, song_id) is None
+        assert session.scalar(select(JobRecord)) is None
+        assert session.scalar(select(SongVersionRecord)) is None
     assert library.source_audio(untouched.id).is_file()
 
 
@@ -608,6 +611,134 @@ def _different_source(tmp_path):
     data[-2:] = b"\x01\x00"
     source.write_bytes(data)
     return source
+
+
+def test_pending_cleanup_retains_jobs_and_hides_all_related_resources(
+    tmp_path, monkeypatch, caplog
+):
+    import shutil
+
+    from studio.models import SongRecord, SongVersionRecord
+    from studio.store import NotFound
+
+    library, song_id, jobs, config = setup_song(tmp_path)
+    submission = request()
+    job = jobs.submit(song_id, submission, config)
+    fixture_job(library, jobs.claim(), lambda: False)
+    jobs.record_accounting(job.id)
+    jobs.publish(job.id)
+    completed = jobs.get(job.id)
+    version_id = completed.song_version_id
+    kept = library.import_audio(_different_source(tmp_path), "Still available")
+    with monkeypatch.context() as patch:
+        patch.setattr(
+            "studio.store.shutil.rmtree", partial(_fail_job_cleanup, shutil.rmtree)
+        )
+        with pytest.raises(PermissionError):
+            library.delete_song(song_id)
+        assert not (library.root / "song_versions" / version_id).exists()
+        assert jobs.directory(job.id).is_dir()
+        with Session(library.engine) as session:
+            song = session.get(SongRecord, song_id)
+            retained_job = session.get(JobRecord, job.id)
+            assert song is not None and retained_job is not None
+            marked_at = song.deleted_at
+            assert marked_at is not None
+            assert session.get(SongVersionRecord, version_id) is not None
+            assert retained_job.submission_json == submission.model_dump_json()
+        with pytest.raises(PermissionError):
+            library.delete_song(song_id)
+        with Session(library.engine) as session:
+            song = session.get(SongRecord, song_id)
+            assert song is not None and song.deleted_at == marked_at
+        for method, arguments in (
+            (jobs.get, (job.id,)),
+            (jobs.cancel, (job.id,)),
+            (jobs.publish, (job.id,)),
+            (jobs.submit, (song_id, submission, config)),
+            (jobs.submit, (song_id, request(), config)),
+        ):
+            with pytest.raises(NotFound):
+                method(*arguments)
+        assert jobs.list_jobs() == []
+        assert jobs.claim() is None
+        with pytest.raises(Conflict, match="cannot publish"):
+            library.import_song_version(
+                tmp_path / "source.wav",
+                jobs.directory(job.id) / "attempt/result",
+                "Late publication",
+                configuration=config,
+                _job_id=job.id,
+            )
+        with TestClient(
+            create_app(library.root, allow_imports=True),
+            client=("127.0.0.1", 1),
+            base_url="http://127.0.0.1:8000",
+        ) as client:
+            assert "cleanup is pending" in caplog.text
+            assert [song["id"] for song in client.get("/api/v1/songs").json()] == [
+                kept.id
+            ]
+            assert client.get("/api/v1/jobs").json() == []
+            for path in (
+                f"songs/{song_id}",
+                f"song-versions/{version_id}",
+                f"song-versions/{version_id}/artifacts/source",
+                f"song-versions/{version_id}/artifacts/guitar",
+                f"jobs/{job.id}",
+                f"jobs/{job.id}/events",
+            ):
+                assert client.get("/api/v1/" + path).status_code == 404
+            assert (
+                client.delete(f"/api/v1/songs/{song_id}", headers=HEADERS).status_code
+                == 503
+            )
+        assert jobs.directory(job.id).is_dir()
+        with Session(library.engine) as session:
+            assert session.get(JobRecord, job.id) is not None
+    library.close()
+    library = Library(tmp_path / "library")
+    assert library.get_song(kept.id)
+    assert not (library.root / "jobs" / job.id).exists()
+    with Session(library.engine) as session:
+        assert session.get(SongRecord, song_id) is None
+        assert session.get(SongVersionRecord, version_id) is None
+        assert session.get(JobRecord, job.id) is None
+
+
+def _fail_job_cleanup(remove, directory, **kwargs):
+    if Path(directory).parent.name == "jobs":
+        raise PermissionError("Injected job-file access failure")
+    remove(directory, **kwargs)
+
+
+def test_inaccessible_job_directory_is_not_treated_as_already_removed(
+    tmp_path, monkeypatch
+):
+    from studio.models import SongRecord
+
+    library, song_id, jobs, config = setup_song(tmp_path)
+    job = jobs.submit(song_id, request(), config)
+    jobs.cancel(job.id)
+    jobs.directory(job.id).mkdir()
+    with monkeypatch.context() as patch:
+        patch.setattr(Path, "stat", partial(_inaccessible_job_stat, Path.stat))
+        patch.setattr(Path, "lstat", partial(_inaccessible_job_stat, Path.lstat))
+        with pytest.raises(PermissionError):
+            library.delete_song(song_id)
+        with Session(library.engine) as session:
+            song = session.get(SongRecord, song_id)
+            assert song is not None and song.deleted_at is not None
+            assert session.get(JobRecord, job.id) is not None
+    assert jobs.directory(job.id).is_dir()
+    library.delete_song(song_id)
+    assert not jobs.directory(job.id).exists()
+
+
+def _inaccessible_job_stat(original, path, **kwargs):
+    if path.parent.name == "jobs":
+        raise PermissionError("Injected inaccessible job directory")
+    return original(path, **kwargs)
 
 
 @pytest.mark.parametrize(

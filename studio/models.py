@@ -1,4 +1,13 @@
-from sqlalchemy import Boolean, CheckConstraint, Float, ForeignKey, Index, Integer, Text
+from sqlalchemy import (
+    Boolean,
+    CheckConstraint,
+    Float,
+    ForeignKey,
+    Index,
+    Integer,
+    Text,
+    text,
+)
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -26,14 +35,21 @@ class SongRecord(Base):
     __table_args__ = (
         CheckConstraint("length(id) = 32", name="ck_songs_id"),
         CheckConstraint("length(trim(title)) BETWEEN 1 AND 200", name="ck_songs_title"),
+        Index(
+            "song_active_audio",
+            "audio_sha256",
+            unique=True,
+            sqlite_where=text("deleted_at IS NULL"),
+        ),
     )
 
     id: Mapped[str] = mapped_column(Text, primary_key=True)
     audio_sha256: Mapped[str] = mapped_column(
-        Text, ForeignKey("audio.sha256", ondelete="RESTRICT"), unique=True
+        Text, ForeignKey("audio.sha256", ondelete="RESTRICT")
     )
     title: Mapped[str] = mapped_column(Text)
     created_at: Mapped[str] = mapped_column(Text)
+    deleted_at: Mapped[str | None] = mapped_column(Text)
 
 
 class SongVersionRecord(Base):
@@ -86,13 +102,3 @@ class JobRecord(Base):
     billing_status: Mapped[str] = mapped_column(Text)
     cleanup_confirmed: Mapped[bool | None] = mapped_column(Boolean)
     message: Mapped[str | None] = mapped_column(Text)
-
-
-class SongDeletionRecord(Base):
-    __tablename__ = "song_deletions"
-    __table_args__ = (
-        CheckConstraint("length(song_id) = 32", name="ck_song_deletions_id"),
-    )
-
-    song_id: Mapped[str] = mapped_column(Text, primary_key=True)
-    artifacts_json: Mapped[str] = mapped_column(Text)
