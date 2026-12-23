@@ -14,3 +14,12 @@ class SongVersionOrigin(StrEnum):
 
 class SourceAssociation(StrEnum):
     OPERATOR_PAIRED = "operator_paired"
+
+
+class JobStatus(StrEnum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    FAILED = "failed"
+    INTERRUPTED = "interrupted"
+    CANCELLED = "cancelled"
+    COMPLETED = "completed"
