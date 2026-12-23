@@ -87,14 +87,17 @@ export function JobView({ id, offline }: { id: string; offline?: boolean }) {
   const [current, ...previous] = job?.activity?.slice().reverse() ?? [];
   const [narration, ...earlierNarration] =
     job?.narration?.slice().reverse() ?? [];
+  const narrating =
+    narration && current?.turn != null && narration.turn >= current.turn - 1;
   const entries = narration
-    ? (active ? earlierNarration : [narration, ...earlierNarration]).map(
-        (item) => ({
-          at: item.created_at,
-          turn: item.turn,
-          text: item.text,
-        }),
-      )
+    ? (active && narrating
+        ? earlierNarration
+        : [narration, ...earlierNarration]
+      ).map((item) => ({
+        at: item.created_at,
+        turn: item.turn,
+        text: item.text,
+      }))
     : previous.map((item) => ({
         at: item.started_at,
         turn: item.turn,
@@ -105,7 +108,7 @@ export function JobView({ id, offline }: { id: string; offline?: boolean }) {
       ? "Stopping at the next safe point"
       : active && error
         ? "Updates paused"
-        : active && narration
+        : active && narrating
           ? narration.text
           : active && current
             ? description(current)
