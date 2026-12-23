@@ -3,10 +3,11 @@ import json
 import os
 from http.client import HTTPSConnection
 
+from evals.parsers import parse_saved_response
+from evals.requests import MAX_RESPONSE_BYTES, RequestArchive
 from evals.schemas import TrialRequest
 from runner.enums import TranscriptionMode
 from runner.models import MAX_INLINE_AUDIO_BYTES, TOOLS
-from runner.parsers import parse_transcription_turn
 from runner.routing import validate_route
 from runner.schemas import Listen, TranscriptionTurn
 
@@ -81,7 +82,9 @@ def provider_request(
     return body
 
 
-def send_request(body: dict, timeout_s: float) -> TranscriptionTurn:
+def send_request(
+    body: dict, timeout_s: float, *, archive: RequestArchive
+) -> TranscriptionTurn:
     connection = HTTPSConnection("openrouter.ai", timeout=min(timeout_s, 60))
     try:
         connection.request(
@@ -95,11 +98,16 @@ def send_request(body: dict, timeout_s: float) -> TranscriptionTurn:
             },
         )
         response = connection.getresponse()
+        generation = response.getheader("X-Generation-Id")
+        archive.save_receipt(response.status, generation)
+        raw = response.read(MAX_RESPONSE_BYTES + 1)
+        archive.save_response(raw)
         if response.status != 200:
             raise RuntimeError(f"model API returned HTTP {response.status}")
-        raw = response.read(1024 * 1024 + 1)
-        if len(raw) > 1024 * 1024:
+        if len(raw) > MAX_RESPONSE_BYTES:
             raise ValueError("model response exceeds read limit")
-        return parse_transcription_turn(raw, direct="tools" not in body)
+        return parse_saved_response(
+            raw, direct="tools" not in body, generation_id=generation
+        )
     finally:
         connection.close()

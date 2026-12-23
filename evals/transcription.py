@@ -1,3 +1,4 @@
+import hashlib
 import io
 import json
 import time
@@ -7,6 +8,8 @@ from functools import partial
 from pathlib import Path
 
 from evals.enums import ExecutionKind
+from evals.persistence import save_private
+from evals.requests import RequestArchive
 from evals.schemas import TrialRequest
 from evals.transcription_audio import listening_excerpt
 from evals.transcription_model import provider_request, send_request
@@ -33,7 +36,7 @@ from runner.schemas import (
     TranscriptionResult,
     TranscriptionTurn,
 )
-from runner.tracing import AttemptTrace, redact, write_private_file
+from runner.tracing import AttemptTrace, read_attempt, redact, write_private_file
 
 CANDIDATE_PATH = "/tmp/raga/listen.wav"
 EXCERPT_PATH = "/tmp/raga/listen-excerpt.wav"
@@ -86,6 +89,105 @@ def _prediction(request: TrialRequest, raw: str | bytes) -> CompletedResult:
     return result
 
 
+def route_changed(request: TrialRequest, response: TranscriptionTurn) -> bool:
+    metadata = response.model_response
+    return metadata is not None and (
+        (metadata.model is not None and metadata.model != request.route.model)
+        or (
+            metadata.provider is not None
+            and metadata.provider.casefold() != request.route.provider.casefold()
+        )
+    )
+
+
+def _direct_result(
+    request: TrialRequest, response: TranscriptionTurn, trace: AttemptTrace
+) -> TranscriptionResult:
+    if route_changed(request, response):
+        return _failure(
+            request.job,
+            ErrorCode.MODEL_ERROR,
+            "provider returned a different model or provider",
+        )
+    used = response.usage.output_tokens
+    if (
+        response.error
+        or used is None
+        or not 0 < used <= request.route.max_output_tokens
+    ):
+        return _failure(
+            request.job,
+            ErrorCode.MODEL_ERROR,
+            response.error or "invalid model token usage",
+        )
+    try:
+        result = _prediction(request, response.text or "")
+    except ValueError:
+        trace.record(
+            TraceEventKind.VALIDATION_ERROR, text="invalid direct prediction JSON"
+        )
+        return _failure(
+            request.job, ErrorCode.INVALID_PREDICTION, "invalid direct prediction JSON"
+        )
+    trace.record(TraceEventKind.SUBMISSION, text=result.prediction.model_dump_json())
+    return result
+
+
+def recover_response(request: TrialRequest, path: Path) -> bool:
+    _, events, result = read_attempt(path)
+    if result is not None or request.mode != TranscriptionMode.DIRECT:
+        return False
+    directory = path / "requests"
+    archives = sorted(directory.iterdir()) if directory.exists() else []
+    if len(archives) != 1:
+        return False
+    archive = RequestArchive(archives[0])
+    archive.validate(request, path)
+    body = provider_request(
+        request,
+        instructions(request),
+        request.prompt + "\n[]",
+        audio=request.audio,
+        max_output_tokens=request.route.max_output_tokens,
+    )
+    if (
+        hashlib.sha256(json.dumps(body, sort_keys=True).encode()).hexdigest()
+        != archive.intent.body_sha256
+    ):
+        raise ValueError("saved dispatch payload differs from frozen direct trial")
+    response = archive.load_turn()
+    if response is None:
+        return False
+    call_id = archive.intent.call_id
+    requested = any(
+        e.kind == TraceEventKind.MODEL_REQUEST and e.call_id == call_id for e in events
+    )
+    responded = any(
+        e.kind == TraceEventKind.MODEL_RESPONSE and e.call_id == call_id for e in events
+    )
+    with AttemptTrace.resume(path) as trace:
+        if not requested:
+            trace.record(
+                TraceEventKind.MODEL_REQUEST,
+                call_id=call_id,
+                text="recovered durable dispatch intent",
+            )
+        if not responded:
+            trace.record(
+                TraceEventKind.MODEL_RESPONSE,
+                call_id=call_id,
+                usage=response.usage,
+                model_response=response.model_response,
+                text=response.error,
+            )
+        result = _direct_result(request, response, trace)
+        marker = path / "recovered.json"
+        if not marker.exists():
+            save_private(marker, archive.intent.model_dump_json(indent=2))
+        trace.finish(result)
+    return True
+
+
 def _listen(request: TrialRequest, sandbox: Sandbox, action: Listen) -> bytes:
     if not 0 < action.end - action.start <= 25 or action.end > request.job.duration_s:
         raise ValueError(
@@ -131,7 +233,7 @@ class TranscriptionExecutor:
     def __init__(
         self,
         *,
-        transport: Callable[[dict, float], TranscriptionTurn] = send_request,
+        transport: Callable[[dict, float], TranscriptionTurn] | None = None,
         create_sandbox: Callable[[], Sandbox] | None = None,
     ) -> None:
         self.transport = transport
@@ -196,13 +298,21 @@ class TranscriptionExecutor:
                 max_output_tokens=remaining,
             )
             call_id = f"model-{turn}"
+            archive = RequestArchive.create(trace.path, request, call_id, body)
             trace.record(
                 TraceEventKind.MODEL_REQUEST,
                 call_id=call_id,
                 text=f"mode={request.mode.value}; max_output_tokens={remaining}; audio_attached={audio is not None}",
             )
             try:
-                response = self.transport(body, deadline - time.monotonic())
+                response = (
+                    self.transport(body, deadline - time.monotonic())
+                    if self.transport is not None
+                    else send_request(
+                        body, deadline - time.monotonic(), archive=archive
+                    )
+                )
+                archive.save_turn(response)
             except Exception as exc:
                 trace.record(
                     TraceEventKind.MODEL_RESPONSE,
@@ -218,15 +328,15 @@ class TranscriptionExecutor:
                 model_response=response.model_response,
                 text=response.error,
             )
-            if (
-                response.model_response
-                and response.model_response.model is not None
-                and response.model_response.model != request.route.model
-            ):
+            if direct:
+                if time.monotonic() >= deadline:
+                    break
+                return _direct_result(request, response, trace)
+            if route_changed(request, response):
                 return _failure(
                     request.job,
                     ErrorCode.MODEL_ERROR,
-                    "provider returned a different model",
+                    "provider returned a different model or provider",
                 )
             used = response.usage.output_tokens
             if used is None or not 0 < used <= remaining or response.error:
@@ -249,23 +359,6 @@ class TranscriptionExecutor:
             if time.monotonic() >= deadline:
                 break
             audio = None
-            if direct:
-                try:
-                    result = _prediction(request, response.text or "")
-                except ValueError:
-                    trace.record(
-                        TraceEventKind.VALIDATION_ERROR,
-                        text="invalid direct prediction JSON",
-                    )
-                    return _failure(
-                        request.job,
-                        ErrorCode.INVALID_PREDICTION,
-                        "invalid direct prediction JSON",
-                    )
-                trace.record(
-                    TraceEventKind.SUBMISSION, text=result.prediction.model_dump_json()
-                )
-                return result
             action = response.action
             if action is None or (
                 isinstance(action, Listen)

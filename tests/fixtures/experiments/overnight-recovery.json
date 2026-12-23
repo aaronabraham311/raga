@@ -1,0 +1,441 @@
+{
+  "execution": "offline synthetic receipts; no provider requests or sandbox compute",
+  "source_revision": "ad23fbfc51e6a62ce02a711025379a88495a470c",
+  "observed": {
+    "mode": "synthetic provider and sandbox boundaries; networking disabled",
+    "initial_requests": 21,
+    "crashed_worker_requests": 1,
+    "new_requests_on_resume": 44,
+    "total_requests": 66,
+    "unique_request_ids": 66,
+    "unique_trial_ids": 66,
+    "recovered_responses": 1,
+    "completed_predictions_unchanged": 21,
+    "valid": 66,
+    "failed": 0,
+    "skipped": 0,
+    "unresolved": 0,
+    "mock_reported_cost_usd": 0.066,
+    "replay_dispatches": 0,
+    "score_only_dispatches": 0
+  },
+  "checkpoint": {
+    "stop_reason": "trial_limit",
+    "experiments": [
+      {
+        "experiment_id": "guidance-pilot-v1",
+        "complete": 21,
+        "pending": 21,
+        "failed": 0,
+        "unresolved": 0,
+        "dispatched": 21
+      },
+      {
+        "experiment_id": "repeatability",
+        "complete": 0,
+        "pending": 24,
+        "failed": 0,
+        "unresolved": 0,
+        "dispatched": 0
+      }
+    ]
+  },
+  "mock_receipts": [
+    {
+      "request_id": "f02565fb60a44f1db0366a99ef8ccb06:model-1",
+      "trial_id": "016843d9cbb874857f75aece0467b211570e42bbc1b40bb8aa9b47e2060f6881",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "d1ae024319d048ca9a574ebe52895977:model-1",
+      "trial_id": "0723264d89cf3f98efa6aaa73a5423a50e8cf491350145bd695c3a9b465da2e5",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "a94f25cba69d4f09863d46cfd93e9a70:model-1",
+      "trial_id": "12b1752b77b5d5757cc004d8001a3680038308a6ba3c51a92cb8f7def0edd558",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "73e2ce5e928c49ae800a79562b286abf:model-1",
+      "trial_id": "180e561620af2ebd7707d191d057b7c98f1cd50b9c8ab29b5127ff1952076082",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "e53adb2c50aa4cef880f607441285bdd:model-1",
+      "trial_id": "1cb3a51db18e62f8916a346cf87cfe0913d31688398d6d96ac3af848044dd033",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "b7dfd5cad54544a995824239fc550898:model-1",
+      "trial_id": "1ce1983167461b63c003bff924ab2e835b9029b50da40386439fe5253279bcb8",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "4c24a1b13f1542cda74e5c31ac3b3cb9:model-1",
+      "trial_id": "28b8e848f0fe37927a4803be389560b74d357fd169675cafe2c56a4d85eb551f",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "596273cae9d6492f9fd51e1f6bf874bf:model-1",
+      "trial_id": "2a170c66b39fb147f3d0765f344e9c7e6ca456e285ae354f490e3f8c2e5b8d46",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "b5a22eb9675145e58c282cdb9bd81ac8:model-1",
+      "trial_id": "2dabae9b359b9ba89f84d476bbc454287bcdd1b911dca99786dcb00839f29fbc",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "adfa30aebe2d44c5a230e2e22ee1e647:model-1",
+      "trial_id": "390b927755fbf23836173556736b6675bb3f7fffb85627580aac927f9c229b99",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "5a1b686960e341378918fa3a375689c3:model-1",
+      "trial_id": "3cd06a6a3bbba91204e3b8ea4b52ff0651336ac62dc05bd99d40e0a74c2c3b19",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "a9d32a99db3a481985be7b56cb8de737:model-1",
+      "trial_id": "46d2485a02c5c289784624df7f4973667bec22b590e5ddb7f3b3451ab92662bb",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "e4d88e31f57c46978feec624cbd42287:model-1",
+      "trial_id": "4c93bde964d25372f1f510c1ea9dc23765e6abed4fa5c6b2a9d27904cdfd3684",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "94fe258a9ae2403191fbb99273b11da5:model-1",
+      "trial_id": "4fa9fba7165169de982c5409848896d80355532ce5dc1277bacfbc197c307a31",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "29bd9fdaa9e6435180d8581ec0090fa4:model-1",
+      "trial_id": "4fe98608112b3bd1ac3c3dcb3cb60a1c4466a8a95ee0151fe6054233f72b52f5",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "841310066a3244349f6b1e9ac62f10f6:model-1",
+      "trial_id": "531838bb4e0cd7d6191022955eb691c1fe098a003d58e084a7c098a2df3982ec",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "18009da8992f49ee89acd7b526ef7caf:model-1",
+      "trial_id": "71cd56a651ffd006fdeb59746f57a0ac54c9d730a88e3011a2ce4e4e22143b1f",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "8df26d6577e04dc68f00d540ecb7e960:model-1",
+      "trial_id": "77b984ff08fde98cdc6e7ecc56f49b27a0c2622e978d492dc68524cddeaedd86",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "55dcbffc16044d9fb3f509a31cb6cdd4:model-1",
+      "trial_id": "841af3735b8e18770cbe254b4f8accb5e8781a9e7871c755597e3edcfa1842ee",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "e5b2a9a8957d4bd481ee07bdb89ee41b:model-1",
+      "trial_id": "88abf399fdb88a0b72e45783d815593534b5294112fc3acd7655fd58b6b008f4",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "2d21785cf0984863b74be8ca3d52833b:model-1",
+      "trial_id": "8a08d633191c52e07d8d3b371fc20b215018a2a397578fbd638fa96aea972799",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "efbef6035b8a4602bd6968a8855d8876:model-1",
+      "trial_id": "95d416f0a399325d1a41b8eee25285e419989f545508088e44916202b9215e4f",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "241fdb561b054b27aa3f0ffb142ac3d5:model-1",
+      "trial_id": "a37279cf0841331a46f27344faf04104b159ab6eed0462e7f0e1e3a474df6be2",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "d22c7a6555274cae906f3e8106e80125:model-1",
+      "trial_id": "abd71da76438038c064e03da603507b4511f0c08d7d833410218e1883a2a0cab",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "d93fbf3bcd904dbcb8a619d92d9511fc:model-1",
+      "trial_id": "af758b82d08a9a27ff3a5165dd26a080c22e20388c42113c07e5dfdac5d8a52c",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "669ffd29c67247ed972a82c87696f4a8:model-1",
+      "trial_id": "b93f8d6fda5e2c17bf22d71fdddfb5a0650fbd06040ed8c2253da64c3389e305",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "58bda7ea4f6141fe896fa001bf9e4681:model-1",
+      "trial_id": "c1a03c179b1f7ac9055e8fa03021425a9aff21d4879b75ef10bb9b2b516de28b",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "cfdc86f730a74bb0abfec7d0e364b093:model-1",
+      "trial_id": "c29cf4e923367bdb06951dfbd7948bd9075528a076e194af702c80ab07bc2658",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "0238989b1a9c45a79c8e23f127e4b89a:model-1",
+      "trial_id": "cdd3c22640420ba58a673b5790a0b24c88c7a4dd002e5bab18003df9f31e655d",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "ec549ff627d04240809ff7873414f75f:model-1",
+      "trial_id": "d12e4a961fa28a0669e24fdc383f520d2ae17cf7b8fc0b81550a4ab04ad5b534",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "f1bd4dc98c514f0cb1e3460b0e257b96:model-1",
+      "trial_id": "d2ea60e1bdf5b4176dd51b5a02595a9e8d7ee0f467f8186d79bf524c29063b3b",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "ff664a30f9dc4c6488b7f858dff5e142:model-1",
+      "trial_id": "d32d987ae8725878e1b2e52b93a488f46be65a914e40cefe88f08f05d17099b0",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "26cf6f0d04304137b37eeea985f3c25f:model-1",
+      "trial_id": "d3b52614acc5ef5edd4fe78a12c46346090b73bd21cfde6656170005d2f429cb",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "ab526b879b6a4e619b0369c40992d4f8:model-1",
+      "trial_id": "d9b89d1d37b0a0a8e3237c25c1f817ee3d37ef367c5add3d05e5e894e532a6a3",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "eb5da49d9005437da957290fe57a2510:model-1",
+      "trial_id": "dcd12f67b534c9e5aaa2b526f5f2b6fdaa0ff1e00dc1e106866023b7c608bc09",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "26804f6c670845cbb374fa9b0848aed6:model-1",
+      "trial_id": "e02ce3f63369dafb8a5b5410143ad2e89059bb73e8d1a0928f5564b8a99e8cec",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "7d9905b072374cf29857b47d6c8c3fcc:model-1",
+      "trial_id": "e236f205ab3b12cbc0ae05702b8ee153d8662de79cebd8f243a8604dfd64f756",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "0a56c6b414b24716bf46d140904ea8a1:model-1",
+      "trial_id": "e6cba783fe68fe433126665ba70bb1b6fdff413d0887489dfe192d9693212d2c",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "75b503bfc58f4fea931fb184193ae655:model-1",
+      "trial_id": "ece89054e20c6e6717d291ec1bf5e3898314f0fa9be648969661ca3a19f8df16",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "6d2a513a06764acdad7ed6e535d63100:model-1",
+      "trial_id": "f7e5c8b164e761a0e2aa2d32b42ae1c9ce155fc4cf374e8fe8ffd5a47c6cc9b8",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "e314bca0b507452ea38b39ec11cf7726:model-1",
+      "trial_id": "f8b3d3231040936bba7355ddd04f3a2c752cbd2b817a2d4e122efbd0a1b6855c",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "e69722d373844eb3ad0a519b8d7e9177:model-1",
+      "trial_id": "fe91334f948bb01a5c0837ae7b015e2d5509f8cf69d7ecc019680dd84ede1ffb",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "fdad39e042464dcda7d6b755dfa907a0:model-1",
+      "trial_id": "07848825c27ff4601f6bb68ef391f26e387e616c0db4fd8d968a877277e15941",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "c1312ccc380c4b3381e33cc274bdd614:model-1",
+      "trial_id": "0a7e95500a264e6fbbb040c909f680f4f8daecf8cc60f5cd346389ea5c77dadc",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "4c7ca283392a4d06b560a317e4188c88:model-1",
+      "trial_id": "0a9a13fa5902b009e9e6e31399fa8a752643d8fa0fc7ba681f1329fb1d8722f0",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "7c5c6dfbc25f4c3c80d873425e193f68:model-1",
+      "trial_id": "13b5b467c709da420f5018fef3286b93b31b5466c31aacca7a20fdc66de130c5",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "83f2590a6c5945d7b98d86f778cc2f68:model-1",
+      "trial_id": "18e073319580a41ffab6aadcaad68757b16aa6c4b62cfb5a01b5cb98fcf9b72d",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "71167ceaf2004e2da6c043c946a1360a:model-1",
+      "trial_id": "18eee2089f6fff0ce8631f00d51371da3a225b40734bb75fe0b9bb1a66592803",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "0477827c5ee74b19a6696ec9b6b590ba:model-1",
+      "trial_id": "2006ea8a547f5036475e23ce101accd68c58a1719ba813f1920fd4d1b093e557",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "31ef0d944c3c47bbb9df7859de5356e1:model-1",
+      "trial_id": "467f311b92d32649fac502255a15c27822a0da100f377f0230d97e4498709b9d",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "79e0dd67d4a24047a125b9feebc84a18:model-1",
+      "trial_id": "60ebb71da2f7db812a30d6264c8c5872ea3f148496b382ab89beb270d15dfa4c",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "86fc683fac46485ab6e1f69ef42e8eea:model-1",
+      "trial_id": "60fda68b545fa7ca7562141cbba6ff480675331dd049890da8c6696777c1f0ff",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "579f1c7341cb4b36978e06e51ccbdf69:model-1",
+      "trial_id": "6e170972042fdb3c8ac3c44a83eeaac7d13413b010b46b25851640a0c6337c51",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "9f8f09e7bb7e43dd8caea4fde55664a6:model-1",
+      "trial_id": "70de31bb77249a77d6ef9476ac43dd370e8ab4d0c603725a65d1560fc8b79bfd",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "c601abb3f4324b5c839db7b0752b4844:model-1",
+      "trial_id": "8be2e8c3d7f281eb2f398ccc64c9efa6c2cc839a3a38ee0f7ee7025cdaef2c19",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "3b90b7f4969b49c5be15757619d8191d:model-1",
+      "trial_id": "91aae19f8ecf0d744c7c46a5238f72f983212b1d7eaf487a681fc7595d1ed14d",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "9bd59e66cf234f09bb4ae1226554bceb:model-1",
+      "trial_id": "93d4f4b0546995ab2e2e1c114a98d2f794b8df77c05bb2a42e938c88e35f5a81",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "d28ee4069bfc44c2964700f5cc724234:model-1",
+      "trial_id": "aa98af08e9af25ce6bf6bee59491d5cb093c556beaa06c10975052195482140d",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "9640728f195e4d48b7ab25d1e189f01d:model-1",
+      "trial_id": "bad07f343c688d2a04d34b79754e2e4b507a87e328aee85f244a4aca1e8d68e0",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "51ff018da592414188891db961281ef0:model-1",
+      "trial_id": "c0ae3d173fd2696296aa87a6a3fbcdc1e6f57d3c5a48c142d9260a1fa217d437",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "2a202e815bce4dbda4cd2dd09334d925:model-1",
+      "trial_id": "c13d8dea5660dcadccb83e8ff6894e0628c798ea9e6090a12cf9024c47991ab9",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "257998aa25d04e74a58e2f8d70335426:model-1",
+      "trial_id": "c83ada7f53d597c0dac26e1fee66100e386f597fb16eaa34630c38584830ca21",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "1f00695c077d42798a89d87cd52c28f9:model-1",
+      "trial_id": "cee48c39fda9804daa387cb287dd0a3cdbddb28af74a83881ae472e680839303",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "05de57a834fa46c49a02274325a3f078:model-1",
+      "trial_id": "d16da097acec1bb79ab40384bafc0cc6ce39b4933886f989aeb5a5157bbb2a6c",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "225dbfbee0594770a8bb976ed6f34605:model-1",
+      "trial_id": "d8162f5642720993c99d5eface7db7607cbc54f4b3550ab4379165f76075bc87",
+      "cost_usd": 0.001,
+      "response_saved": true
+    },
+    {
+      "request_id": "8925614462ab48e3b1f52b79da80b3fa:model-1",
+      "trial_id": "ebf07ba8d02ad4cccfb0a1522429e83dd02c277eea4091169567889784740ec9",
+      "cost_usd": 0.001,
+      "response_saved": true
+    }
+  ]
+}

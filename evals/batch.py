@@ -438,7 +438,7 @@ def run_batch(
 
 
 def main() -> None:
-    if sys.argv[1:2] in (["plan"], ["pilot"], ["experiment"]):
+    if sys.argv[1:2] in (["plan"], ["pilot"], ["experiment"], ["queue"]):
         from evals.experiment_cli import main as experiment_main
 
         experiment_main(sys.argv[1:])

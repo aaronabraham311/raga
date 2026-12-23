@@ -258,7 +258,7 @@ def test_followup_muted_wrong_draft_and_text_without_audio(
     ):
         plan = _single(
             transcription_plan, include_audio=include_audio, mute=mute, prompt=wrong
-        )
+        ).model_copy(update={"experiment_id": f"control-{index}"})
         transport = RecordingTransport()
         _run(tmp_path / str(index), plan, TranscriptionExecutor(transport=transport))
         bodies.append(transport.bodies[0])
