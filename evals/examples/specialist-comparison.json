@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "experiment_id": "specialist-development-v1",
+  "protocol": "matched-chord-baselines-v1",
+  "stage": "development",
+  "execution": "local_baseline",
+  "datasets": [
+    {
+      "dataset": "GuitarSet",
+      "root": "../../datasets/my-prepared-guitarset",
+      "split": "development",
+      "recording_ids": ["take-one", "take-two"]
+    }
+  ],
+  "conditions": [
+    {"condition": "baseline", "text": "Recognize concert-pitch chords from the supplied audio."}
+  ],
+  "routes": [
+    {"model": "signal", "provider": "local"},
+    {"model": "fitted", "provider": "local"},
+    {"model": "sparse", "provider": "local"},
+    {"model": "btc", "provider": "local"},
+    {"model": "chordformer", "provider": "local"}
+  ]
+}

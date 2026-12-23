@@ -1,0 +1,7 @@
+{
+  "v": 1,
+  "assignments": [
+    {"dataset": "GuitarSet", "recording_id": "take-one", "group": "accompaniment"},
+    {"dataset": "GuitarSet", "recording_id": "take-two", "group": "solo"}
+  ]
+}

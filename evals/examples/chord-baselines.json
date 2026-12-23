@@ -1,0 +1,20 @@
+{
+  "v": 1,
+  "systems": [
+    {"name": "signal", "kind": "signal"},
+    {"name": "fitted", "kind": "fitted", "weights_dir": "../../../raga-baselines/weights"},
+    {"name": "sparse", "kind": "sparse", "weights_dir": "../../../raga-baselines/weights"},
+    {
+      "name": "btc", "kind": "btc",
+      "checkout": "../../../raga-baselines/BTC-ISMIR19",
+      "python": "../../../raga-baselines/BTC-ISMIR19/.venv/bin/python",
+      "requirements": "../../../raga-baselines/btc.requirements.lock"
+    },
+    {
+      "name": "chordformer", "kind": "chordformer",
+      "checkout": "../../../raga-baselines/ChordFormer",
+      "python": "../../../raga-baselines/ChordFormer/.venv/bin/python",
+      "requirements": "../../../raga-baselines/chordformer.requirements.lock"
+    }
+  ]
+}

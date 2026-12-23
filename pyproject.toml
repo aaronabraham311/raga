@@ -30,7 +30,7 @@ dev = [
 ]
 
 [tool.ty.src]
-exclude = ["experiments/"]
+exclude = ["experiments/", "evals/baselines/specialist_worker.py"]
 
 [tool.pytest.ini_options]
 pythonpath = [".", "experiments/audio-guitar"]

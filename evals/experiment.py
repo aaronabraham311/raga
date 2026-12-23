@@ -245,6 +245,11 @@ def _read_trial(
             Decimal(0),
         )
         cost = None if missing else float(known_cost)
+        if plan.execution == ExecutionKind.LOCAL_BASELINE:
+            if known_cost:
+                raise ValueError("local baseline reported a provider charge")
+            missing = ()
+            cost = 0.0
         reconciliation = root / "reconciliations" / f"{path.name}.json"
         if reconciliation.exists():
             reconciled = Decimal(reconciliation.read_text())
@@ -395,6 +400,12 @@ def _execute(
         try:
             response = executor(request)
         except Exception as exc:
+            if executor.execution == ExecutionKind.LOCAL_BASELINE:
+                trace.record(
+                    TraceEventKind.MODEL_RESPONSE,
+                    call_id="model-1",
+                    usage=ModelUsage(input_tokens=0, output_tokens=0, cost_usd=0.0),
+                )
             trace.finish(
                 FailedResult(
                     v=1,
@@ -432,6 +443,10 @@ def run_experiment(
     reconciliations: dict[str, float] | None = None,
     registry: ExperimentRegistry | None = None,
 ) -> ExperimentReport:
+    if plan.execution == ExecutionKind.LOCAL_BASELINE:
+        if budget_usd is not None or estimated_attempt_cost_usd is not None:
+            raise ValueError("local baselines do not accept a provider budget")
+        budget_usd = estimated_attempt_cost_usd = 0.0
     if mode == ExperimentMode.RUN and executor is None:
         raise ValueError("run mode requires an explicitly supplied executor")
     if mode == ExperimentMode.RUN and (
@@ -441,7 +456,12 @@ def run_experiment(
     if executor is not None and executor.execution != plan.execution:
         raise ValueError("executor does not match frozen execution kind")
     if any(
-        value is not None and (not math.isfinite(value) or value <= 0)
+        value is not None
+        and (
+            not math.isfinite(value)
+            or value < 0
+            or (value == 0 and plan.execution != ExecutionKind.LOCAL_BASELINE)
+        )
         for value in (budget_usd, estimated_attempt_cost_usd)
     ):
         raise ValueError("budget and estimate must be finite and positive")

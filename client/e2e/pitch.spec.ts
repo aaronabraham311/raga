@@ -102,8 +102,12 @@ test("real source and guitar output keep their pitches at every speed, after see
   await page.getByLabel("Playback speed").selectOption("0.5");
   await expectPitch(page);
   const seek = page.getByRole("slider", { name: "Seek" });
-  await expect.poll(() => seek.inputValue().then(Number)).toBeGreaterThan(2.9);
-  await expect.poll(() => seek.inputValue().then(Number)).toBeLessThan(1.8);
+  await expect
+    .poll(() => seek.inputValue().then(Number), { intervals: [100] })
+    .toBeGreaterThan(2.9);
+  await expect
+    .poll(() => seek.inputValue().then(Number), { intervals: [100] })
+    .toBeLessThan(1.8);
   await expectPitch(page);
   await page.getByRole("button", { name: "Pause", exact: true }).click();
   const paused = Number(await seek.inputValue());
