@@ -11,13 +11,12 @@ from scipy.io import wavfile
 
 from runner.arrangement.performance import publish_result
 from runner.arrangement.schemas import (
-    ModelConfig,
     PerformanceChord,
     PerformanceMeasure,
     PerformanceSection,
     PerformanceSubmission,
 )
-from scripts.studio_worker_fixture import MODELS, fixture_job
+from scripts.studio_worker_fixture import MODEL_CONFIGS, fixture_catalog, fixture_job
 from studio.api import create_app
 from studio.launch import client_directory, demo_directory
 from studio.schemas import WorkerSettings
@@ -138,12 +137,16 @@ def serve(root: Path, seeded: bool, port: int = PORT):
     finally:
         library.close()
     print(f"Demo environment: {root}", flush=True)
-    settings = WorkerSettings(models=[ModelConfig(model_id=model) for model in MODELS])
+    settings = WorkerSettings(models=MODEL_CONFIGS)
     with (
         socket.socket() as listener,
         patch(
             "studio.api.GenerationWorker",
-            partial(OfflineWorker, execute=partial(fixture_job, walkthrough=True)),
+            partial(
+                OfflineWorker,
+                execute=partial(fixture_job, walkthrough=True),
+                catalog_transport=fixture_catalog,
+            ),
         ),
     ):
         fd = None

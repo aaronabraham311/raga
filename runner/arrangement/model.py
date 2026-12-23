@@ -170,6 +170,8 @@ class OpenRouterPythonModel:
         catalog_entry,
         start_turn=0,
         transport=None,
+        allowed_providers: list[str] | None = None,
+        ignored_providers: list[str] | None = None,
     ):
         if not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", request_prefix):
             raise ValueError(
@@ -181,6 +183,8 @@ class OpenRouterPythonModel:
         self.budget, self.info = budget, catalog_entry
         self.turn = start_turn
         self.transport = transport or api
+        self.allowed_providers = allowed_providers
+        self.ignored_providers = ignored_providers
 
     def _lookup_billing(self, receipt: RequestReceipt) -> None:
         if receipt.cost is not None or not receipt.generation:
@@ -208,7 +212,12 @@ class OpenRouterPythonModel:
                 completion=completion_rate * 1e6 * 1.12,
                 request=0,
             ),
-            only=[self.config.provider] if self.config.provider is not None else None,
+            only=self.allowed_providers
+            if self.allowed_providers is not None
+            else [self.config.provider]
+            if self.config.provider is not None
+            else None,
+            ignore=self.ignored_providers,
         )
         content = [{"type": "input_text", "text": prompt}]
         if audio:
@@ -224,10 +233,11 @@ class OpenRouterPythonModel:
             model=self.config.model_id,
             input=[dict(role="user", content=content)],
             max_output_tokens=limit,
-            reasoning={"effort": self.config.reasoning_effort},
             provider=provider.model_dump(mode="json"),
             store=False,
         )
+        if self.config.reasoning_effort is not None:
+            body["reasoning"] = {"effort": self.config.reasoning_effort}
         receipt = RequestReceipt(
             id=key,
             model=self.config.model_id,

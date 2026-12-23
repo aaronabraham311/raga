@@ -17,7 +17,7 @@ from sqlalchemy.orm import Session
 from runner.arrangement.performance import publish_result
 from runner.arrangement.schemas import ArrangementConfig, ArrangementStep, ModelConfig
 from runner.enums import ArrangementStage
-from scripts.studio_worker_fixture import fixture_job
+from scripts.studio_worker_fixture import fixture_catalog, fixture_job
 from studio.api import create_app
 from studio.enums import BillingStatus, JobStatus, SongVersionOrigin
 from studio.jobs import Jobs
@@ -29,6 +29,11 @@ from studio.worker import GenerationWorker, runtime_revision
 MODEL = ModelConfig(model_id="fixture/acoustic")
 SETTINGS = WorkerSettings(models=[MODEL])
 HEADERS = {"Origin": "http://127.0.0.1:8000", "X-Raga-Studio": "1"}
+
+
+@pytest.fixture(autouse=True)
+def provider_metadata(monkeypatch):
+    monkeypatch.setattr("studio.worker.api", fixture_catalog)
 
 
 def synthetic_wav():

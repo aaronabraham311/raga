@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, RootModel
@@ -131,9 +132,91 @@ class StoredJob(Job):
 
 
 class WorkerSettings(Schema):
-    models: list[ModelConfig] = Field(min_length=1, max_length=32)
+    models: list[ModelConfig] = Field(min_length=1)
     arrangement: ArrangementConfig = ArrangementConfig()
     narration: NarrationConfig | None = NarrationConfig()
+
+
+class CatalogReasoning(BaseModel):
+    model_config = ConfigDict(extra="allow", strict=True)
+
+    supported_efforts: list[str] | None = None
+    mandatory: bool = False
+
+
+class CatalogArchitecture(BaseModel):
+    model_config = ConfigDict(extra="allow", strict=True)
+
+    input_modalities: list[str]
+    output_modalities: list[str]
+
+
+class CatalogPricing(BaseModel):
+    model_config = ConfigDict(extra="allow", strict=True)
+
+    prompt: str
+    completion: str
+    audio: str = "0"
+    request: str = "0"
+
+
+class CatalogModel(BaseModel):
+    model_config = ConfigDict(extra="allow", strict=True)
+
+    id: str = Field(min_length=1)
+    architecture: CatalogArchitecture
+    endpoints: list[str] = Field(default_factory=list)
+    reasoning: CatalogReasoning | None = None
+    pricing: CatalogPricing | None = None
+
+
+class ModelCatalog(BaseModel):
+    model_config = ConfigDict(extra="allow", strict=True)
+
+    data: list[CatalogModel]
+
+
+class ProviderEndpoint(BaseModel):
+    model_config = ConfigDict(extra="allow", strict=True)
+
+    tag: str = Field(min_length=1)
+    status: int | None = None
+    service_tier: str | None = None
+    context_length: int = Field(gt=0)
+    max_completion_tokens: int | None = Field(default=None, ge=0)
+    max_prompt_tokens: int | None = Field(default=None, ge=0)
+    supported_parameters: list[str]
+    pricing: CatalogPricing
+
+
+class ModelEndpoints(BaseModel):
+    model_config = ConfigDict(extra="allow", strict=True)
+
+    id: str
+    architecture: CatalogArchitecture
+    endpoints: list[ProviderEndpoint]
+
+
+class EndpointCatalog(BaseModel):
+    model_config = ConfigDict(extra="allow", strict=True)
+
+    data: ModelEndpoints
+
+
+class PreflightRequest(Schema):
+    model: ModelConfig
+
+
+class GenerationPreflight(Schema):
+    compatible: bool
+    message: str
+
+
+@dataclass(frozen=True)
+class PreflightEvidence:
+    allowed: list[str]
+    ignored: list[str]
+    catalog: ModelCatalog
 
 
 class ProgressLog(Schema):

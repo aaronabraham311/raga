@@ -103,6 +103,52 @@ def test_personal_model_requires_key_before_startup(monkeypatch, launch):
         cli.main()
 
 
+def test_personal_start_discovers_all_catalog_pairs_with_key(
+    tmp_path, monkeypatch, launch
+):
+    from runner.arrangement.schemas import ModelConfig
+
+    models = [
+        ModelConfig(model_id=f"test/model-{n}", reasoning_effort="high")
+        for n in range(40)
+    ]
+    models.append(ModelConfig(model_id="openai/gpt-6.3-astra"))
+    monkeypatch.setenv("OPENROUTER_API_KEY", "unused-test-key")
+    monkeypatch.setattr(cli, "available_models", lambda: models)
+    monkeypatch.setattr(sys, "argv", ["studio", "start"])
+
+    def inspect(app, **options):
+        with TestClient(
+            app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 1)
+        ) as client:
+            assert client.get("/api/v1/capabilities").json()["models"] == [
+                m.model_dump() for m in models
+            ]
+            assert client.get("/api/v1/songs").json() == []
+
+    monkeypatch.setattr(cli.uvicorn, "run", inspect)
+    cli.main()
+
+
+def test_catalog_failure_still_opens_saved_library(monkeypatch, launch):
+    monkeypatch.setenv("OPENROUTER_API_KEY", "unused-test-key")
+    monkeypatch.setattr(sys, "argv", ["studio", "start"])
+
+    def fail():
+        raise OSError("Catalog offline")
+
+    def inspect(app, **options):
+        with TestClient(
+            app, base_url="http://127.0.0.1:8000", client=("127.0.0.1", 1)
+        ) as client:
+            assert client.get("/api/v1/capabilities").json()["models"] == []
+            assert client.get("/api/v1/songs").status_code == 200
+
+    monkeypatch.setattr(cli, "available_models", fail)
+    monkeypatch.setattr(cli.uvicorn, "run", inspect)
+    cli.main()
+
+
 def test_demo_entrypoint_is_temporary_and_does_not_touch_personal(
     tmp_path, monkeypatch, launch
 ):

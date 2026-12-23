@@ -1,6 +1,13 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CloudUpload, FileMusic } from "lucide-react";
-import { startJob, upload, type Detail, type Capabilities } from "./api";
+import {
+  checkGeneration,
+  startJob,
+  upload,
+  type Detail,
+  type Capabilities,
+  type Preflight,
+} from "./api";
 
 function message(error: unknown) {
   return error instanceof Error && !(error instanceof TypeError)
@@ -129,6 +136,17 @@ export function Import({ generation }: { generation: boolean }) {
   );
 }
 
+function modelKey(model: Capabilities["models"][number]) {
+  return JSON.stringify([model.model_id, model.provider]);
+}
+
+function recommended(model: Capabilities["models"][number]) {
+  return (
+    model.model_id === "openai/gpt-6.3-astra" &&
+    model.reasoning_effort === "low"
+  );
+}
+
 export function Generation({
   detail,
   models,
@@ -138,15 +156,50 @@ export function Generation({
   detail: Detail;
   models: Capabilities["models"];
 }) {
-  const [index, select] = useState(0);
+  const recommendedIndex = models.findIndex(recommended);
+  const [index, select] = useState(Math.max(0, recommendedIndex));
   const [busy, working] = useState(false);
   const [error, fail] = useState("");
   const key = useRef("");
+  const selected = models[index];
+  const [attempt, retry] = useState(0);
+  const [compatibility, checked] = useState<{
+    index: number;
+    result?: Preflight;
+    error?: string;
+  }>();
+  const ready =
+    compatibility?.index === index && compatibility.result?.compatible === true;
+  useEffect(() => {
+    const controller = new AbortController();
+    checked(undefined);
+    checkGeneration(detail.id, selected, controller.signal).then(
+      (result) => {
+        if (!controller.signal.aborted) checked({ index, result });
+      },
+      (error) => {
+        if (!controller.signal.aborted)
+          checked({ index, error: message(error) });
+      },
+    );
+    return () => controller.abort();
+  }, [detail.id, index, selected, attempt]);
+  const choices = models.filter(
+    (model, i) =>
+      models.findIndex((m) => modelKey(m) === modelKey(model)) === i,
+  );
+  const efforts = models
+    .map((model, i) => ({ model, index: i }))
+    .filter(({ model }) => modelKey(model) === modelKey(selected));
+  function choose(index: number) {
+    select(index);
+    key.current = "";
+  }
   return (
     <form
       onSubmit={async (e) => {
         e.preventDefault();
-        if (busy) return;
+        if (busy || !ready) return;
         working(true);
         fail("");
         key.current ||= crypto.randomUUID();
@@ -164,24 +217,87 @@ export function Generation({
       }}
     >
       <strong>{detail.title}</strong>
-      <label>
-        Model and reasoning
-        <select
-          value={index}
-          onChange={(e) => {
-            select(+e.target.value);
-            key.current = "";
-          }}
-        >
-          {models.map((m, i) => (
-            <option key={i} value={i}>
-              {[m.model_id, m.provider, m.reasoning_effort]
-                .filter(Boolean)
-                .join(" · ")}
-            </option>
-          ))}
-        </select>
-      </label>
+      <fieldset className="generation-model" disabled={busy}>
+        <legend>Model and reasoning</legend>
+        <div className="generation-choices">
+          <label>
+            Model
+            <select
+              aria-label="Model"
+              value={modelKey(selected)}
+              onChange={(e) => {
+                const matches = models
+                  .map((model, i) => ({ model, index: i }))
+                  .filter(({ model }) => modelKey(model) === e.target.value);
+                const next =
+                  matches.find(
+                    ({ model }) =>
+                      model.reasoning_effort === selected.reasoning_effort,
+                  ) ??
+                  matches.find(
+                    ({ model }) => model.reasoning_effort === "low",
+                  ) ??
+                  matches[0];
+                choose(next.index);
+              }}
+            >
+              {choices.map((model) => (
+                <option key={modelKey(model)} value={modelKey(model)}>
+                  {model.model_id === "openai/gpt-6.3-astra"
+                    ? "Astra"
+                    : model.model_id}
+                  {model.provider ? " · " + model.provider : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Reasoning
+            <select
+              aria-label="Reasoning"
+              value={index}
+              onChange={(e) => choose(+e.target.value)}
+            >
+              {efforts.map(({ model, index }) => (
+                <option key={index} value={index}>
+                  {model.reasoning_effort
+                    ? model.reasoning_effort[0].toUpperCase() +
+                      model.reasoning_effort.slice(1)
+                    : "Model default"}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {recommendedIndex >= 0 && (
+          <div className="generation-recommendation">
+            <span>
+              Astra · Low <small>Recommended</small>
+            </span>
+            {!recommended(selected) && (
+              <button type="button" onClick={() => choose(recommendedIndex)}>
+                Use recommended
+              </button>
+            )}
+          </div>
+        )}
+      </fieldset>
+      <div aria-label="Generation compatibility">
+        {!compatibility || compatibility.index !== index ? (
+          <p role="status">Checking model compatibility…</p>
+        ) : (
+          <>
+            <p role={ready ? "status" : "alert"}>
+              {compatibility.error ?? compatibility.result?.message}
+            </p>
+            {!ready && (
+              <button type="button" onClick={() => retry(attempt + 1)}>
+                Check again
+              </button>
+            )}
+          </>
+        )}
+      </div>
       <p>
         {offline
           ? "Offline demo with simulated responses and a local guitar render. No uploads or charges."
@@ -194,7 +310,7 @@ export function Generation({
           : "I approve remote processing and variable model and sandbox charges."}
       </label>
       {error && <p role="alert">{error}</p>}
-      <button disabled={busy} className="primary">
+      <button disabled={busy || !ready} className="primary">
         {busy
           ? "Submitting…"
           : detail.version_count

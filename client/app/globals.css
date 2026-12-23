@@ -909,6 +909,50 @@ form,
   display: grid;
   gap: 18px;
 }
+.generation-model {
+  min-width: 0;
+  border: 0;
+  padding: 0;
+}
+.generation-model legend {
+  margin-bottom: 14px;
+  font-weight: 600;
+}
+.generation-choices {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  gap: 16px;
+}
+.generation-choices label,
+.generation-choices select {
+  min-width: 0;
+  width: 100%;
+}
+.generation-recommendation {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 16px;
+  font-size: 14px;
+}
+.generation-recommendation small {
+  margin-left: 8px;
+  border-radius: 20px;
+  padding: 4px 8px;
+  background: #eef0ff;
+  color: var(--blue);
+}
+.generation-recommendation button {
+  color: var(--blue);
+  min-height: 32px;
+}
+@media (max-width: 480px) {
+  .generation-choices {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
 form label {
   display: grid;
   gap: 6px;
