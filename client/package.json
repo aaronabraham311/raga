@@ -1,0 +1,13 @@
+{
+  "name": "@raga/api-types",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "generate": "openapi-typescript openapi.json -o schema.d.ts",
+    "check": "tsc --noEmit --strict schema.d.ts"
+  },
+  "devDependencies": {
+    "openapi-typescript": "7.13.0",
+    "typescript": "5.9.3"
+  }
+}
