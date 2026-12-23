@@ -17,7 +17,7 @@ import { Cover } from "./cover";
 
 type Step = NonNullable<Job["activity"]>[number];
 
-const guidance = {
+export const guidance = {
   queued: "Waiting for the worker",
   running: "Checking the recording and model",
   failed: "Couldn’t finish the arrangement",
@@ -26,7 +26,7 @@ const guidance = {
   completed: "Your arrangement is ready",
 };
 
-function description(step: Step) {
+export function description(step: Step) {
   return {
     preparing: "Setting up the studio",
     arranging: "Planning the guitar part",

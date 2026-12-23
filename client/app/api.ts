@@ -7,6 +7,7 @@ export type Detail = Schema["SongDetail"];
 export type Version = Schema["SongVersion"];
 export type Capabilities = Schema["StudioCapabilities"];
 export type Job = Schema["Job"];
+export type JobSummary = Schema["JobSummary"];
 export type Submission = Schema["JobRequest"];
 
 export function time(seconds: number, precise = false) {
@@ -81,6 +82,44 @@ export const poll = (id: string, signal: AbortSignal) =>
   request<Job>("jobs/" + id, signal);
 export const cancel = (id: string) =>
   request<Job>("jobs/" + id + "/cancel", undefined, null);
+
+export function useJobs() {
+  const [data, update] = useState<JobSummary[]>();
+  const [error, fail] = useState("");
+  const [attempt, retry] = useState(0);
+  useEffect(() => {
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    async function refresh() {
+      try {
+        const jobs: JobSummary[] = [];
+        while (true) {
+          const page = await request<JobSummary[]>(
+            "jobs?offset=" + jobs.length,
+            controller.signal,
+          );
+          jobs.push(...page);
+          if (page.length < 100) break;
+        }
+        if (!controller.signal.aborted) {
+          update(jobs);
+          fail("");
+        }
+      } catch (error) {
+        if (!controller.signal.aborted)
+          fail(error instanceof Error ? error.message : "Could not load jobs.");
+      } finally {
+        if (!controller.signal.aborted) timer = setTimeout(refresh, 3000);
+      }
+    }
+    void refresh();
+    return () => {
+      controller.abort();
+      clearTimeout(timer);
+    };
+  }, [attempt]);
+  return { data, error, retry: () => retry((n) => n + 1) };
+}
 
 type Multipart =
   operations["uploadSong"]["requestBody"]["content"]["multipart/form-data"];
