@@ -5,7 +5,7 @@ import struct
 import wave
 from copy import deepcopy
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import create_autospec
 
 import pytest
 
@@ -14,7 +14,8 @@ from evals.manifest import load_manifest, prepare_audio, prepare_job, read_refer
 from evals.schemas import ChordReference, MelodyReference, SourceCrop
 from runner.controller import PREDICTION_PATH, run_attempt
 from runner.enums import AgentInputMode
-from runner.sandbox import CLIP_PATH
+from runner.models import ModelAdapter
+from runner.sandbox import CLIP_PATH, Sandbox
 from runner.schemas import CompletedResult, ModelTurn, ModelUsage, Submit
 
 CASE_ID = "124ebda266a24883ae171e3a39b02bf3"
@@ -129,7 +130,13 @@ def test_only_job_and_clean_wav_reach_runner_candidate(dataset, tmp_path):
     root, _ = dataset
     case = load_manifest(root).cases[0]
     job, clip = prepare_job(root, case)
-    sandbox = MagicMock(sandbox_id="sandbox", image_revision="image")
+    sandbox = create_autospec(
+        Sandbox,
+        instance=True,
+        spec_set=True,
+        sandbox_id="sandbox",
+        image_revision="image",
+    )
     sandbox.read.return_value = json.dumps(
         {
             "v": 1,
@@ -137,7 +144,9 @@ def test_only_job_and_clean_wav_reach_runner_candidate(dataset, tmp_path):
             "events": [{"start": 0, "end": job.duration_s, "chord": "C"}],
         }
     ).encode()
-    model = MagicMock(name="fake-model", supports_audio=True)
+    model = create_autospec(
+        ModelAdapter, instance=True, spec_set=True, supports_audio=True
+    )
     model.name = "fake"
     model.respond.return_value = ModelTurn(
         action=Submit(), usage=ModelUsage(output_tokens=16)
