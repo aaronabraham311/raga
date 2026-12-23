@@ -5,10 +5,19 @@ import urllib.error
 from email.message import Message
 
 import pytest
+from pydantic import ValidationError
 
 from runner import arranger
 from runner.arrangement.model import Budget, OpenRouterPythonModel
-from runner.arrangement.schemas import ArrangementConfig, ModelConfig
+from runner.arrangement.schemas import (
+    ArrangementConfig,
+    MaxPrice,
+    ModelConfig,
+    ProviderRule,
+    RequestReceipt,
+    RequestUsage,
+)
+from runner.enums import ProviderDataCollection, RequestState
 from scripts.sandbox_smoke import synthetic_wav
 
 INFO = {
@@ -32,8 +41,9 @@ def response(*, status="completed", cost=0.02, generation="fake-generation"):
 
 
 class Transport:
-    def __init__(self, response_value):
+    def __init__(self, response_value, *, generation_header="header-generation"):
         self.response_value = response_value
+        self.generation_header = generation_header
         self.calls = []
         self.before_dispatch = lambda: None
 
@@ -47,7 +57,9 @@ class Transport:
             return dict(data=dict(total_cost=0.02))
         assert path == "responses"
         self.before_dispatch()
-        kwargs["progress"]("header-generation")
+        if isinstance(self.response_value, urllib.error.HTTPError):
+            raise self.response_value
+        kwargs["progress"](self.generation_header)
         kwargs["response_path"].write_text("synthetic-envelope")
         if isinstance(self.response_value, BaseException):
             raise self.response_value
@@ -68,13 +80,37 @@ def model(tmp_path, transport, **kwargs):
 
 
 def test_single_model_request_and_recording(tmp_path):
-    transport = Transport(response())
+    payload = response()
+    payload["usage"].update(
+        prompt_tokens=8, completion_tokens_details={"reasoning_tokens": 3}
+    )
+    transport = Transport(payload)
     budget, adapter = model(tmp_path, transport, provider="test-provider")
     assert transport.calls == []
 
     def reserved_first():
         rows = json.loads((tmp_path / "ledger.json").read_text())
         assert rows["job-test-00"]["state"] == "pending"
+        pending = json.loads(
+            (tmp_path / "attempt/requests/job-test-00.json").read_text()
+        )
+        assert set(pending) == {
+            "id",
+            "model",
+            "config",
+            "prompt",
+            "audio_sha256",
+            "provider_rule",
+            "max_output_tokens",
+            "state",
+            "cost",
+        }
+        assert pending["config"] == {
+            "model_id": "test/selected",
+            "provider": "test-provider",
+            "reasoning_effort": "low",
+        }
+        assert pending["state"] == "pending" and pending["cost"] is None
 
     transport.before_dispatch = reserved_first
     audio = synthetic_wav()
@@ -110,6 +146,41 @@ def test_single_model_request_and_recording(tmp_path):
     record = json.loads((tmp_path / "attempt/requests/job-test-00.json").read_text())
     assert record["reply"] == reply and record["cost"] == 0.02
     assert record["audio_sha256"] == arranger.digest(audio)
+    assert record["usage"] == payload["usage"]
+    assert record["provider_rule"] == body["provider"]
+    assert record["config"]["reasoning_effort"] == "low"
+    assert set(record) == {
+        "id",
+        "model",
+        "config",
+        "prompt",
+        "audio_sha256",
+        "provider_rule",
+        "max_output_tokens",
+        "state",
+        "cost",
+        "generation",
+        "response_status",
+        "usage",
+        "actual_model",
+        "reply",
+        "seconds",
+    }
+    typed_receipt = RequestReceipt.model_validate_json(json.dumps(record))
+    assert typed_receipt.state is RequestState.COMPLETED
+    assert typed_receipt.cost == 0.02
+    assert typed_receipt.provider_rule.data_collection is ProviderDataCollection.DENY
+    assert typed_receipt.provider_rule.max_price.request == 0
+    assert typed_receipt.provider_rule.only == ["test-provider"]
+    assert typed_receipt.usage is not None
+    assert typed_receipt.usage.prompt_tokens == 8
+    assert typed_receipt.usage.completion_tokens_details is not None
+    assert typed_receipt.usage.completion_tokens_details.reasoning_tokens == 3
+    with pytest.raises(ValidationError):
+        typed_receipt.cost = -1.0
+    assert typed_receipt.cost == 0.02
+    with pytest.raises(ValidationError):
+        RequestReceipt.model_validate_json(json.dumps({**record, "state": "typo"}))
     assert budget.rows[receipt]["state"] == "settled" and budget.total() == 0.02
     assert (
         tmp_path / "attempt/requests/job-test-00.response"
@@ -126,6 +197,9 @@ def test_configured_effort_tokens_and_text_only_input(tmp_path):
     }
     assert body["input"][0]["content"] == [dict(type="input_text", text="Synthetic")]
     assert "only" not in body["provider"]
+    record = json.loads((tmp_path / "attempt/requests/job-test-00.json").read_text())
+    assert "only" not in record["provider_rule"]
+    assert record["provider_rule"] == body["provider"]
 
 
 def test_incomplete_is_charged_but_not_executable(tmp_path):
@@ -144,11 +218,12 @@ def test_missing_cost_uses_generation_receipt(tmp_path):
     budget, adapter = model(tmp_path, transport)
     adapter("Synthetic", None, 100)
     assert transport.calls[-1][0] == "generation?id=fake-generation"
+    assert sum(path.startswith("generation?") for path, _ in transport.calls) == 1
     assert budget.total() == 0.02
 
 
 def test_missing_billing_stops_next_dispatch(tmp_path):
-    transport = Transport(response(cost=None, generation=None))
+    transport = Transport(response(cost=None, generation=None), generation_header=None)
     budget, adapter = model(tmp_path, transport)
     with pytest.raises(RuntimeError, match="omitted billing"):
         adapter("Synthetic", None, 100)
@@ -164,6 +239,7 @@ def test_transport_failure_preserves_early_generation_receipt(tmp_path):
     with pytest.raises(TimeoutError):
         adapter("Synthetic", None, 100)
     assert transport.calls[-1][0] == "generation?id=header-generation"
+    assert sum(path.startswith("generation?") for path, _ in transport.calls) == 1
     assert budget.total() == 0.02
     record = json.loads((tmp_path / "attempt/requests/job-test-00.json").read_text())
     assert record["state"] == "failed" and record["generation"] == "header-generation"
@@ -241,3 +317,240 @@ def test_request_prefix_cannot_escape_trusted_attempt(tmp_path):
             budget=None,
             catalog_entry=INFO,
         )
+
+
+def test_abandoned_pending_reservation_blocks_new_session(tmp_path):
+    transport = Transport(response())
+    budget = Budget(tmp_path, 1, transport=transport)
+    budget.reserve("interrupted-request", 0.2)
+    before = (tmp_path / "ledger.json").read_bytes()
+    transport.calls.clear()
+
+    restarted_budget, adapter = model(tmp_path, transport)
+    with pytest.raises(RuntimeError, match="Unknown billing"):
+        adapter("Synthetic", None, 100)
+    assert not transport.calls
+    assert restarted_budget.total() == 0.2
+    assert (tmp_path / "ledger.json").read_bytes() == before
+
+
+def test_actual_charge_exhausts_budget_before_next_dispatch(tmp_path):
+    transport = Transport(response(cost=1.0))
+    budget, adapter = model(tmp_path, transport)
+    adapter("Synthetic", None, 100)
+    assert budget.total() == 1.0
+    before = len(transport.calls)
+    with pytest.raises(RuntimeError, match="insufficient"):
+        adapter("Synthetic", None, 100)
+    assert len(transport.calls) == before
+
+
+@pytest.mark.parametrize("cost", [float("nan"), float("inf"), -0.1, "0", True])
+def test_invalid_cost_never_releases_reply(tmp_path, cost):
+    transport = Transport(response(cost=cost, generation=None), generation_header=None)
+    budget, adapter = model(tmp_path, transport)
+    with pytest.raises(RuntimeError, match="omitted billing"):
+        adapter("Synthetic", None, 100)
+    record = json.loads((tmp_path / "attempt/requests/job-test-00.json").read_text())
+    assert "pass" in record["reply"]
+    assert record["cost"] is None and budget.rows["job-test-00"]["state"] == "unknown"
+    with pytest.raises(RuntimeError, match="Unknown billing"):
+        adapter("Synthetic", None, 100)
+    assert sum(path == "responses" for path, _ in transport.calls) == 1
+
+
+def test_receipt_http_failure_is_not_unbilled_model_rejection(tmp_path):
+    class ReceiptFailure(Transport):
+        def __call__(self, path, body=None, **kwargs):
+            if path.startswith("generation?"):
+                self.calls.append((path, body))
+                raise urllib.error.HTTPError(
+                    "https://example.invalid", 404, "Missing", Message(), io.BytesIO()
+                )
+            return super().__call__(path, body, **kwargs)
+
+    transport = ReceiptFailure(response(cost=None, generation=None))
+    budget, adapter = model(tmp_path, transport)
+    with pytest.raises(RuntimeError, match="omitted billing"):
+        adapter("Synthetic", None, 100)
+    record = json.loads((tmp_path / "attempt/requests/job-test-00.json").read_text())
+    assert record["generation"] == "header-generation"
+    assert record["state"] == "failed" and record["cost"] is None
+    assert "404" in record["receipt_error"]
+    assert budget.rows["job-test-00"]["state"] == "unknown"
+    assert sum(path.startswith("generation?") for path, _ in transport.calls) == 1
+    with pytest.raises(RuntimeError, match="Unknown billing"):
+        adapter("Synthetic", None, 100)
+    assert sum(path == "responses" for path, _ in transport.calls) == 1
+
+
+def test_cancelled_provider_request_stays_accounted_without_retry(
+    tmp_path, monkeypatch
+):
+    transport = Transport(KeyboardInterrupt())
+    budget, adapter = model(tmp_path, transport)
+
+    class Sandbox:
+        sandbox_id = "synthetic"
+        image_revision = "synthetic-image"
+        terminated = False
+
+        def upload(self, *args):
+            pass
+
+        def terminate(self):
+            self.terminated = True
+
+    sandbox = Sandbox()
+
+    class Studio:
+        def __init__(self, remote):
+            assert remote is sandbox
+
+        def prepare(self):
+            pass
+
+        def execute(self, code):
+            pytest.fail("Cancelled request must not execute a cell")
+
+    monkeypatch.setattr(arranger, "ModalStudio", Studio)
+    with pytest.raises(KeyboardInterrupt):
+        arranger.run_arrangement(
+            synthetic_wav(),
+            "test/selected",
+            tmp_path / "attempt",
+            adapter,
+            create_sandbox=lambda: sandbox,
+        )
+    session = json.loads((tmp_path / "attempt/session.json").read_text())
+    assert session["status"] == "cancelled" and session["sandbox_cleanup_confirmed"]
+    assert sandbox.terminated and session["actions"] == 0
+    record = json.loads((tmp_path / "attempt/requests/job-test-00.json").read_text())
+    assert record["state"] == "cancelled" and record["cost"] is None
+    assert record["generation"] == "header-generation"
+    assert budget.rows["job-test-00"]["state"] == "unknown"
+    assert budget.total() > 0
+    assert transport.calls[-1][0] == "responses"
+    assert (tmp_path / "attempt/requests/job-test-00.response").exists()
+    with pytest.raises(RuntimeError, match="Unknown billing"):
+        adapter("Synthetic", None, 100)
+    assert sum(path == "responses" for path, _ in transport.calls) == 1
+
+
+@pytest.mark.parametrize("provider_fails", [False, True])
+def test_receipt_lookup_interruption_is_not_retried(tmp_path, provider_fails):
+    class InterruptedReceipt(Transport):
+        def __call__(self, path, body=None, **kwargs):
+            if path.startswith("generation?"):
+                self.calls.append((path, body))
+                raise KeyboardInterrupt()
+            return super().__call__(path, body, **kwargs)
+
+    transport = InterruptedReceipt(
+        TimeoutError("synthetic timeout") if provider_fails else response(cost=None)
+    )
+    budget, adapter = model(tmp_path, transport)
+    with pytest.raises(KeyboardInterrupt):
+        adapter("Synthetic", None, 100)
+    record = json.loads((tmp_path / "attempt/requests/job-test-00.json").read_text())
+    assert record["state"] == "cancelled" and record["cost"] is None
+    assert budget.rows["job-test-00"]["state"] == "unknown"
+    assert sum(path.startswith("generation?") for path, _ in transport.calls) == 1
+    with pytest.raises(RuntimeError, match="Unknown billing"):
+        adapter("Synthetic", None, 100)
+    assert sum(path == "responses" for path, _ in transport.calls) == 1
+
+
+def test_malformed_provider_metadata_preserves_known_charge(tmp_path):
+    transport = Transport(dict(response(), status=123))
+    budget, adapter = model(tmp_path, transport)
+    with pytest.raises(ValidationError, match="response_status"):
+        adapter("Synthetic", None, 100)
+    receipt = RequestReceipt.model_validate_json(
+        (tmp_path / "attempt/requests/job-test-00.json").read_text()
+    )
+    assert receipt.state is RequestState.FAILED
+    assert receipt.cost == 0.02 and receipt.reply is None
+    assert budget.rows["job-test-00"]["state"] == "settled"
+    assert budget.total() == 0.02
+    assert sum(path == "responses" for path, _ in transport.calls) == 1
+    assert not any(path.startswith("generation?") for path, _ in transport.calls)
+
+
+@pytest.mark.parametrize("price", [-1, float("nan"), float("inf"), "0", True])
+def test_provider_price_validation(price):
+    with pytest.raises(ValidationError, match="prompt"):
+        MaxPrice.model_validate(dict(prompt=price, completion=0, request=0))
+
+
+def test_provider_rule_rejects_unknown_fields():
+    with pytest.raises(ValidationError, match="unknown"):
+        ProviderRule.model_validate_json(
+            json.dumps(
+                dict(
+                    require_parameters=True,
+                    allow_fallbacks=False,
+                    data_collection="deny",
+                    max_price=dict(prompt=1, completion=2, request=0),
+                    unknown=True,
+                )
+            )
+        )
+
+
+def test_usage_preserves_known_and_additional_provider_fields(tmp_path):
+    usage = dict(
+        cost=0.02,
+        input_tokens=100,
+        output_tokens=30,
+        total_tokens=130,
+        input_tokens_details=dict(
+            cached_tokens=10,
+            cache_write_tokens=20,
+            cache_write_tokens_details=dict(
+                ttl_12h_tokens=0, ttl_30m_tokens=20, new_ttl_tokens=3
+            ),
+            provider_cache_metadata={"new_field": 1},
+        ),
+        output_tokens_details=dict(reasoning_tokens=15, new_output_counter=2),
+        cost_details=dict(
+            upstream_inference_cost=0.015,
+            upstream_inference_input_cost=0.01,
+            upstream_inference_output_cost=0.005,
+            provider_fee=0.005,
+        ),
+        is_byok=False,
+        provider_extra={"example": [1, None, False]},
+    )
+    transport = Transport(dict(response(), usage=usage))
+    budget, adapter = model(tmp_path, transport)
+    adapter("Synthetic", None, 100)
+    record = json.loads((tmp_path / "attempt/requests/job-test-00.json").read_text())
+    assert record["usage"] == usage
+    receipt = RequestReceipt.model_validate_json(json.dumps(record))
+    assert isinstance(receipt.usage, RequestUsage)
+    assert receipt.usage.input_tokens == 100 and receipt.usage.total_tokens == 130
+    assert receipt.usage.input_tokens_details is not None
+    assert receipt.usage.input_tokens_details.cached_tokens == 10
+    assert receipt.usage.output_tokens_details is not None
+    assert receipt.usage.output_tokens_details.reasoning_tokens == 15
+    assert receipt.usage.cost_details is not None
+    assert receipt.usage.cost_details.upstream_inference_cost == 0.015
+    assert receipt.usage.model_dump(mode="json", exclude_unset=True) == usage
+    assert budget.total() == 0.02
+
+
+def test_malformed_usage_count_preserves_known_charge(tmp_path):
+    transport = Transport(dict(response(), usage=dict(cost=0.02, input_tokens="bad")))
+    budget, adapter = model(tmp_path, transport)
+    with pytest.raises(ValidationError, match="input_tokens"):
+        adapter("Synthetic", None, 100)
+    receipt = RequestReceipt.model_validate_json(
+        (tmp_path / "attempt/requests/job-test-00.json").read_text()
+    )
+    assert receipt.state is RequestState.FAILED
+    assert receipt.cost == 0.02 and receipt.reply is None
+    assert budget.rows["job-test-00"]["state"] == "settled"
+    assert budget.total() == 0.02
+    assert sum(path == "responses" for path, _ in transport.calls) == 1
+    assert not any(path.startswith("generation?") for path, _ in transport.calls)

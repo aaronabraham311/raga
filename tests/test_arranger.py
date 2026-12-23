@@ -164,6 +164,9 @@ def test_budget_blocks_unknown_and_total_overshoot(tmp_path, monkeypatch):
     budget.reserve("earlier-request", 0.5)
     budget.settle("earlier-request", 0.5)
     budget.reserve("one", 1)
+    with pytest.raises(RuntimeError, match="Unknown billing"):
+        budget.reserve("two", 1)
+    budget.settle("one", 1)
     with pytest.raises(RuntimeError, match="insufficient"):
         budget.reserve("two", 1)
     budget.settle("one", None)
@@ -417,3 +420,148 @@ def test_failed_publication_does_not_end_model_session(tmp_path, monkeypatch):
     assert "submitted" not in history[0] and history[1]["submitted"] == "part.json"
     assert load_result(folder / status["result_dir"]).score.guide == "Test"
     assert sandbox.terminated
+
+
+@pytest.mark.parametrize("failure_at", ["upload", "request", "cell"])
+@pytest.mark.parametrize("cleanup_fails", [False, True])
+def test_cancelled_session_retains_records_and_cleanup_status(
+    tmp_path, monkeypatch, failure_at, cleanup_fails
+):
+    class InterruptibleSandbox(Sandbox):
+        def upload(self, path, data):
+            if failure_at == "upload":
+                raise KeyboardInterrupt()
+            super().upload(path, data)
+
+        def terminate(self):
+            if cleanup_fails:
+                raise RuntimeError("termination failed")
+            super().terminate()
+
+    sandbox = InterruptibleSandbox()
+    calls = []
+
+    class Studio:
+        def __init__(self, remote):
+            assert remote is sandbox
+
+        def prepare(self):
+            pass
+
+        def execute(self, code):
+            assert code == "pass" and failure_at == "cell"
+            raise KeyboardInterrupt()
+
+    def request(*args):
+        calls.append(args)
+        if failure_at == "request":
+            raise KeyboardInterrupt()
+        return "pass", "paid-receipt"
+
+    monkeypatch.setattr(arranger, "ModalStudio", Studio)
+    folder = tmp_path / "attempt"
+    with pytest.raises(KeyboardInterrupt):
+        arranger.run_arrangement(
+            synthetic_wav(), "test", folder, request, create_sandbox=lambda: sandbox
+        )
+    session = json.loads((folder / "session.json").read_text())
+    lifecycle = json.loads((folder / "lifecycle.json").read_text())
+    history = json.loads((folder / "history.json").read_text())
+    assert session["status"] == "cancelled" and session["sandbox"] == "synthetic"
+    assert session["sandbox_cleanup_confirmed"] is not cleanup_fails
+    assert sandbox.terminated is not cleanup_fails
+    assert lifecycle[-2] == {
+        "kind": "sandbox_terminated",
+        "confirmed": not cleanup_fails,
+    }
+    assert lifecycle[-1]["kind"] == "attempt_cancelled"
+    assert len(calls) == (0 if failure_at == "upload" else 1)
+    assert not (folder / "result").exists()
+    if failure_at == "cell":
+        assert session["actions"] == 1
+        assert history[0]["interrupted"] and history[0]["receipt"] == "paid-receipt"
+        assert history[0]["code"] == "pass"
+        with pytest.raises(ValueError, match="Cannot replay an interrupted cell"):
+            arranger.run_arrangement(
+                synthetic_wav(),
+                "test",
+                tmp_path / "new",
+                request,
+                resume_from=folder,
+                create_sandbox=lambda: sandbox,
+            )
+    else:
+        assert history == []
+
+
+def test_worker_failure_preserves_attempted_program(tmp_path, monkeypatch):
+    sandbox = Sandbox()
+    calls = []
+
+    class Studio:
+        def __init__(self, remote):
+            assert remote is sandbox
+
+        def prepare(self):
+            pass
+
+        def execute(self, code):
+            raise RuntimeError("Persistent Python worker disconnected")
+
+    def request(*args):
+        calls.append(args)
+        return "pass", "paid-receipt"
+
+    monkeypatch.setattr(arranger, "ModalStudio", Studio)
+    folder = tmp_path / "attempt"
+    with pytest.raises(RuntimeError, match="worker disconnected"):
+        arranger.run_arrangement(
+            synthetic_wav(), "test", folder, request, create_sandbox=lambda: sandbox
+        )
+    session = json.loads((folder / "session.json").read_text())
+    history = json.loads((folder / "history.json").read_text())
+    assert session["status"] == "failed" and session["sandbox_cleanup_confirmed"]
+    assert sandbox.terminated and len(calls) == 1
+    assert history[0]["receipt"] == "paid-receipt" and history[0]["code"] == "pass"
+    assert history[0]["interrupted"] and "worker disconnected" in history[0]["error"]
+
+
+def test_published_result_survives_cleanup_failure(tmp_path, monkeypatch):
+    from runner.arrangement.performance import load_result
+
+    class FailingSandbox(Sandbox):
+        def terminate(self):
+            raise RuntimeError("termination failed")
+
+    sandbox = FailingSandbox()
+
+    class Studio:
+        def __init__(self, remote):
+            assert remote is sandbox
+
+        def prepare(self):
+            pass
+
+        def execute(self, code):
+            return 0, "", {"submit": "part.json"}
+
+        def artifact(self, path):
+            return json.dumps(
+                dict(capo=0, guide="Synthetic", events=[[0, 1, 0, 0.2, 0.5]])
+            ).encode()
+
+    monkeypatch.setattr(arranger, "ModalStudio", Studio)
+    folder = tmp_path / "attempt"
+    with pytest.raises(RuntimeError, match="termination failed"):
+        arranger.run_arrangement(
+            synthetic_wav(),
+            "test",
+            folder,
+            lambda *args: ("pass", "paid-receipt"),
+            create_sandbox=lambda: sandbox,
+        )
+    session = json.loads((folder / "session.json").read_text())
+    assert session["status"] == "failed"
+    assert session["sandbox_cleanup_confirmed"] is False
+    assert session["result_dir"] == "result"
+    assert load_result(folder / "result").score.guide == "Synthetic"

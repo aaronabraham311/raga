@@ -3,7 +3,12 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
-from runner.enums import AudioFormat, PerformanceArtifact
+from runner.enums import (
+    AudioFormat,
+    PerformanceArtifact,
+    ProviderDataCollection,
+    RequestState,
+)
 
 
 class ArrangementConfig(BaseModel):
@@ -28,6 +33,96 @@ class ModelConfig(BaseModel):
     model_id: str = Field(min_length=1)
     provider: str | None = Field(default=None, min_length=1)
     reasoning_effort: str = Field(default="low", min_length=1)
+
+
+class MaxPrice(BaseModel):
+    model_config = ConfigDict(
+        strict=True, extra="forbid", frozen=True, allow_inf_nan=False
+    )
+
+    prompt: float | int = Field(ge=0)
+    completion: float | int = Field(ge=0)
+    request: float | int = Field(ge=0)
+
+
+class ProviderRule(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid", frozen=True)
+
+    require_parameters: bool
+    allow_fallbacks: bool
+    data_collection: ProviderDataCollection
+    max_price: MaxPrice
+    only: list[Annotated[str, Field(min_length=1)]] | None = Field(
+        default=None, exclude_if=lambda value: value is None
+    )
+
+
+class UsageFields(BaseModel):
+    # The provider controls additional usage fields; preserve unknown JSON data.
+    model_config = ConfigDict(
+        strict=True, extra="allow", frozen=True, allow_inf_nan=False
+    )
+
+
+class CacheWriteTokenDetails(UsageFields):
+    ttl_12h_tokens: int | None = Field(default=None, ge=0)
+    ttl_30m_tokens: int | None = Field(default=None, ge=0)
+
+
+class InputTokenDetails(UsageFields):
+    cached_tokens: int | None = Field(default=None, ge=0)
+    cache_write_tokens: int | None = Field(default=None, ge=0)
+    cache_write_tokens_details: CacheWriteTokenDetails | None = None
+
+
+class OutputTokenDetails(UsageFields):
+    reasoning_tokens: int | None = Field(default=None, ge=0)
+
+
+class UsageCostDetails(UsageFields):
+    upstream_inference_cost: float | int | None = None
+    upstream_inference_input_cost: float | int | None = None
+    upstream_inference_output_cost: float | int | None = None
+
+
+class RequestUsage(UsageFields):
+    cost: float | int | None = Field(default=None, ge=0)
+    input_tokens: int | None = Field(default=None, ge=0)
+    output_tokens: int | None = Field(default=None, ge=0)
+    total_tokens: int | None = Field(default=None, ge=0)
+    prompt_tokens: int | None = Field(default=None, ge=0)
+    completion_tokens: int | None = Field(default=None, ge=0)
+    input_tokens_details: InputTokenDetails | None = None
+    output_tokens_details: OutputTokenDetails | None = None
+    prompt_tokens_details: InputTokenDetails | None = None
+    completion_tokens_details: OutputTokenDetails | None = None
+    cost_details: UsageCostDetails | None = None
+    is_byok: bool | None = None
+
+
+class RequestReceipt(BaseModel):
+    model_config = ConfigDict(
+        strict=True, extra="forbid", validate_assignment=True, allow_inf_nan=False
+    )
+
+    id: str = Field(min_length=1)
+    model: str = Field(min_length=1)
+    config: ModelConfig
+    prompt: str
+    audio_sha256: str | None = Field(pattern=r"^[0-9a-f]{64}$")
+    provider_rule: ProviderRule
+    max_output_tokens: int = Field(gt=0)
+    state: RequestState = RequestState.PENDING
+    cost: float | None = Field(default=None, ge=0)
+    generation: str | None = None
+    response_status: str | None = None
+    actual_model: str | None = None
+    usage: RequestUsage | None = None
+    reply: str | None = None
+    http: int | None = Field(default=None, ge=100, le=599)
+    error: str | None = None
+    receipt_error: str | None = None
+    seconds: float | None = Field(default=None, ge=0)
 
 
 # The positional representation deliberately mirrors the agent's JSON array.

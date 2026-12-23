@@ -52,3 +52,15 @@ class PerformanceArtifact(StrEnum):
 class AudioFormat(StrEnum):
     WAV = "wav"
     MP3 = "mp3"
+
+
+class RequestState(StrEnum):
+    PENDING = "pending"
+    COMPLETED = "completed"
+    FAILED = "failed"
+    REJECTED = "rejected"
+    CANCELLED = "cancelled"
+
+
+class ProviderDataCollection(StrEnum):
+    DENY = "deny"
