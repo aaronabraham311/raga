@@ -44,6 +44,8 @@ Record commands actually run and their results. Re-run affected checks after fix
 
 ## Inspect evidence and clean up
 
+Review the changed code for avoidable loose domain dictionaries, raw state strings, mutable nonlocal flags, and nested helpers with hidden dependencies. Use typed schemas or dataclasses for owned records; preserve JSON and extensible provider data at their boundaries. Prefer explicit parameters or private methods over closures unless a callback actually needs one. Keep the review scoped to the change.
+
 Read the produced files/results instead of trusting a success message. For an accepted attempt, inspect `part.json`, `guitar.wav`, history/session/lifecycle records, and request receipts as relevant to the claim. For rejection, check that previous artifacts survived. For recovery, check the original attempt remains intact and mismatch stops before inference.
 
 Keep proof in the task/PR or an appropriate small artifact; keep recordings/private traces local. Stop only processes created by verification and leave saved originals/evidence intact. A missing private fixture or unapproved live run stays explicitly unverified.
@@ -52,7 +54,7 @@ Report the candidate commit/diff, outcome, command/artifact, observed result and
 
 ## Make the PR reviewable
 
-Use the PR template. Explain the single-song outcome, show the actual interaction as a sequence diagram when useful, and give Aaron one or two concrete checks. Link full logs or put long recipes in expandable details. Include remaining gaps, especially mocked boundaries and unmeasured musical quality. Keep the description aligned with the final code.
+Use the PR template. Explain the single-song outcome and give Aaron one or two concrete checks. When a visual explains the change better than bullets, select a meaningful Mermaid flowchart, state diagram, sequence diagram, architecture/data-flow diagram, or small before/after visual. A simple change needs no diagram. Check the visual against the actual implementation; do not narrate the same steps again. Link full logs or put long recipes in expandable details. Include remaining gaps, especially mocked boundaries and unmeasured musical quality. Keep the description aligned with the final code.
 
 ## Workflow references
 

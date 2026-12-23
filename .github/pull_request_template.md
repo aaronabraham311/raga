@@ -2,9 +2,9 @@
 
 <!-- Briefly explain the user-visible result, its trigger, and why this change is needed. Link the task. Describe the final scope; move long implementation details below. -->
 
-## Sequence
+## How it works
 
-<!-- For nontrivial interaction changes, add a Mermaid sequenceDiagram with real participants/messages, relevant loop/error path, output and cleanup. Prefer the single-song user flow over a module inventory. Remove this section if the change has no meaningful sequence. -->
+<!-- Optional. Prefer a concise Mermaid diagram or other visual over a long bullet list when it clarifies the change. Choose a flowchart/state diagram for decisions or lifecycle, a sequence diagram for interactions, or architecture/data-flow/before-and-after visualization for structural changes. Use actual labels and verify against the implementation. Omit this section if a short explanation is clearer. Do not duplicate the diagram with a list. -->
 
 ## Verify this change
 
