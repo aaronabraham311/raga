@@ -35,6 +35,8 @@ def open_clip(
     clip: bytes,
     *,
     trace: AttemptTrace | None = None,
+    on_created: Callable[[Sandbox], None] | None = None,
+    on_terminated: Callable[[bool], None] | None = None,
 ) -> Generator[Sandbox]:
     """Stage an already anonymized WAV in a fresh sandbox for one attempt."""
     sandbox = create_sandbox()
@@ -49,6 +51,8 @@ def open_clip(
                 TraceEventKind.SANDBOX_CREATED,
                 text=f"sandbox={sandbox.sandbox_id} image={sandbox.image_revision}",
             )
+        if on_created is not None:
+            on_created(sandbox)
         sandbox.upload(CLIP_PATH, clip)
         yield sandbox
     finally:
@@ -62,7 +66,8 @@ def open_clip(
                 sandbox.sandbox_id,
                 sandbox.image_revision,
             )
-            raise
+            if body_error is None:
+                raise
         else:
             status = "confirmed"
             logger.info(
@@ -71,6 +76,8 @@ def open_clip(
                 sandbox.image_revision,
             )
         finally:
+            if on_terminated is not None:
+                on_terminated(status == "confirmed")
             if trace is not None:
                 try:
                     trace.record(TraceEventKind.SANDBOX_TERMINATED, text=status)

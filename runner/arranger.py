@@ -185,8 +185,12 @@ def run_arrangement(
         ):
             raise ValueError("Recovery model or recording mismatch")
         history = json.loads((previous / "history.json").read_text())
-        if len(history) >= config.max_actions or any(
-            row.get("submitted") for row in history
+        if any(row.get("interrupted") for row in history):
+            raise ValueError("Cannot replay an interrupted cell; start a fresh attempt")
+        if (
+            (previous / "result").is_dir()
+            or len(history) >= config.max_actions
+            or any(row.get("submitted") for row in history)
         ):
             raise ValueError("Cannot recover a closed session")
         for row in history:
@@ -202,8 +206,10 @@ def run_arrangement(
         "audio_metadata": asdict(metadata),
         "duration": duration,
         "config": config.model_dump(),
+        "sandbox_cleanup_confirmed": None,
     }
     save(folder / "session.json", {**status, "status": "started"})
+    save(folder / "history.json", history)
     factory = create_sandbox or (
         lambda: ModalSandbox.create(
             persistent_python=True,
@@ -215,11 +221,20 @@ def run_arrangement(
         )
     )
     lifecycle = []
+
+    def on_created(sandbox):
+        status.update(sandbox=sandbox.sandbox_id, image=sandbox.image_revision)
+        lifecycle.append({"kind": "sandbox_created", **status})
+        save(folder / "lifecycle.json", lifecycle)
+
+    def on_terminated(confirmed):
+        status["sandbox_cleanup_confirmed"] = confirmed
+        lifecycle.append({"kind": "sandbox_terminated", "confirmed": confirmed})
+
     try:
-        with open_clip(factory, audio) as sandbox:
-            status.update(sandbox=sandbox.sandbox_id, image=sandbox.image_revision)
-            lifecycle.append({"kind": "sandbox_created", **status})
-            save(folder / "lifecycle.json", lifecycle)
+        with open_clip(
+            factory, audio, on_created=on_created, on_terminated=on_terminated
+        ) as sandbox:
             studio = ModalStudio(sandbox)
             studio.prepare()
             if resume_from is not None:
@@ -300,19 +315,35 @@ def run_arrangement(
                     OverflowError,
                 ) as exc:
                     record["error"] = redact(str(exc))[:700]
-                history.append(record)
-                save(folder / "history.json", history)
+                except BaseException as exc:
+                    record.update(
+                        interrupted=True,
+                        error="Cancelled by user"
+                        if isinstance(exc, KeyboardInterrupt)
+                        else redact(str(exc))[:700],
+                    )
+                    raise
+                finally:
+                    history.append(record)
+                    save(folder / "history.json", history)
                 if accepted is not None:
                     status.update(status="complete", result_dir="result")
                     break
             else:
                 raise RuntimeError("Action limit reached without a valid arrangement")
-        lifecycle.append({"kind": "sandbox_terminated", "confirmed": True})
+    except KeyboardInterrupt:
+        status.update(status="cancelled", error="Cancelled by user")
+        lifecycle.append({"kind": "attempt_cancelled", "error": status["error"]})
+        raise
     except BaseException as exc:
         status.update(status="failed", error=redact(str(exc)))
         lifecycle.append({"kind": "attempt_failed", "error": status["error"]})
         raise
     finally:
+        # A successfully published result remains usable even if bookkeeping
+        # or sandbox termination fails. Do not overwrite or regenerate it.
+        if (folder / "result").is_dir():
+            status["result_dir"] = "result"
         status.update(actions=len(history), elapsed_seconds=time.monotonic() - started)
         save(folder / "session.json", status)
         save(folder / "lifecycle.json", lifecycle)
