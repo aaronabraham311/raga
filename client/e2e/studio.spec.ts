@@ -231,10 +231,14 @@ test("import a WAV, reject invalid audio and cancel a queued or running fixture 
   await active.getByRole("link", { name: /Studio Sketch/ }).click();
   await expect(page).toHaveURL(jobURL);
   await page.getByRole("link", { name: "Return to song" }).click();
-  await page
-    .getByRole("region", { name: "Arrangement jobs" })
-    .getByRole("link", { name: /Studio Sketch/ })
-    .click();
+  await expect(
+    page.getByRole("region", { name: "Arrangement jobs" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("table", { name: "Jobs", exact: true }),
+  ).toHaveCount(0);
+  await page.getByRole("link", { name: /^Jobs/ }).click();
+  await active.getByRole("link", { name: /Studio Sketch/ }).click();
   await expect(page).toHaveURL(jobURL);
   expect(jobs).toHaveLength(1);
   await page.route("**/jobs/*/events", (route) => route.abort());
@@ -305,6 +309,9 @@ test("narrow player opens a completed fixture job and retains prior versions", a
     .getByRole("link", { name: /Dusk on the Ghats/ })
     .click();
   await page.getByText("Open arrangement").click();
+  await expect(
+    page.getByRole("table", { name: "Jobs", exact: true }),
+  ).toHaveCount(0);
   expect(polls).toEqual([]);
   await expect(
     page.getByLabel("Arrangement version").locator("option"),

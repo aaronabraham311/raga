@@ -28,7 +28,7 @@ import { Cover } from "./cover";
 import { DeleteSong } from "./deletion";
 import { Generation, Import } from "./import";
 import { JobView } from "./job";
-import { isActive, JobsError, JobsTable, JobsView } from "./jobs";
+import { isActive, JobsView } from "./jobs";
 import { Player } from "./player";
 
 function Library({
@@ -205,17 +205,6 @@ function SongView({
   );
   return (
     <>
-      {jobs.error && (
-        <div className="wrap">
-          <JobsError retry={jobs.retry} />
-        </div>
-      )}
-      {jobs.data?.some((job) => job.song_id === id) && (
-        <section className="song-jobs wrap" aria-label="Arrangement jobs">
-          <h2>Arrangement jobs</h2>
-          <JobsTable jobs={jobs.data.filter((job) => job.song_id === id)} />
-        </section>
-      )}
       {current && detail.versions.some((v) => v.id === current) ? (
         <Arrangement
           key={current}
