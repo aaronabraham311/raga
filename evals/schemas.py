@@ -7,6 +7,7 @@ from evals.enums import (
     DatasetSplit,
     ExecutionKind,
     ExperimentStop,
+    InferenceBudgetLevel,
     ReferenceExclusion,
     ScorerKind,
     TrialStatus,
@@ -481,3 +482,10 @@ class PilotSelection(SchemaModel):
     model_config = ConfigDict(extra="ignore")
     recording: NonEmptyString
     split: NonEmptyString
+
+
+class InferenceBudget(SchemaModel):
+    level: InferenceBudgetLevel
+    output_tokens: int = Field(ge=16)
+    wall_time_s: float = Field(gt=0, le=300)
+    turns: int = Field(ge=1)
