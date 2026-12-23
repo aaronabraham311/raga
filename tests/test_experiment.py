@@ -5,6 +5,7 @@ import socket
 import struct
 import wave
 from dataclasses import dataclass, field
+from pathlib import Path
 from unittest.mock import MagicMock
 
 import pytest
@@ -19,10 +20,11 @@ from evals.enums import (
 )
 from evals.experiment import run_experiment
 from evals.experiment_cli import OfflineMock
-from evals.experiment_plan import create_pilot_plan, sha256, trial_ledger
+from evals.experiment_plan import create_experiment_plan, sha256, trial_ledger
 from evals.manifest import prepare_audio
 from evals.parsers import parse_experiment_plan
-from evals.schemas import ModelRoute, TrialRequest, TrialResponse
+from evals.pilot import PILOT_EXAMPLE, create_pilot_plan
+from evals.schemas import ChordScorerConfig, ModelRoute, TrialRequest, TrialResponse
 from runner.enums import ErrorCode, ResultStatus
 from runner.schemas import (
     FailedResult,
@@ -49,7 +51,7 @@ def pilot(tmp_path):
     outputs.mkdir()
     cases = []
     prompts = {}
-    for index, recording in enumerate(sorted(experiment_plan.PILOT_RECORDINGS)):
+    for index, recording in enumerate(("0004", "0005", "1005", "1006", "2006", "2007")):
         pcm = struct.pack("<16h", *(index * 100 + value for value in range(16)))
         stream = io.BytesIO()
         with wave.open(stream, "wb") as audio:
@@ -661,3 +663,387 @@ def test_code_identity_includes_working_file_changes(pilot, monkeypatch):
     assert digest == plan.code_sha256
     with pytest.raises(ValueError, match="working files changed"):
         experiment_plan.validate_experiment(plan)
+
+
+def _generic_config(dataset):
+    return {
+        "v": 1,
+        "experiment_id": "experiment-one",
+        "protocol": "transcription-v1",
+        "stage": "development",
+        "execution": "offline_mock",
+        "datasets": [
+            {
+                "dataset": "AAM",
+                "root": dataset.name,
+                "split": "development",
+                "recording_ids": ["0004", "0005"],
+            }
+        ],
+        "conditions": [
+            {"condition": "direct", "text": "Transcribe this clip."},
+            {
+                "condition": "silent",
+                "text": "Transcribe this clip.",
+                "mute_audio": True,
+            },
+        ],
+        "routes": [
+            {"model": "model-a", "provider": "provider-a"},
+            {"model": "model-b", "provider": "provider-b"},
+        ],
+        "repeats": [1, 2, 3],
+    }
+
+
+def _cli(args, monkeypatch, capsys):
+    monkeypatch.setattr("sys.argv", ["evals.batch", *map(str, args)])
+    batch.main()
+    return json.loads(capsys.readouterr().out)
+
+
+def test_generic_cli_configures_and_resumes_two_isolated_experiments(
+    pilot, tmp_path, monkeypatch, capsys
+):
+    _, _, dataset = pilot
+    config = _generic_config(dataset)
+    plans = []
+    roots = []
+    for name in ("experiment-one", "experiment-two"):
+        config["experiment_id"] = name
+        path = tmp_path / f"{name}.json"
+        path.write_text(json.dumps(config))
+        frozen = tmp_path / f"{name}-plan.json"
+        info = _cli(["plan", path, frozen], monkeypatch, capsys)
+        assert info["experiment_id"] == name and info["trials"] == 24
+        plan = parse_experiment_plan(frozen.read_bytes())
+        assert plan == create_experiment_plan(path)
+        assert any(asset.path == str(path) for asset in plan.inputs)
+        plans.append((frozen, plan))
+        roots.append(tmp_path / name)
+    assert set(trial.id for trial in trial_ledger(plans[0][1])).isdisjoint(
+        trial.id for trial in trial_ledger(plans[1][1])
+    )
+    first = _cli(
+        ["experiment", plans[0][0], roots[0], "--mode", "mock", "--stop-after", "12"],
+        monkeypatch,
+        capsys,
+    )
+    second = _cli(
+        ["experiment", plans[1][0], roots[1], "--mode", "mock"], monkeypatch, capsys
+    )
+    resumed = _cli(
+        ["experiment", plans[0][0], roots[0], "--mode", "mock"], monkeypatch, capsys
+    )
+    assert first["complete"] == 12
+    assert second["complete"] == second["dispatched"] == 24
+    assert resumed["complete"] == 24 and resumed["dispatched"] == 12
+    assert (
+        second["experiment_id"] == "experiment-two"
+        and resumed["experiment_id"] == "experiment-one"
+    )
+    for (frozen, _), root in zip(plans, roots, strict=True):
+        assert len(list(root.glob("attempts/*/*/result.json"))) == 24
+        for mode in ("replay", "score-only"):
+            report = _cli(
+                ["experiment", frozen, root, "--mode", mode], monkeypatch, capsys
+            )
+            assert (
+                report["complete"] == report["scored"] == 24
+                and report["dispatched"] == 0
+            )
+    with pytest.raises(SystemExit):
+        _cli(
+            ["experiment", plans[1][0], roots[0], "--mode", "mock"], monkeypatch, capsys
+        )
+    assert "configuration changed" in capsys.readouterr().err
+
+
+def test_common_prompts_work_for_arbitrary_recordings_models_and_conditions(
+    pilot, tmp_path
+):
+    _, _, dataset = pilot
+    manifest_path = dataset / "manifest.json"
+    manifest = json.loads(manifest_path.read_text())
+    manifest["dataset"] = "GuitarSet"
+    for case, name in zip(manifest["cases"][:2], ("take-one", "take-two"), strict=True):
+        case["recording_id"] = name
+    manifest_path.write_text(json.dumps(manifest))
+    example = Path(__file__).parents[1] / "evals/examples/chord-repeatability.json"
+    config = json.loads(example.read_text())
+    config["datasets"][0]["root"] = dataset.name
+    path = tmp_path / "repeatability.json"
+    path.write_text(json.dumps(config))
+    plan = create_experiment_plan(path)
+    assert len(trial_ledger(plan)) == 24
+    assert {trial.recording_id for trial in trial_ledger(plan)} == {
+        "take-one",
+        "take-two",
+    }
+    assert all(
+        isinstance(clip.scorer, ChordScorerConfig) and clip.scorer.rich_harmony
+        for clip in plan.clips
+    )
+    assert (
+        len(plan.inputs) == 1
+    )  # Common instructions need no recording-specific prompt file.
+    executor = CountingMock()
+    report = _run(tmp_path / "run", plan, executor)
+    assert report.complete == report.scored == 24
+    assert {request.prompt for request in executor.requests} == {
+        condition["text"] for condition in config["conditions"]
+    }
+
+
+def test_generic_pilot_example_uses_shared_planner_and_preserves_order(pilot, tmp_path):
+    pilot_plan, outputs, dataset = pilot
+    config = json.loads(PILOT_EXAMPLE.read_text())
+    original = config["datasets"][0]
+    config["datasets"] = [
+        {
+            **original,
+            "root": dataset.name,
+            "prompts": "outputs/pilot-prompts.json",
+            "split": "development",
+            "recording_ids": original["recording_ids"][:-1],
+        },
+        {
+            **original,
+            "root": dataset.name,
+            "prompts": "outputs/pilot-prompts.json",
+            "split": "held_out",
+            "recording_ids": original["recording_ids"][-1:],
+        },
+    ]
+    config["routes"] = [pilot_plan.routes[0].model_dump(mode="json")]
+    config["inputs"] = ["outputs/selection.jsonl"]
+    path = tmp_path / "pilot-example.json"
+    path.write_text(json.dumps(config))
+    generic = create_experiment_plan(path)
+    assert trial_ledger(generic) == trial_ledger(pilot_plan)
+    assert len(trial_ledger(generic)) == 42
+    assert create_experiment_plan(path) == generic
+
+
+def test_per_recording_prompt_overrides_and_generic_mute(pilot, tmp_path):
+    _, outputs, dataset = pilot
+    config = _generic_config(dataset)
+    config["datasets"][0]["prompts"] = "outputs/pilot-prompts.json"
+    config["conditions"] = [
+        {"condition": "A"},
+        {"condition": "silent", "text": "Shared instruction.", "mute_audio": True},
+    ]
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(config))
+    plan = create_experiment_plan(path)
+    assert {asset.path for asset in plan.inputs} == {
+        str(path),
+        str(outputs / "pilot-prompts.json"),
+    }
+    executor = CountingMock()
+    report = _run(tmp_path / "run", plan, executor)
+    assert report.complete == 24
+    by_id = {trial.id: trial for trial in trial_ledger(plan)}
+    for request in executor.requests:
+        if by_id[request.trial_id].condition == "silent":
+            assert request.prompt == "Shared instruction."
+            with wave.open(io.BytesIO(request.audio), "rb") as audio:
+                assert audio.readframes(16) == bytes(32)
+        else:
+            assert request.prompt == "Transcribe the synthetic clip, condition A."
+
+
+@pytest.mark.parametrize(
+    "invalid",
+    [
+        "split",
+        "recording",
+        "duplicate_recording",
+        "duplicate_condition",
+        "missing_prompt",
+        "duplicate_model",
+        "repeat_zero",
+        "unknown_field",
+    ],
+)
+def test_bad_configuration_rejected_before_output(
+    pilot, tmp_path, monkeypatch, capsys, invalid
+):
+    _, _, dataset = pilot
+    config = _generic_config(dataset)
+    if invalid == "split":
+        config["datasets"][0]["split"] = "held_out"
+    elif invalid == "recording":
+        config["datasets"][0]["recording_ids"] = ["missing-take"]
+    elif invalid == "duplicate_recording":
+        config["datasets"][0]["recording_ids"] *= 2
+    elif invalid == "duplicate_condition":
+        config["conditions"] *= 2
+    elif invalid == "missing_prompt":
+        del config["conditions"][0]["text"]
+    elif invalid == "duplicate_model":
+        config["routes"] *= 2
+    elif invalid == "repeat_zero":
+        config["repeats"] = [0]
+    else:
+        config["unknown"] = True
+    path = tmp_path / "bad.json"
+    path.write_text(json.dumps(config))
+    target = tmp_path / "bad-plan.json"
+    with pytest.raises(SystemExit):
+        _cli(["plan", path, target], monkeypatch, capsys)
+    assert not target.exists()
+    capsys.readouterr()
+
+
+@pytest.mark.parametrize("changed", ["configuration", "additional_input"])
+def test_generic_source_configuration_and_additional_inputs_are_frozen(
+    pilot, tmp_path, changed
+):
+    _, _, dataset = pilot
+    note = tmp_path / "protocol.txt"
+    note.write_text("Fixed protocol.")
+    config = _generic_config(dataset)
+    config["inputs"] = [note.name]
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(config))
+    plan = create_experiment_plan(path)
+    root = tmp_path / "run"
+    run_experiment(root, plan)
+    target = path if changed == "configuration" else note
+    target.write_text(target.read_text() + " ")
+    executor = CountingMock()
+    with pytest.raises(ValueError, match="frozen input changed"):
+        _run(root, plan, executor)
+    assert not executor.requests
+
+
+def test_config_relative_paths_do_not_depend_on_working_directory(
+    pilot, tmp_path, monkeypatch
+):
+    _, _, dataset = pilot
+    config = _generic_config(dataset)
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(config))
+    expected = create_experiment_plan(path)
+    monkeypatch.chdir(dataset)
+    assert create_experiment_plan(path) == expected
+
+
+def test_order_seed_changes_order_without_changing_trial_identity(pilot, tmp_path):
+    _, _, dataset = pilot
+    config = _generic_config(dataset)
+    ledgers = []
+    for seed in ("one", "two"):
+        config["order_seed"] = seed
+        path = tmp_path / f"{seed}.json"
+        path.write_text(json.dumps(config))
+        ledgers.append(trial_ledger(create_experiment_plan(path)))
+    assert {trial.id for trial in ledgers[0]} == {trial.id for trial in ledgers[1]}
+    assert [trial.id for trial in ledgers[0]] != [trial.id for trial in ledgers[1]]
+
+
+def test_configuration_selects_multiple_datasets_and_their_scorers(pilot, tmp_path):
+    _, _, dataset = pilot
+    manifest = json.loads((dataset / "manifest.json").read_text())
+    source_case = manifest["cases"][0]
+    melody_root = tmp_path / "melody"
+    melody_root.mkdir()
+    (melody_root / "voice.wav").write_bytes(
+        (dataset / source_case["source_path"]).read_bytes()
+    )
+    reference = json.dumps(
+        {"v": 1, "task": "melody", "events": [{"start": 0, "end": 1, "midi": 60}]}
+    ).encode()
+    (melody_root / "notes.json").write_bytes(reference)
+    case = {
+        **source_case,
+        "recording_id": "voice-one",
+        "group_id": "voice-one",
+        "source_path": "voice.wav",
+        "task": "melody",
+        "references": [
+            {"id": "annotator", "path": "notes.json", "sha256": sha256(reference)}
+        ],
+    }
+    (melody_root / "manifest.json").write_text(
+        json.dumps({**manifest, "dataset": "vocadito", "cases": [case]})
+    )
+    config = _generic_config(dataset)
+    config["datasets"].append(
+        {
+            "dataset": "vocadito",
+            "root": melody_root.name,
+            "split": "development",
+            "recording_ids": ["voice-one"],
+        }
+    )
+    path = tmp_path / "multi-dataset.json"
+    path.write_text(json.dumps(config))
+    plan = create_experiment_plan(path)
+    assert len(trial_ledger(plan)) == 36
+    assert {clip.scorer.scorer for clip in plan.clips} == {"chords", "melody"}
+    executor = CountingMock()
+    report = _run(tmp_path / "run", plan, executor)
+    assert report.complete == report.scored == 36
+    assert all(
+        "notes.json" not in request.model_dump_json(exclude={"audio"})
+        for request in executor.requests
+    )
+
+
+@pytest.mark.parametrize(
+    "problem", ["missing_recording", "duplicate_recording", "missing_condition"]
+)
+def test_recording_prompt_file_ambiguity_and_omissions_rejected(
+    pilot, tmp_path, problem
+):
+    _, outputs, dataset = pilot
+    config = _generic_config(dataset)
+    config["conditions"] = [{"condition": "A"}]
+    config["datasets"][0]["prompts"] = "outputs/pilot-prompts.json"
+    prompt_path = outputs / "pilot-prompts.json"
+    prompts = json.loads(prompt_path.read_text())
+    if problem == "missing_recording":
+        del prompts["a00"]
+    elif problem == "duplicate_recording":
+        prompts["duplicate"] = prompts["a00"]
+    else:
+        del prompts["a00"]["prompts"]["A"]
+    prompt_path.write_text(json.dumps(prompts))
+    path = tmp_path / "config.json"
+    path.write_text(json.dumps(config))
+    with pytest.raises(ValueError, match="recording|missing prompt"):
+        create_experiment_plan(path)
+
+
+@pytest.mark.parametrize("source", ["configuration", "prompts"])
+@pytest.mark.parametrize("duplicate_asset", [False, True])
+def test_planner_freezes_the_bytes_it_parsed_despite_concurrent_edits(
+    pilot, tmp_path, monkeypatch, source, duplicate_asset
+):
+    _, outputs, dataset = pilot
+    config = _generic_config(dataset)
+    config["datasets"][0]["prompts"] = "outputs/pilot-prompts.json"
+    path = tmp_path / "config.json"
+    if duplicate_asset:
+        config["inputs"] = [
+            "config.json" if source == "configuration" else "outputs/pilot-prompts.json"
+        ]
+    path.write_text(json.dumps(config))
+    target = path if source == "configuration" else outputs / "pilot-prompts.json"
+    parser_name = (
+        "parse_experiment_config"
+        if source == "configuration"
+        else "parse_recording_prompts"
+    )
+    original = getattr(experiment_plan, parser_name)
+
+    def parse_then_edit(raw):
+        parsed = original(raw)
+        target.write_bytes(target.read_bytes() + b" ")
+        return parsed
+
+    monkeypatch.setattr(experiment_plan, parser_name, parse_then_edit)
+    with pytest.raises(ValueError, match="frozen input changed"):
+        create_experiment_plan(path)

@@ -197,6 +197,36 @@ class TrialPrompt(SchemaModel):
     mute_audio: bool = False
 
 
+class ExperimentCondition(SchemaModel):
+    condition: str = Field(pattern=r"^[A-Za-z0-9_-]+$")
+    # A common instruction, optionally overridden by a recording's prompt file.
+    text: NonEmptyString | None = None
+    mute_audio: bool = False
+
+
+class ExperimentDatasetConfig(SchemaModel):
+    dataset: NonEmptyString
+    root: NonEmptyString
+    split: DatasetSplit
+    recording_ids: Annotated[tuple[NonEmptyString, ...], Field(min_length=1)]
+    prompts: NonEmptyString | None = None
+
+
+class ExperimentConfig(VersionedModel):
+    experiment_id: str = Field(pattern=r"^[A-Za-z0-9_-]+$")
+    protocol: NonEmptyString
+    stage: NonEmptyString
+    execution: ExecutionKind = ExecutionKind.PROVIDER
+    datasets: Annotated[tuple[ExperimentDatasetConfig, ...], Field(min_length=1)]
+    conditions: Annotated[tuple[ExperimentCondition, ...], Field(min_length=1)]
+    routes: Annotated[tuple[ModelRoute, ...], Field(min_length=1)]
+    repeats: Annotated[tuple[Annotated[int, Field(ge=1)], ...], Field(min_length=1)] = (
+        1,
+    )
+    order_seed: NonEmptyString | None = None
+    inputs: tuple[NonEmptyString, ...] = ()
+
+
 class ExperimentClip(SchemaModel):
     dataset: NonEmptyString
     root: NonEmptyString
@@ -211,8 +241,10 @@ class ExperimentClip(SchemaModel):
 
 
 class ExperimentPlan(VersionedModel):
+    experiment_id: str = Field(pattern=r"^[A-Za-z0-9_-]+$")
     protocol: NonEmptyString
     stage: NonEmptyString
+    order_seed: NonEmptyString
     execution: ExecutionKind
     code_revision: str = Field(pattern=r"^[0-9a-f]{40}$")
     code_sha256: SHA256
@@ -226,6 +258,7 @@ class ExperimentPlan(VersionedModel):
 class ExperimentTrial(SchemaModel):
     id: SHA256
     sequence: int = Field(ge=1)
+    experiment_id: NonEmptyString
     protocol: NonEmptyString
     stage: NonEmptyString
     dataset: NonEmptyString
@@ -275,6 +308,7 @@ class TrialReport(SchemaModel):
 
 
 class ExperimentReport(VersionedModel):
+    experiment_id: NonEmptyString
     plan_sha256: SHA256
     stop_reason: ExperimentStop
     dispatched: int = Field(ge=0)
@@ -284,7 +318,7 @@ class ExperimentReport(VersionedModel):
     trials: tuple[TrialReport, ...]
 
 
-class PilotPromptSet(SchemaModel):
+class RecordingPrompts(SchemaModel):
     recording: NonEmptyString
     wav_sha256: SHA256
     prompts: dict[str, NonEmptyString]

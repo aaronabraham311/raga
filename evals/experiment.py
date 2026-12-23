@@ -231,6 +231,7 @@ def _save_report(
 ) -> ExperimentReport:
     report = ExperimentReport(
         v=1,
+        experiment_id=plan.experiment_id,
         plan_sha256=sha256(plan.model_dump_json().encode()),
         stop_reason=reason,
         dispatched=dispatched,
