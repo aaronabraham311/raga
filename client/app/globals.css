@@ -897,8 +897,50 @@ form input::file-selector-button {
     );
 }
 @media (prefers-reduced-motion: no-preference) {
+  .job-view {
+    --step-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .vinyl {
+    animation:
+      reveal-record 750ms var(--step-ease) both,
+      spin-record 6s linear infinite;
+    animation-play-state: running, paused;
+  }
   .vinyl.spinning {
-    animation: spin-record 6s linear infinite;
+    animation-play-state: running, running;
+  }
+  .job-view h2 > span {
+    display: block;
+    animation: slide-step 440ms var(--step-ease);
+  }
+  .job-history li:first-child {
+    display: grid;
+    animation:
+      insert-step 420ms var(--step-ease),
+      slide-step 420ms var(--step-ease);
+  }
+  .job-history li:first-child > div {
+    overflow: hidden;
+    min-height: 0;
+  }
+}
+@keyframes reveal-record {
+  from {
+    translate: -35% 0;
+  }
+}
+@keyframes slide-step {
+  from {
+    opacity: 0;
+    translate: 0 -0.55em;
+  }
+}
+@keyframes insert-step {
+  from {
+    grid-template-rows: 0fr;
+  }
+  to {
+    grid-template-rows: 1fr;
   }
 }
 @keyframes spin-record {
@@ -916,7 +958,7 @@ form input::file-selector-button {
 }
 .job-status,
 .job-actions,
-.job-history li {
+.job-history li > div {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -949,11 +991,13 @@ form input::file-selector-button {
   margin-top: 26px;
   min-height: 135px;
 }
-.job-history li {
+.job-history li > div {
   border-top: 1px solid var(--line);
-  min-height: 45px;
   color: var(--dim);
   justify-content: space-between;
+}
+.job-history li > div > span {
+  padding-block: 10px;
 }
 .job-history small {
   white-space: nowrap;

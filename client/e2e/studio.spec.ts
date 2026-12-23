@@ -203,10 +203,29 @@ test("narrow player opens a completed fixture job and retains prior versions", a
   await expect(
     page.getByRole("heading", { name: "Planning the guitar part" }),
   ).toBeVisible();
+  const title = page.locator(".job-view h2 > span");
+  const newest = page
+    .getByLabel("Recent activity")
+    .getByRole("listitem")
+    .first();
+  await expect(title).toHaveCSS("animation-name", "slide-step");
+  await expect(newest).toHaveCSS("animation-name", /insert-step/);
+  const cancelTop = await button(page, "Cancel job").evaluate(
+    (el) => el.getBoundingClientRect().top,
+  );
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.reload();
   await expect(
     page.getByRole("heading", { name: "Reviewing 6 seconds of audio" }),
   ).toBeVisible({ timeout: 10000 });
+  await expect(title).toHaveCSS("animation-name", "none");
+  await expect(newest).toHaveCSS("animation-name", "none");
+  await expect(page.locator(".vinyl")).toHaveCSS("animation-name", "none");
+  expect(
+    await button(page, "Cancel job").evaluate(
+      (el) => el.getBoundingClientRect().top,
+    ),
+  ).toBeCloseTo(cancelTop, 0);
   await expect(page.getByLabel("Recent activity")).toContainText(
     "Preparing an audio excerpt",
   );
