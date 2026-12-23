@@ -13,6 +13,7 @@ import { time, type Detail, type Version } from "./api";
 import { useAudio } from "./audio";
 import { Dialog } from "./components";
 import { Stage } from "./stage";
+import { Waveform } from "./waveform";
 
 function Guide({ version: v }: { version: Version }) {
   const {
@@ -147,45 +148,19 @@ export function Player({
         <fieldset className="wrap deck" disabled={!ready}>
           <div className="scrub">
             <time>{time(now, true)}</time>
-            <div className="wave">
-              <svg
-                viewBox="0 0 1080 50"
-                preserveAspectRatio="none"
-                aria-hidden="true"
-              >
-                <path d={audio.wave} stroke="#b1b2b9" strokeWidth="2" />
-                <path
-                  d={audio.wave}
-                  stroke="var(--blue)"
-                  strokeWidth="2"
-                  style={{
-                    clipPath:
-                      "inset(0 " + (100 - (now / duration) * 100) + "% 0 0)",
-                  }}
-                />
-              </svg>
-              {loop && (
-                <i
-                  style={{
-                    left: (loop.start / duration) * 100 + "%",
-                    width: ((loop.end - loop.start) / duration) * 100 + "%",
-                  }}
-                />
-              )}
-              <b style={{ left: (now / duration) * 100 + "%" }} />
-              <input
-                type="range"
-                min={0}
-                max={duration}
-                step="any"
-                value={now}
-                onChange={(e) => audio.seek(+e.target.value)}
-                aria-label="Seek"
-                aria-valuetext={time(now, true)}
-              />
-            </div>
+            <Waveform
+              audio={audio}
+              onLoop={(passage) => {
+                setStart(String(passage.start));
+                setEnd(String(passage.end));
+                audio.setLoop(passage);
+              }}
+            />
             <time>{time(duration, true)}</time>
           </div>
+          <p id="wave-help" className="wave-help">
+            Click to seek · Drag to loop · Esc to cancel selection
+          </p>
           <div className="deck-controls">
             <div className="options">
               <button
@@ -253,7 +228,7 @@ export function Player({
               ))}
             </div>
           </div>
-          <div className="deck-note">
+          <div className="deck-note" role="status">
             {!ready
               ? "Loading audio…"
               : audio.speed < 1
