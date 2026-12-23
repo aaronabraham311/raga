@@ -1,16 +1,20 @@
+import asyncio
 import shutil
 import tempfile
 import wave
+from collections.abc import AsyncIterator
+from contextlib import AbstractContextManager
 from pathlib import Path
 from typing import Annotated, Protocol
 
-from fastapi import APIRouter, File, Form, HTTPException, Request, UploadFile
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile
+from fastapi.sse import EventSourceResponse
 
 from runner.arrangement.audio import MAX_UPLOAD_BYTES
 from runner.arrangement.schemas import ModelConfig
 from runner.arrangement.studio_tools import MAX_SCORE_BYTES
 
-from .jobs import Jobs, public_job
+from .jobs import ACTIVE, Jobs, public_job
 from .schemas import Job, JobRequest, SongDetail, StudioCapabilities
 from .store import Library
 
@@ -19,10 +23,12 @@ class JobService(Protocol):
     """RAG-24 worker boundary. A read-only server never dispatches paid work."""
 
     models: list[ModelConfig]
+    offline_fixture: bool
 
     def submit(self, song_id: str, submission: JobRequest) -> Job: ...
     def get(self, job_id: str) -> Job: ...
     def cancel(self, job_id: str) -> Job: ...
+    def watch(self, job_id: str) -> AbstractContextManager[asyncio.Event]: ...
 
 
 def _copy(upload: UploadFile, destination: Path, limit: int) -> None:
@@ -39,7 +45,9 @@ def web_router(imports: bool) -> APIRouter:
     def capabilities(request: Request) -> StudioCapabilities:
         service = request.app.state.jobs
         return StudioCapabilities(
-            imports=imports, models=service.models if service else []
+            imports=imports,
+            models=service.models if service else [],
+            offline_fixture=service.offline_fixture if service else False,
         )
 
     @router.post("/songs", operation_id="uploadSong")
@@ -93,6 +101,30 @@ def web_router(imports: bool) -> APIRouter:
             if service
             else public_job(Jobs(request.app.state.library).get(job_id))
         )
+
+    @router.get(
+        "/jobs/{job_id}/events",
+        operation_id="jobEvents",
+        response_class=EventSourceResponse,
+    )
+    async def job_events(
+        request: Request, initial: Annotated[Job, Depends(get_job)]
+    ) -> AsyncIterator[Job]:
+        yield initial
+        if initial.status not in ACTIVE or request.app.state.jobs is None:
+            return
+        service = worker(request)
+        with service.watch(initial.id) as changed:
+            previous = initial
+            while True:
+                changed.clear()
+                current = await asyncio.to_thread(service.get, initial.id)
+                if current != previous:
+                    yield current
+                    previous = current
+                if current.status not in ACTIVE:
+                    return
+                await changed.wait()
 
     @router.post("/jobs/{job_id}/cancel", operation_id="cancelJob")
     def cancel(job_id: str, request: Request) -> Job:

@@ -118,3 +118,50 @@ export function useLoad<T>(load: (signal: AbortSignal) => Promise<T>) {
   }, [load, attempt]);
   return { data, error, retry: () => retry((n) => n + 1) };
 }
+
+export function watchJob(
+  id: string,
+  update: (job: Job) => void,
+  fail: (message: string) => void,
+) {
+  const controller = new AbortController();
+  const { signal } = controller;
+  let timer: ReturnType<typeof setTimeout>;
+  const stream =
+    typeof EventSource === "undefined"
+      ? null
+      : new EventSource("/api/v1/jobs/" + id + "/events");
+
+  function receive(job: Job) {
+    if (signal.aborted) return false;
+    update(job);
+    if (job.status === "queued" || job.status === "running") return true;
+    stream?.close();
+    return false;
+  }
+
+  async function fallback() {
+    stream?.close();
+    try {
+      if (receive(await poll(id, signal))) timer = setTimeout(fallback, 2000);
+    } catch (error) {
+      if (!signal.aborted)
+        fail(
+          error instanceof Error && !(error instanceof TypeError)
+            ? error.message
+            : "Updates paused. Check your local Studio server.",
+        );
+    }
+  }
+
+  if (stream) {
+    stream.onmessage = (event) => receive(JSON.parse(event.data));
+    stream.onerror = fallback;
+  } else void fallback();
+
+  return () => {
+    controller.abort();
+    clearTimeout(timer);
+    stream?.close();
+  };
+}
