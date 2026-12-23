@@ -14,6 +14,7 @@ from evals.archive.schemas import (
 )
 from evals.parsers import parse_experiment_plan
 from evals.persistence import save_bytes, save_private
+from evals.schemas import ExperimentPlan, QueueSnapshot
 
 
 def digest(raw: bytes) -> str:
@@ -153,13 +154,9 @@ def import_legacy_snapshot(source: Path, root: Path) -> ArchiveImport:
     )
 
 
-def capture_experiment(source: Path, root: Path, kind: EvidenceKind) -> ArchiveImport:
-    source = source.resolve(strict=True)
-    root = root.resolve()
-    if root.is_relative_to(source) or source.is_relative_to(root):
-        raise ValueError("source and evidence archive must be separate directories")
-    plan = parse_experiment_plan((source / "plan.json").read_bytes())
-    prefix = f"experiments/{plan.experiment_id}"
+def _capture_files(
+    source: Path, root: Path, prefix: str, plans: tuple[ExperimentPlan, ...]
+) -> tuple[EvidenceFile, ...]:
     files = []
     _directory(root)
     paths = tuple(sorted(source.rglob("*")))
@@ -178,24 +175,64 @@ def capture_experiment(source: Path, root: Path, kind: EvidenceKind) -> ArchiveI
             files.append(put_file(root, f"{prefix}/{path.relative_to(source)}", raw))
     references = {}
     manifests = {}
-    for clip in plan.clips:
-        dataset = Path(clip.root)
-        raw_manifest = (dataset / "manifest.json").read_bytes()
-        if digest(raw_manifest) != clip.manifest_sha256:
-            raise ValueError("dataset manifest changed before archival")
-        manifests[f"manifests/{clip.manifest_sha256}.json"] = raw_manifest
-        for ref in clip.case.references:
-            path = (dataset / ref.path).resolve(strict=True)
-            if not path.is_relative_to(dataset.resolve()):
-                raise ValueError("reference path escapes dataset")
-            raw = path.read_bytes()
-            if digest(raw) != ref.sha256:
-                raise ValueError("reference changed before archival")
-            references[f"labels/{ref.sha256}.json"] = raw
+    for plan in plans:
+        for clip in plan.clips:
+            dataset = Path(clip.root)
+            raw_manifest = (dataset / "manifest.json").read_bytes()
+            if digest(raw_manifest) != clip.manifest_sha256:
+                raise ValueError("dataset manifest changed before archival")
+            manifests[f"manifests/{clip.manifest_sha256}.json"] = raw_manifest
+            for ref in clip.case.references:
+                path = (dataset / ref.path).resolve(strict=True)
+                if not path.is_relative_to(dataset.resolve()):
+                    raise ValueError("reference path escapes dataset")
+                raw = path.read_bytes()
+                if digest(raw) != ref.sha256:
+                    raise ValueError("reference changed before archival")
+                references[f"labels/{ref.sha256}.json"] = raw
     for name, raw in sorted((manifests | references).items()):
         files.append(put_file(root, name, raw))
+    return tuple(files)
+
+
+def _capture_paths(source: Path, root: Path) -> tuple[Path, Path]:
+    source, root = source.resolve(strict=True), root.resolve()
+    if root.is_relative_to(source) or source.is_relative_to(root):
+        raise ValueError("source and evidence archive must be separate directories")
+    return source, root
+
+
+def capture_experiment(source: Path, root: Path, kind: EvidenceKind) -> ArchiveImport:
+    source, root = _capture_paths(source, root)
+    plan = parse_experiment_plan((source / "plan.json").read_bytes())
+    prefix = f"experiments/{plan.experiment_id}"
     return finish_snapshot(
-        root, tuple(files), (ArchivedExperiment(prefix=prefix, kind=kind),)
+        root,
+        _capture_files(source, root, prefix, (plan,)),
+        (ArchivedExperiment(prefix=prefix, kind=kind),),
+    )
+
+
+def capture_queue(source: Path, root: Path, kind: EvidenceKind) -> ArchiveImport:
+    source, root = _capture_paths(source, root)
+    raw = (source / "queue.json").read_bytes()
+    snapshot = QueueSnapshot.model_validate_json(raw)
+    if len({plan.experiment_id for plan in snapshot.plans}) != len(snapshot.plans):
+        raise ValueError("queue has duplicate experiment identities")
+    for plan in snapshot.plans:
+        saved = source / "experiments" / plan.experiment_id / "plan.json"
+        if parse_experiment_plan(saved.read_bytes()) != plan:
+            raise ValueError("experiment plan differs from frozen queue")
+    prefix = f"queues/{digest(raw)}"
+    return finish_snapshot(
+        root,
+        _capture_files(source, root, prefix, snapshot.plans),
+        tuple(
+            ArchivedExperiment(
+                prefix=f"{prefix}/experiments/{plan.experiment_id}", kind=kind
+            )
+            for plan in snapshot.plans
+        ),
     )
 
 

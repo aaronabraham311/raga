@@ -6,6 +6,7 @@ from evals.archive.enums import EvidenceKind
 from evals.archive.index import export_trials, materialize_program, rebuild_index
 from evals.archive.store import (
     capture_experiment,
+    capture_queue,
     import_legacy_snapshot,
     load_snapshots,
     restore_archive,
@@ -21,6 +22,15 @@ def main() -> None:
     capture.add_argument("source", type=Path)
     capture.add_argument("archive", type=Path)
     capture.add_argument(
+        "--kind", type=EvidenceKind, choices=tuple(EvidenceKind), required=True
+    )
+    queue = commands.add_parser(
+        "capture-queue",
+        help="Capture the queue ledger, policies and all experiment evidence.",
+    )
+    queue.add_argument("source", type=Path)
+    queue.add_argument("archive", type=Path)
+    queue.add_argument(
         "--kind", type=EvidenceKind, choices=tuple(EvidenceKind), required=True
     )
     legacy = commands.add_parser("import-legacy")
@@ -48,6 +58,12 @@ def main() -> None:
     if args.command == "capture":
         result = capture_experiment(args.source, args.archive, args.kind)
         print(result.model_dump_json(indent=2))
+    elif args.command == "capture-queue":
+        print(
+            capture_queue(args.source, args.archive, args.kind).model_dump_json(
+                indent=2
+            )
+        )
     elif args.command == "import-legacy":
         result = import_legacy_snapshot(args.source, args.archive)
         print(result.model_dump_json(indent=2))
