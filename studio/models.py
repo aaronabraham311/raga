@@ -1,4 +1,4 @@
-from sqlalchemy import CheckConstraint, ForeignKey, Index, Integer, Text
+from sqlalchemy import Boolean, CheckConstraint, Float, ForeignKey, Index, Integer, Text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -56,3 +56,33 @@ class SongVersionRecord(Base):
     created_at: Mapped[str] = mapped_column(Text)
     bundle_sha256: Mapped[str] = mapped_column(Text)
     configuration_id: Mapped[str | None] = mapped_column(Text)
+
+
+class JobRecord(Base):
+    __tablename__ = "jobs"
+    __table_args__ = (
+        CheckConstraint("budget_usd > 0", name="ck_jobs_budget"),
+        CheckConstraint("cost_usd IS NULL OR cost_usd >= 0", name="ck_jobs_cost"),
+        Index("job_queue", "status", "created_at", "id"),
+    )
+
+    id: Mapped[str] = mapped_column(Text, primary_key=True)
+    request_id: Mapped[str] = mapped_column(Text, unique=True)
+    song_id: Mapped[str] = mapped_column(
+        Text, ForeignKey("songs.id", ondelete="CASCADE")
+    )
+    source_sha256: Mapped[str] = mapped_column(Text)
+    submission_json: Mapped[str] = mapped_column(Text)
+    configuration_json: Mapped[str] = mapped_column(Text)
+    configuration_id: Mapped[str] = mapped_column(Text)
+    budget_usd: Mapped[float] = mapped_column(Float)
+    status: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[str] = mapped_column(Text)
+    cancel_requested: Mapped[bool] = mapped_column(Boolean, default=False)
+    song_version_id: Mapped[str | None] = mapped_column(
+        Text, ForeignKey("song_versions.id", ondelete="SET NULL")
+    )
+    cost_usd: Mapped[float | None] = mapped_column(Float)
+    billing_status: Mapped[str] = mapped_column(Text)
+    cleanup_confirmed: Mapped[bool | None] = mapped_column(Boolean)
+    message: Mapped[str | None] = mapped_column(Text)

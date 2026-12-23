@@ -1,11 +1,11 @@
 ---
 name: raga-verify
-description: Verify Raga implementation and refactoring changes at the single-song runtime boundary and prepare claim-specific PR evidence. Use for code changes and PR verification, not ordinary questions or a new musical benchmark.
+description: Verify Raga implementation and refactoring changes and record reproducible browser walkthroughs with claim-specific PR evidence. Use for code changes, video proof and PR verification, not ordinary questions or a new musical benchmark.
 ---
 
 # Verify the single-song product path
 
-Read `AGENTS.md`, the task, the current PR and the changed callers. Raga currently exposes `runner.arranger.run_arrangement`; this extraction does not provide an upload UI or HTTP endpoint. Choose proof for the actual surface and changed behavior.
+Read `AGENTS.md`, the task, the current PR and the changed callers. The arranger is `runner.arranger.run_arrangement`; the local application's HTTP and browser entry points live in `studio/` and `client/`. Choose proof for the actual surface and changed behavior.
 
 ## Define the proof
 
@@ -42,7 +42,23 @@ git diff --check
 
 Record commands actually run and their results. Re-run affected checks after fixes; broaden only for new changes, failures or unresolved concerns. Documentation-only changes need relevant validation, not a paid run or an automatic full runtime sweep.
 
-## Inspect evidence and clean up
+## Personally verify and record Studio changes
+
+The implementation agent owns this work for every PR with Studio changes: launch the actual app, operate the affected user flow using available computer/browser tools, inspect the behavior, record it, upload the video to the PR, and verify playback. Do this as part of implementation without waiting for Aaron to request it again. Automated tests remain useful but do not replace the agent's walkthrough. Do not add a repository recording script, service or CI recording job solely to satisfy this responsibility.
+
+Before recording, identify the tested commit/diff and the visible acceptance sequence. Rehearse locally and check recording permissions, framing, audio capture, valid form inputs and a private output location. Record the actual launch when startup is part of the claim. Cover the changed behavior and relevant error/recovery path; for a full generation walkthrough include import, generation, audible practice, export and reopening after an actual server restart.
+
+Use synthetic/shareable fixtures for offline checks and label substituted provider/Modal boundaries clearly. A fixture success does not establish fresh transcription or musical quality. Live provider/Modal work still requires explicit authorization for the recording, provider/model, budget and separate compute limits. Never silently retry paid work or exceed existing approval; report provider rejection, uncertain billing or unfinished cleanup honestly.
+
+Watch the captured video and listen to its audio. Check that the changed behavior and result are visible, the source identity and mode are accurate, and failures are retained. Keep the uncut recording locally; label omitted/accelerated waits in any shorter clip and preserve audio alignment. Keep private recordings, credentials and raw traces out of shared evidence.
+
+### Attach Studio evidence to the PR
+
+Upload the inspected shareable MP4 as a GitHub PR attachment using the browser editor or an installed CLI that supports attachments. Preserve the complete PR description, place the resulting attachment URL in its own paragraph to render a player, and label the tested commit, observed result and offline/live substitutions nearby. A local path, CI log or expiring CI artifact link does not satisfy this requirement. Do not commit the video to Git. Documentation-only Studio workflow changes can reference an existing walkthrough with its original tested commit and limits.
+
+Reopen the saved PR, confirm the hosted player loads, and play a segment with audio when relevant. Report the PR link and playback-verification result in the handoff. If capture, upload, access, privacy or playback is blocked, retain the evidence locally, report the specific blocker and leave the walkthrough requirement explicitly incomplete.
+
+## Inspect artifacts and clean up
 
 Review the changed code for avoidable loose domain dictionaries, raw state strings, mutable nonlocal flags, and nested helpers with hidden dependencies. Use typed schemas or dataclasses for owned records; preserve JSON and extensible provider data at their boundaries. Prefer explicit parameters or private methods over closures unless a callback actually needs one. Keep the review scoped to the change.
 

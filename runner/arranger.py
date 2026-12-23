@@ -150,6 +150,11 @@ Path({token!r} + '.json').write_text(json.dumps(dict(size=len(data), chunks=len(
         return data
 
 
+def _check_cancelled(cancelled):
+    if cancelled is not None and cancelled():
+        raise KeyboardInterrupt
+
+
 def run_arrangement(
     audio,
     model,
@@ -159,8 +164,10 @@ def run_arrangement(
     config: ArrangementConfig | None = None,
     create_sandbox=None,
     resume_from=None,
+    cancelled=None,
 ):
     config = config or ArrangementConfig()
+    _check_cancelled(cancelled)
     metadata = prepared_metadata(audio)
     if not any(memoryview(audio)[44:]):
         raise ValueError("Recording is silent")
@@ -235,6 +242,7 @@ def run_arrangement(
         with open_clip(
             factory, audio, on_created=on_created, on_terminated=on_terminated
         ) as sandbox:
+            _check_cancelled(cancelled)
             studio = ModalStudio(sandbox)
             studio.prepare()
             if resume_from is not None:
@@ -257,6 +265,7 @@ def run_arrangement(
                     ),
                 )
             for turn in range(len(history), config.max_actions):
+                _check_cancelled(cancelled)
                 instructions, packet = prompt(
                     duration,
                     history,
@@ -265,6 +274,7 @@ def run_arrangement(
                     config=config,
                 )
                 raw, receipt = request(instructions, packet, config.max_output_tokens)
+                _check_cancelled(cancelled)
                 code = python_program(raw)
                 record = dict(
                     turn=turn,
@@ -300,6 +310,7 @@ def run_arrangement(
                             packet=digest(playback), play=[path, start, length]
                         )
                     elif control and "submit" in control:
+                        _check_cancelled(cancelled)
                         submitted = studio.artifact(control["submit"])
                         accepted = publish_result(
                             submitted, duration, folder / "result"

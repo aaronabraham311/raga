@@ -1,6 +1,8 @@
+import argparse
 import tempfile
+from functools import partial
 from pathlib import Path
-from uuid import uuid4
+from unittest.mock import patch
 
 import numpy as np
 import uvicorn
@@ -8,10 +10,11 @@ from scipy.io import wavfile
 
 from runner.arrangement.performance import publish_result
 from runner.arrangement.schemas import ModelConfig, PerformanceSubmission
+from scripts.studio_worker_fixture import MODELS, fixture_job
 from studio.api import create_app
-from studio.enums import ArtifactKind, JobStatus
-from studio.schemas import Job, JobRequest
-from studio.store import Library, NotFound
+from studio.schemas import WorkerSettings
+from studio.store import Library
+from studio.worker import GenerationWorker
 
 PORT = 8135
 DURATION = 16
@@ -68,77 +71,43 @@ def seed(library: Library, root: Path) -> None:
             library.import_song_version(source, root / "2", title)
 
 
-class FixtureJobs:
-    """Offline Playwright substitute. Never loads credentials or dispatches inference."""
-
-    models = [
-        ModelConfig(model_id="fixture/acoustic"),
-        ModelConfig(model_id="fixture/slow"),
-    ]
-
-    def __init__(self, library: Library):
-        self.library = library
-        self.jobs: dict[str, Job] = {}
-        self.versions: dict[str, str] = {}
-
-    def submit(self, song_id: str, submission: JobRequest) -> Job:
-        job = Job(id=uuid4().hex, song_id=song_id, status=JobStatus.QUEUED)
-        self.jobs[job.id] = job
-        if submission.model == self.models[0]:
-            song = self.library.get_song(song_id)
-            if song.versions:
-                source = self.library.song_version_artifact(
-                    song.versions[-1].id, ArtifactKind.SOURCE
-                )
-                receipt = self.library.import_song_version(
-                    source, self.library.root.parent / "0", song.title, new_version=True
-                )
-                self.versions[job.id] = receipt.song_version_id
-        return job
-
-    def get(self, job_id: str) -> Job:
-        if job_id not in self.jobs:
-            raise NotFound
-        job = self.jobs[job_id]
-        if job.status == JobStatus.QUEUED:
-            self.jobs[job_id] = job.model_copy(update={"status": JobStatus.RUNNING})
-        elif job.status == JobStatus.RUNNING and job_id in self.versions:
-            self.jobs[job_id] = job.model_copy(
-                update={
-                    "status": JobStatus.COMPLETED,
-                    "song_version_id": self.versions[job_id],
-                }
-            )
-        return job
-
-    def cancel(self, job_id: str) -> Job:
-        job = self.get(job_id)
-        self.jobs[job_id] = job.model_copy(update={"status": JobStatus.CANCELLED})
-        return self.jobs[job_id]
+def serve(root: Path, seeded: bool):
+    library = Library(root / "library")
+    if seeded:
+        seed(library, root)
+    library.close()
+    settings = WorkerSettings(models=[ModelConfig(model_id=model) for model in MODELS])
+    with patch(
+        "studio.api.GenerationWorker", partial(GenerationWorker, execute=fixture_job)
+    ):
+        uvicorn.run(
+            create_app(
+                root / "library",
+                web=True,
+                allow_imports=True,
+                generation=settings,
+                port=PORT,
+            ),
+            host="127.0.0.1",
+            port=PORT,
+            proxy_headers=False,
+            log_level="warning",
+        )
 
 
 def main():
-    with tempfile.TemporaryDirectory() as tmp:
-        root = Path(tmp)
-        library = Library(root / "library")
-        try:
-            seed(library, root)
-            app = create_app(
-                library.root,
-                web=True,
-                allow_imports=True,
-                jobs=FixtureJobs(library),
-                port=PORT,
-            )
-            uvicorn.run(
-                app,
-                host="127.0.0.1",
-                port=PORT,
-                proxy_headers=False,
-                log_level="warning",
-            )
-        finally:
-            library.close()
+    parser = argparse.ArgumentParser(
+        description="Offline browser fixture: real worker and renderer; substituted provider and Modal studio"
+    )
+    parser.add_argument("--data-dir", type=Path)
+    parser.add_argument("--empty", action="store_true")
+    args = parser.parse_args()
+    if args.data_dir:
+        args.data_dir.mkdir(parents=True, exist_ok=True)
+        serve(args.data_dir, not args.empty)
+    else:
+        with tempfile.TemporaryDirectory() as tmp:
+            serve(Path(tmp), not args.empty)
 
 
 if __name__ == "__main__":

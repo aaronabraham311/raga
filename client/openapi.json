@@ -122,6 +122,15 @@
         "title": "ArtifactKind",
         "type": "string"
       },
+      "BillingStatus": {
+        "enum": [
+          "not_started",
+          "known",
+          "unknown"
+        ],
+        "title": "BillingStatus",
+        "type": "string"
+      },
       "Body_uploadSong": {
         "properties": {
           "audio": {
@@ -243,6 +252,26 @@
       "Job": {
         "additionalProperties": false,
         "properties": {
+          "billing_status": {
+            "$ref": "#/components/schemas/BillingStatus",
+            "default": "not_started"
+          },
+          "cancel_requested": {
+            "default": false,
+            "title": "Cancel Requested",
+            "type": "boolean"
+          },
+          "cleanup_confirmed": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Cleanup Confirmed"
+          },
           "cost_usd": {
             "anyOf": [
               {
@@ -259,6 +288,17 @@
             "pattern": "^[0-9a-f]{32}$",
             "title": "Id",
             "type": "string"
+          },
+          "message": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Message"
           },
           "song_id": {
             "pattern": "^[0-9a-f]{32}$",
@@ -682,8 +722,11 @@
             ]
           },
           "origin": {
-            "const": "saved_import",
             "default": "saved_import",
+            "enum": [
+              "saved_import",
+              "generated"
+            ],
             "title": "Origin",
             "type": "string"
           },
@@ -700,8 +743,11 @@
             "type": "integer"
           },
           "source_association": {
-            "const": "operator_paired",
             "default": "operator_paired",
+            "enum": [
+              "operator_paired",
+              "prepared_recording"
+            ],
             "title": "Source Association",
             "type": "string"
           },
@@ -1394,6 +1440,66 @@
       }
     },
     "/api/v1/songs/{song_id}": {
+      "delete": {
+        "operationId": "deleteSong",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "song_id",
+            "required": true,
+            "schema": {
+              "title": "Song Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "204": {
+            "description": "Successful Response"
+          },
+          "403": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Forbidden"
+          },
+          "404": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Not Found"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Conflict"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        },
+        "summary": "Delete Song"
+      },
       "get": {
         "operationId": "getSong",
         "parameters": [
