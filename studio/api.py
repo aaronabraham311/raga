@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated
@@ -12,9 +13,10 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from runner.arrangement.audio import MAX_UPLOAD_BYTES
 
 from .enums import ArtifactKind
-from .schemas import ApiError, SongDetail, SongSummary, SongVersion
-from .store import CorruptLibrary, Library, NotFound
+from .schemas import ApiError, SongDetail, SongSummary, SongVersion, WorkerSettings
+from .store import Conflict, CorruptLibrary, Library, NotFound
 from .web import JobService, web_router
+from .worker import GenerationWorker
 
 UI_ORIGINS = (
     "http://127.0.0.1:3000",
@@ -29,13 +31,20 @@ def create_app(
     jobs: JobService | None = None,
     web: bool = False,
     port: int = 8000,
+    generation: WorkerSettings | None = None,
 ) -> FastAPI:
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         app.state.library = Library(directory)
+        worker = GenerationWorker(app.state.library, generation) if generation else None
+        app.state.jobs = worker or jobs
         try:
+            if worker is not None:
+                worker.start()
             yield
         finally:
+            if worker is not None:
+                await asyncio.to_thread(worker.close)
             app.state.library.close()
 
     app = FastAPI(
@@ -71,9 +80,13 @@ def create_app(
             )
         ):
             return JSONResponse({"detail": "Local access only"}, status_code=403)
-        if request.method == "POST":
+        if request.method in ("POST", "DELETE"):
             upload = request.url.path.rstrip("/") == "/api/v1/songs"
-            if (upload and not allow_imports) or (not upload and jobs is None):
+            if ((upload or request.method == "DELETE") and not allow_imports) or (
+                request.method == "POST"
+                and not upload
+                and getattr(app.state, "jobs", None) is None
+            ):
                 return JSONResponse({"detail": "Operation disabled"}, status_code=405)
             if (
                 request.headers.get("origin") not in origins
@@ -84,7 +97,7 @@ def create_app(
             # Reject unbounded bodies before multipart parsing or disk spooling.
             limit = MAX_UPLOAD_BYTES + 48 * 1024**2 if upload else 16384
             size = request.headers.get("content-length", "")
-            if (
+            if request.method == "POST" and (
                 not size.isdecimal()
                 or len(size) > 10
                 or int(size) > limit
@@ -105,6 +118,10 @@ def create_app(
         return JSONResponse(
             {"detail": "Library artifact is missing or corrupt"}, status_code=409
         )
+
+    @app.exception_handler(Conflict)
+    async def conflict(request: Request, exc: Conflict):
+        return JSONResponse({"detail": str(exc)}, status_code=409)
 
     @app.exception_handler(RequestValidationError)
     async def invalid(request: Request, exc: RequestValidationError):
@@ -159,7 +176,7 @@ def create_app(
             path, media_type="audio/wav" if audio else "application/json"
         )
 
-    app.include_router(web_router(allow_imports, jobs))
+    app.include_router(web_router(allow_imports))
     if web:
         directory_path = Path(__file__).resolve().parents[1] / "client" / "out"
         app.mount("/", StaticFiles(directory=directory_path, html=True))

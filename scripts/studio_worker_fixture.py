@@ -1,0 +1,102 @@
+import json
+import time
+from unittest.mock import patch
+
+from runner import arranger
+from runner.arrangement.audio import prepared_metadata
+from studio.worker import execute_job
+
+MODELS = ("fixture/acoustic", "fixture/slow")
+
+
+class FixtureSandbox:
+    sandbox_id = "offline-fixture"
+    image_revision = "offline-fixture"
+
+    def upload(self, path, data):
+        pass
+
+    def terminate(self):
+        pass
+
+
+class FixtureStudio:
+    def __init__(self, sandbox):
+        pass
+
+    def prepare(self):
+        pass
+
+    def execute(self, code):
+        return 0, "Offline fixture submission", {"submit": "part.json"}
+
+    def artifact(self, path, *, playback=None):
+        raise NotImplementedError
+
+
+def fixture_job(library, job, cancelled):
+    if job.configuration.model.model_id == MODELS[1]:
+        for _ in range(400):
+            if cancelled():
+                raise KeyboardInterrupt
+            time.sleep(0.05)
+        raise RuntimeError("Slow fixture ended without a result")
+    audio = library.source_audio(job.song_id).read_bytes()
+    duration = prepared_metadata(audio).duration_seconds
+    submission = dict(
+        capo=0,
+        guide="Offline worker fixture. Synthetic picking verifies the application flow; this is not a transcription of the recording.",
+        events=[
+            [round(i * 0.5, 6), string, fret, min(0.35, duration - i * 0.5), 0.65]
+            for i in range(max(1, int(duration * 2) - 1))
+            for string, fret in [(5, 0), (2, 1)]
+        ],
+    )
+
+    class Studio(FixtureStudio):
+        def artifact(self, path, *, playback=None):
+            return json.dumps(submission).encode()
+
+    def transport(path, body=None, **kwargs):
+        if path == "models":
+            return {
+                "data": [
+                    {
+                        "id": model,
+                        "architecture": {"input_modalities": ["text", "audio"]},
+                        "pricing": {"prompt": "0.000001", "completion": "0.000001"},
+                    }
+                    for model in MODELS
+                ]
+            }
+        if path in ("credits", "auth/key"):
+            return {
+                "data": {"total_credits": 100, "total_usage": 0, "limit_remaining": 100}
+            }
+        if path != "responses":
+            raise AssertionError(path)
+        response = {
+            "id": "offline-fixture",
+            "model": job.configuration.model.model_id,
+            "status": "completed",
+            "usage": {"cost": 0.0},
+            "output": [
+                {
+                    "type": "message",
+                    "content": [
+                        {"type": "output_text", "text": "```python\npass\n```"}
+                    ],
+                }
+            ],
+        }
+        kwargs["response_path"].write_text(json.dumps(response))
+        kwargs["progress"]("offline-fixture")
+        return response
+
+    with (
+        patch("studio.worker.api", transport),
+        patch("runner.arrangement.model.api", transport),
+        patch.object(arranger, "ModalStudio", Studio),
+        patch("runner.arranger.ModalSandbox.create", return_value=FixtureSandbox()),
+    ):
+        execute_job(library, job, cancelled)

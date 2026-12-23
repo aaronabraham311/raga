@@ -18,9 +18,15 @@ from runner.arrangement.schemas import AcceptedPerformance, PreparedAudio
 from runner.arrangement.studio_tools import MAX_SCORE_BYTES
 
 from .database import CorruptLibrary, data_directory, database_engine, upgrade_database
-from .enums import ArtifactKind
+from .enums import (
+    ArtifactKind,
+    BillingStatus,
+    JobStatus,
+    SongVersionOrigin,
+    SourceAssociation,
+)
 from .files import confined_file, digest, read_regular
-from .models import AudioRecord, SongRecord, SongVersionRecord
+from .models import AudioRecord, JobRecord, SongRecord, SongVersionRecord
 from .parsers import parse_song_version_provenance
 from .schemas import (
     GenerationConfiguration,
@@ -35,6 +41,10 @@ from .schemas import (
 
 
 class NotFound(Exception):
+    pass
+
+
+class Conflict(Exception):
     pass
 
 
@@ -181,6 +191,7 @@ class Library:
         *,
         configuration: GenerationConfiguration | None = None,
         new_version: bool = False,
+        _job_id: str | None = None,
     ) -> SongVersionImportReceipt:
         title = title.strip()
         if not title or len(title) > 200:
@@ -191,6 +202,12 @@ class Library:
             source_sha256=prepared.source_sha256,
             prepared_sha256=metadata.sha256,
             configuration=configuration,
+            origin=SongVersionOrigin.GENERATED
+            if _job_id
+            else SongVersionOrigin.SAVED_IMPORT,
+            source_association=SourceAssociation.PREPARED_RECORDING
+            if _job_id
+            else SourceAssociation.OPERATOR_PAIRED,
         )
         provenance_data = provenance.model_dump_json(indent=2).encode()
         if len(provenance_data) > 16384:
@@ -213,6 +230,15 @@ class Library:
             source = Path(temporary) / "source.wav"
             source.write_bytes(prepared.wav)
             with self._write() as session:
+                job = session.get(JobRecord, _job_id) if _job_id else None
+                if _job_id and (
+                    job is None
+                    or job.status != JobStatus.RUNNING
+                    or job.cancel_requested
+                    or job.source_sha256 != metadata.sha256
+                    or job.configuration_id != _configuration_id(configuration)
+                ):
+                    raise Conflict("Job cannot publish a result")
                 song = session.scalar(
                     select(SongRecord).where(SongRecord.audio_sha256 == metadata.sha256)
                 )
@@ -233,10 +259,16 @@ class Library:
                     )
                 self._save_recording(session, prepared, source, song_id, title)
                 created_at = datetime.now(UTC).isoformat()
-                song_version_id = uuid4().hex
+                song_version_id = _job_id or uuid4().hex
                 published = self.root / "song_versions" / song_version_id
+                existed = published.exists() or published.is_symlink()
+                if existed and (
+                    published.is_symlink() or _bundle_digest(published) != identity
+                ):
+                    raise CorruptLibrary("Conflicting published job bundle")
                 try:
-                    candidate.rename(published)
+                    if not existed:
+                        candidate.rename(published)
                     session.add(
                         SongVersionRecord(
                             id=song_version_id,
@@ -247,8 +279,11 @@ class Library:
                         )
                     )
                     session.flush()
+                    if job is not None:
+                        job.song_version_id = song_version_id
+                        job.status = JobStatus.COMPLETED
                 except BaseException:
-                    if published.exists():
+                    if not existed and published.exists():
                         shutil.rmtree(published)
                     raise
             return SongVersionImportReceipt(
@@ -425,14 +460,24 @@ class Library:
                     raise
 
     def delete_song(self, song_id: str) -> None:
-        # This first slice has no jobs/worker. Generation must add active-job
-        # restrictions before exposing deletion through HTTP.
         if any((self.root / name).is_symlink() for name in ("audio", "song_versions")):
             raise CorruptLibrary("Symlink in library storage")
         with self._write() as session:
             song = session.get(SongRecord, _id(song_id))
             if song is None:
                 raise NotFound("Unknown song")
+            if session.scalar(
+                select(JobRecord.id)
+                .where(
+                    JobRecord.song_id == song_id,
+                    (JobRecord.status.in_([JobStatus.QUEUED, JobStatus.RUNNING]))
+                    | (JobRecord.billing_status == BillingStatus.UNKNOWN),
+                )
+                .limit(1)
+            ):
+                raise Conflict(
+                    "Cancel active jobs and reconcile unknown billing before deletion"
+                )
             sha256 = song.audio_sha256
             if not re.fullmatch(r"[0-9a-f]{64}", sha256):
                 raise CorruptLibrary("Invalid recording identity")
@@ -455,3 +500,17 @@ class Library:
             ):
                 (self.root / "audio" / f"{sha256}.wav").unlink(missing_ok=True)
                 session.execute(delete(AudioRecord).where(AudioRecord.sha256 == sha256))
+
+    def source_audio(self, song_id: str) -> Path:
+        with Session(self.engine) as session:
+            song = session.get(SongRecord, _id(song_id))
+            if song is None:
+                raise NotFound("Unknown song")
+            sha256 = song.audio_sha256
+        try:
+            path = confined_file(self.root, f"audio/{sha256}.wav", MAX_UPLOAD_BYTES)
+            if digest(read_regular(path, MAX_UPLOAD_BYTES)) != sha256:
+                raise ValueError("Source checksum mismatch")
+            return path
+        except (OSError, ValueError) as exc:
+            raise CorruptLibrary("Prepared recording is missing or corrupt") from exc

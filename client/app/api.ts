@@ -45,7 +45,9 @@ async function request<T>(
           403: "Open Studio on localhost to continue.",
           404: "This item is no longer in your library.",
           405: "Imports are disabled on this server.",
-          409: "A saved file is missing or damaged. Import the arrangement again.",
+          409: path.includes("jobs")
+            ? "This request conflicts with existing work or unresolved billing. Check the existing job before submitting again."
+            : "This item is active, missing or damaged. Check its jobs and saved files.",
           413: "Choose a smaller recording or arrangement.",
           422:
             path === "songs"
