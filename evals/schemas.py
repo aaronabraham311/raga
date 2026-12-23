@@ -199,21 +199,31 @@ class TrialPrompt(SchemaModel):
 
 class ExperimentCondition(SchemaModel):
     condition: str = Field(pattern=r"^[A-Za-z0-9_-]+$")
-    # A common instruction, optionally overridden by a recording's prompt file.
-    text: NonEmptyString | None = None
+    text: NonEmptyString | None = Field(
+        default=None,
+        description="Common instruction; recording-specific condition text takes precedence.",
+    )
     mute_audio: bool = False
 
 
 class ExperimentDatasetConfig(SchemaModel):
     dataset: NonEmptyString
-    root: NonEmptyString
+    root: NonEmptyString = Field(
+        description="Prepared manifest root; relative paths resolve from the config file."
+    )
     split: DatasetSplit
     recording_ids: Annotated[tuple[NonEmptyString, ...], Field(min_length=1)]
-    prompts: NonEmptyString | None = None
+    prompts: NonEmptyString | None = Field(
+        default=None,
+        description="Optional recording-prompt JSON path relative to the config. Must include every selected recording and its prepared WAV hash; overrides common condition text.",
+    )
 
 
 class ExperimentConfig(VersionedModel):
-    experiment_id: str = Field(pattern=r"^[A-Za-z0-9_-]+$")
+    experiment_id: str = Field(
+        pattern=r"^[A-Za-z0-9_-]+$",
+        description="Unique experiment name; namespaces trial IDs even when clips and protocol are shared.",
+    )
     protocol: NonEmptyString
     stage: NonEmptyString
     execution: ExecutionKind = ExecutionKind.PROVIDER
@@ -223,8 +233,13 @@ class ExperimentConfig(VersionedModel):
     repeats: Annotated[tuple[Annotated[int, Field(ge=1)], ...], Field(min_length=1)] = (
         1,
     )
-    order_seed: NonEmptyString | None = None
-    inputs: tuple[NonEmptyString, ...] = ()
+    order_seed: NonEmptyString | None = Field(
+        default=None, description="Deterministic ordering seed; defaults to protocol."
+    )
+    inputs: tuple[NonEmptyString, ...] = Field(
+        default=(),
+        description="Additional files, relative to the config, frozen by byte hash without interpreting their contents.",
+    )
 
 
 class ExperimentClip(SchemaModel):
@@ -270,7 +285,6 @@ class ExperimentTrial(SchemaModel):
 
 
 class TrialRequest(SchemaModel):
-    # The executor receives only anonymous audio, instructions and route settings.
     trial_id: SHA256
     job: TranscriptionJob
     audio: bytes

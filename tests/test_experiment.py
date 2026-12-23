@@ -228,7 +228,6 @@ def test_crash_after_21_atomic_results_resumes_without_duplicates(
     executor = CountingMock()
     root = tmp_path / "run"
     saver = experiment._save_report
-    # Simulate a crash after the 21st durable result but before progress is saved.
     monkeypatch.setattr(
         experiment,
         "_save_report",
@@ -505,7 +504,6 @@ def test_cross_dataset_duplicate_pcm_rejected_despite_new_headers_and_crop(
     original = plan.clips[0]
     copy_root = tmp_path / "copy"
     copy_root.mkdir()
-    # Same recording, different names, WAV bytes, crop and prepared PCM hash.
     source = (dataset / original.case.source_path).read_bytes() + b"trailing metadata"
     (copy_root / "copy.wav").write_bytes(source)
     crop = original.case.crop.model_copy(update={"start_frame": 8})
@@ -784,9 +782,7 @@ def test_common_prompts_work_for_arbitrary_recordings_models_and_conditions(
         isinstance(clip.scorer, ChordScorerConfig) and clip.scorer.rich_harmony
         for clip in plan.clips
     )
-    assert (
-        len(plan.inputs) == 1
-    )  # Common instructions need no recording-specific prompt file.
+    assert len(plan.inputs) == 1
     executor = CountingMock()
     report = _run(tmp_path / "run", plan, executor)
     assert report.complete == report.scored == 24

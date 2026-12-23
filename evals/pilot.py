@@ -22,7 +22,6 @@ def create_pilot_plan(
     protocol: str = "raga-guidance-v1",
     execution: ExecutionKind = ExecutionKind.PROVIDER,
 ) -> ExperimentPlan:
-    # Convenience importer for the existing private study; all planning is shared.
     config = parse_experiment_config(PILOT_EXAMPLE.read_bytes())
     expected = set(config.datasets[0].recording_ids)
     conditions = {item.condition for item in config.conditions}
@@ -47,7 +46,6 @@ def create_pilot_plan(
     dataset_root = dataset_root.resolve(strict=True)
     manifest = parse_manifest((dataset_root / "manifest.json").read_bytes())
     datasets = []
-    # Preserve historical splits, including synthetic fixtures with both splits.
     for split in dict.fromkeys(case.split for case in manifest.cases):
         recordings = tuple(
             case.recording_id
