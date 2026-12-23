@@ -123,7 +123,9 @@ test("both decoded tracks share the playhead through mix, seek, loop, rate and e
   await seek(page).fill("3.9");
   await expect(page.getByText("Rest", { exact: true })).toBeVisible();
   await seek(page).fill("1");
-  await expect(page.getByLabel("String 4, fret 4")).toBeVisible();
+  await expect(
+    page.getByLabel("String 4, fret 2", { exact: true }),
+  ).toBeVisible();
   await button(page, "Loop").click();
   await page.getByLabel("Start", { exact: true }).fill("1");
   await page.getByLabel("End", { exact: true }).fill("1.6");
