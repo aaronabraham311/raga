@@ -10,7 +10,7 @@ export default defineConfig({
     video: "retain-on-failure",
   },
   webServer: {
-    command: "cd .. && uv run --locked python -m scripts.studio_browser",
+    command: "cd .. && uv run --locked python -m studio demo",
     url: baseURL + "/api/v1/capabilities",
     reuseExistingServer: false,
     gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },

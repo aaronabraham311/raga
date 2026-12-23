@@ -19,6 +19,30 @@ Run from the intended checkout. Inspect `git status --short --branch`, record th
 
 Existing offline checks require no API key or recording. The local persistent-interpreter test uses a Unix socket; a sandbox restriction on it is an environment limitation to resolve or report, not a product failure to hide with a skip.
 
+### Start the offline Studio demo
+
+For browser verification, screenshots and recordings, run the explicit demo environment from the candidate checkout:
+
+```sh
+uv sync --locked
+npm ci --prefix client
+npm --prefix client run build
+uv run --locked python -m studio demo
+```
+
+Install dependencies once per checkout or lockfile change; rebuild after client changes. Use a Node version supported by the pinned Next.js release, and put FFmpeg on `PATH` for MP3/noncanonical WAV import checks. Open `http://127.0.0.1:8135` with the browser's address bar. Confirm the **Demo environment** banner before recording. The sample library, API, worker, renderer and player run locally; provider responses and Modal are substituted. No credentials, uploads or charges are required. The default demo library is temporary and is removed when the server stops. Playwright uses this same `studio demo` entry point.
+
+For a server-restart check, retain a dedicated demo directory:
+
+```sh
+demo_dir=$(mktemp -d /private/tmp/raga-studio-demo.XXXXXX)
+uv run --locked python -m studio --data-dir "$demo_dir" demo --port 8136
+```
+
+Restart the same command with the same directory to inspect persisted songs and versions. Use `--empty` for import/empty-state checks in a fresh demo directory; it does not erase an existing library. Startup marks demo directories and rejects nonempty unmarked directories and paths overlapping the default/`RAGA_DATA_DIR` personal library. For a clean reset, stop only your own demo server and choose a new temporary directory. Never point verification at `~/.raga`, reuse a personal data directory, delete a user's songs, or clear existing libraries to prepare proof. The legacy `scripts.studio_browser` entry point has the same demo behavior.
+
+Ordinary `uv run --locked python -m studio` starts personal Studio at `http://127.0.0.1:8000`, with imports and persistent storage in `RAGA_DATA_DIR` or `~/.raga`. It never seeds sample songs or substitutes generation. `studio start --model MODEL_ID` or `studio start --generation-config FILE` enables the real worker when credentials are supplied; remote work still starts only after an explicit job submission. Use a separate disposable personal directory when verifying personal startup, and do not submit paid jobs without the required authorization. Do not use `demo --empty` as a substitute for verifying real personal mode.
+
 ## Drive and observe
 
 | Claim | Existing entry point/check | Evidence boundary |
