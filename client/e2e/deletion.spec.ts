@@ -191,6 +191,7 @@ test("stopping, unresolved billing, cleanup failures and stale updates block del
   ).json();
   const song = songs.find((song) => song.title === "Paper Boats")!;
   const job: Job = {
+    created_at: "2026-12-23T00:00:00Z",
     id: "a".repeat(32),
     song_id: song.id,
     status: "running",

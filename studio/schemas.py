@@ -104,6 +104,8 @@ class JobRequest(Schema):
 
 
 class Job(Schema):
+    created_at: str
+    finished_at: str | None = None
     id: str = Field(pattern=r"^[0-9a-f]{32}$")
     song_id: str = Field(pattern=r"^[0-9a-f]{32}$")
     status: JobStatus
@@ -120,7 +122,6 @@ class Job(Schema):
 
 class JobSummary(Job):
     song_title: str
-    created_at: str
 
 
 class StoredJob(Job):
