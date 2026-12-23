@@ -33,6 +33,7 @@ test("drag previews and applies a loop, preserves pause and allows precise editi
   expect(Number(await seek(page).inputValue())).toBe(0);
   await page.mouse.up();
   await expect(button(page, "Loop on")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator(".wave")).toHaveCSS("outline-style", "none");
   await expect(button(page, "Play")).toBeVisible();
   expect(Number(await seek(page).inputValue())).toBeCloseTo(4, 1);
   await button(page, "Loop on").click();
@@ -53,6 +54,7 @@ test("drag previews and applies a loop, preserves pause and allows precise editi
   await expect(button(page, "Loop")).toHaveAttribute("aria-pressed", "false");
   expect(Number(await seek(page).inputValue())).toBeCloseTo(2, 1);
   await seek(page).press("ArrowRight");
+  await expect(page.locator(".wave")).toHaveCSS("outline-style", "solid");
   expect(Number(await seek(page).inputValue())).toBeGreaterThan(2.1);
 });
 
