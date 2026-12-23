@@ -1,0 +1,362 @@
+import io
+import json
+import time
+import wave
+from collections.abc import Callable
+from functools import partial
+from pathlib import Path
+
+from evals.enums import ExecutionKind
+from evals.schemas import TrialRequest
+from evals.transcription_model import provider_request, send_request
+from runner.controller import PREDICTION_PATH, _failure, _run_python
+from runner.enums import (
+    ErrorCode,
+    ListeningSource,
+    ResultStatus,
+    TraceEventKind,
+    TranscriptionMode,
+    TranscriptionTask,
+)
+from runner.modal_sandbox import ModalSandbox
+from runner.parsers import parse_direct_prediction, parse_prediction
+from runner.sandbox import CLIP_PATH, MAX_READ_BYTES, Sandbox, open_clip
+from runner.schemas import (
+    ChordPrediction,
+    CompletedResult,
+    Listen,
+    MelodyPrediction,
+    RunPython,
+    Submit,
+    TranscriptionObservation,
+    TranscriptionResult,
+    TranscriptionTurn,
+)
+from runner.tracing import AttemptTrace, redact, write_private_file
+from runner.transcription_audio import listening_excerpt
+
+CANDIDATE_PATH = "/tmp/raga/listen.wav"
+EXCERPT_PATH = "/tmp/raga/listen-excerpt.wav"
+
+
+def instructions(request: TrialRequest) -> str:
+    schema = (
+        ChordPrediction
+        if request.job.task == TranscriptionTask.CHORDS
+        else MelodyPrediction
+    )
+    base = (
+        f"Transcribe the {request.job.duration_s}-second clip. "
+        "Use clip-relative seconds and concert pitch. Chords must cover the entire clip; use N for silence. "
+        "Return a transcription prediction, not a playable guitar arrangement. "
+    )
+    if request.mode == TranscriptionMode.DIRECT:
+        return (
+            base
+            + f"Use the JSON format specified in the prompt. If unspecified, use this schema: {json.dumps(schema.model_json_schema())}. "
+            + "Return JSON without Markdown, commentary or tools."
+        )
+    base += f"Submission schema: {json.dumps(schema.model_json_schema())}. "
+    base += (
+        f"Use run_python in the isolated Python/NumPy/SciPy sandbox. Source: {CLIP_PATH}. "
+        f"Write prediction JSON to {PREDICTION_PATH}, then submit. Return one tool call per turn. "
+        "After the first accepted prediction, make one revision pass and submit again. "
+        "Format repairs do not count as musical revisions. Never print raw samples or encoded audio. "
+    )
+    if request.mode == TranscriptionMode.PYTHON_LISTEN:
+        base += (
+            f"Use Python to render the first predicted chords to {CANDIDATE_PATH} as a mono or stereo PCM16 WAV aligned with the full clip. "
+            "After the first accepted prediction, use listen on the candidate before the revised submission. "
+            "listen accepts source original or candidate and start/end in clip-relative seconds, at most 25 seconds. "
+        )
+    return base
+
+
+def _prediction(request: TrialRequest, raw: str | bytes) -> CompletedResult:
+    prediction = (
+        parse_direct_prediction
+        if request.mode == TranscriptionMode.DIRECT
+        else parse_prediction
+    )(request.job, raw)
+    result = CompletedResult(
+        v=1, id=request.job.id, status=ResultStatus.COMPLETE, prediction=prediction
+    )
+    if redact(result.model_dump_json(), truncate=False) != result.model_dump_json():
+        raise ValueError("prediction contains sensitive data")
+    return result
+
+
+def _listen(request: TrialRequest, sandbox: Sandbox, action: Listen) -> bytes:
+    if not 0 < action.end - action.start <= 25 or action.end > request.job.duration_s:
+        raise ValueError(
+            "listen interval must lie within the clip and be at most 25 seconds"
+        )
+    if action.source == ListeningSource.ORIGINAL:
+        if request.sandbox_audio is None:
+            raise ValueError("no original audio")
+        return listening_excerpt(
+            request.sandbox_audio, request.job.duration_s, action.start, action.end
+        )
+    program = Path(__file__).parents[1] / "runner" / "transcription_audio.py"
+    status = sandbox.run(
+        "python",
+        "-c",
+        program.read_text(),
+        CANDIDATE_PATH,
+        EXCERPT_PATH,
+        str(request.job.duration_s),
+        str(action.start),
+        str(action.end),
+    )
+    if status != 0:
+        raise ValueError("candidate listening export failed")
+    raw = sandbox.read(EXCERPT_PATH, max_bytes=MAX_READ_BYTES)
+    with wave.open(io.BytesIO(raw), "rb") as excerpt:
+        rate = excerpt.getframerate()
+        if (
+            excerpt.getnchannels() != 1
+            or excerpt.getsampwidth() != 2
+            or rate > 16000
+            or abs(excerpt.getnframes() - (action.end - action.start) * rate) > 1
+        ):
+            raise ValueError("invalid candidate listening excerpt")
+        if len(excerpt.readframes(excerpt.getnframes())) != excerpt.getnframes() * 2:
+            raise ValueError("truncated candidate listening excerpt")
+    return raw
+
+
+class TranscriptionExecutor:
+    execution = ExecutionKind.PROVIDER
+
+    def __init__(
+        self,
+        *,
+        transport: Callable[[dict, float], TranscriptionTurn] = send_request,
+        create_sandbox: Callable[[], Sandbox] | None = None,
+    ) -> None:
+        self.transport = transport
+        self.create_sandbox = create_sandbox
+
+    def run(self, request: TrialRequest, trace: AttemptTrace) -> TranscriptionResult:
+        provider_request(
+            request,
+            instructions(request),
+            request.prompt,
+            audio=request.audio,
+            max_output_tokens=request.route.max_output_tokens,
+        )
+        if request.mode == TranscriptionMode.DIRECT:
+            return self._loop(request, trace, None)
+        if request.sandbox_audio is None:
+            raise ValueError("agent condition requires audio")
+        factory = self.create_sandbox or self._sandbox_factory(request)
+        try:
+            with open_clip(factory, request.sandbox_audio, trace=trace) as sandbox:
+                return self._loop(request, trace, sandbox)
+        except TimeoutError:
+            return _failure(request.job, ErrorCode.TIMEOUT, "sandbox timed out")
+        except Exception:
+            return _failure(
+                request.job, ErrorCode.EXECUTION_ERROR, "sandbox execution failed"
+            )
+
+    @staticmethod
+    def _sandbox_factory(request: TrialRequest) -> Callable[[], Sandbox]:
+        return partial(
+            ModalSandbox.create,
+            lifetime_seconds=max(1, int(request.route.wall_time_s)),
+            command_timeout_seconds=min(60, max(1, int(request.route.wall_time_s))),
+        )
+
+    def _loop(
+        self, request: TrialRequest, trace: AttemptTrace, sandbox: Sandbox | None
+    ) -> TranscriptionResult:
+        remaining = request.route.max_output_tokens
+        deadline = time.monotonic() + request.route.wall_time_s
+        history: list[TranscriptionObservation] = []
+        audio = request.audio
+        first: CompletedResult | None = None
+        listened_after_first = False
+        tool_calls = 0
+        direct = request.mode == TranscriptionMode.DIRECT
+        for turn in range(1, (1 if direct else request.route.max_turns) + 1):
+            if (
+                remaining < 16
+                or time.monotonic() >= deadline
+                or (not direct and tool_calls >= request.route.max_tool_calls)
+            ):
+                break
+            body = provider_request(
+                request,
+                instructions(request),
+                request.prompt
+                + "\n"
+                + json.dumps([item.model_dump(mode="json") for item in history]),
+                audio=audio,
+                max_output_tokens=remaining,
+            )
+            call_id = f"model-{turn}"
+            trace.record(
+                TraceEventKind.MODEL_REQUEST,
+                call_id=call_id,
+                text=f"mode={request.mode.value}; max_output_tokens={remaining}; audio_attached={audio is not None}",
+            )
+            try:
+                response = self.transport(body, deadline - time.monotonic())
+            except Exception as exc:
+                trace.record(
+                    TraceEventKind.MODEL_RESPONSE,
+                    call_id=call_id,
+                    text=f"model call failed ({type(exc).__name__})",
+                    exit_code=1,
+                )
+                return _failure(request.job, ErrorCode.MODEL_ERROR, "model call failed")
+            trace.record(
+                TraceEventKind.MODEL_RESPONSE,
+                call_id=call_id,
+                usage=response.usage,
+                model_response=response.model_response,
+                text=response.error,
+            )
+            if (
+                response.model_response
+                and response.model_response.model is not None
+                and response.model_response.model != request.route.model
+            ):
+                return _failure(
+                    request.job,
+                    ErrorCode.MODEL_ERROR,
+                    "provider returned a different model",
+                )
+            used = response.usage.output_tokens
+            if used is None or not 0 < used <= remaining or response.error:
+                trace.record(
+                    TraceEventKind.VALIDATION_ERROR,
+                    text=response.error or "invalid model token usage",
+                )
+                return _failure(
+                    request.job,
+                    ErrorCode.MODEL_ERROR,
+                    response.error or "invalid model token usage",
+                )
+            remaining -= used
+            if not direct and response.usage.cost_usd is None:
+                return _failure(
+                    request.job,
+                    ErrorCode.MODEL_ERROR,
+                    "missing billing; reconcile before another request",
+                )
+            if time.monotonic() >= deadline:
+                break
+            audio = None
+            if direct:
+                try:
+                    result = _prediction(request, response.text or "")
+                except ValueError:
+                    trace.record(
+                        TraceEventKind.VALIDATION_ERROR,
+                        text="invalid direct prediction JSON",
+                    )
+                    return _failure(
+                        request.job,
+                        ErrorCode.INVALID_PREDICTION,
+                        "invalid direct prediction JSON",
+                    )
+                trace.record(
+                    TraceEventKind.SUBMISSION, text=result.prediction.model_dump_json()
+                )
+                return result
+            action = response.action
+            if action is None or (
+                isinstance(action, Listen)
+                and request.mode != TranscriptionMode.PYTHON_LISTEN
+            ):
+                return _failure(
+                    request.job,
+                    ErrorCode.MODEL_ERROR,
+                    "tool unavailable in this condition",
+                )
+            if tool_calls >= request.route.max_tool_calls:
+                break
+            assert sandbox is not None
+            tool_calls += 1
+            tool_id = f"tool-{turn}"
+            trace.record(
+                TraceEventKind.TOOL_CALL, call_id=tool_id, text=action.model_dump_json()
+            )
+            result = None
+            output = ""
+            exit_code = 0
+            try:
+                if isinstance(action, RunPython):
+                    output, exit_code = _run_python(sandbox, action.code)
+                elif isinstance(action, Listen):
+                    audio = _listen(request, sandbox, action)
+                    listened_after_first |= (
+                        first is not None and action.source == ListeningSource.CANDIDATE
+                    )
+                    output = f"listening source={action.source.value} start={action.start} end={action.end}"
+                elif isinstance(action, Submit):
+                    try:
+                        result = _prediction(
+                            request,
+                            sandbox.read(PREDICTION_PATH, max_bytes=MAX_READ_BYTES),
+                        )
+                    except ValueError, OSError:
+                        trace.record(
+                            TraceEventKind.VALIDATION_ERROR,
+                            text="invalid submission JSON; repair format",
+                        )
+                        output, exit_code = "invalid submission JSON; repair format", 1
+                    else:
+                        if (
+                            first is not None
+                            and request.mode == TranscriptionMode.PYTHON_LISTEN
+                            and not listened_after_first
+                        ):
+                            result = None
+                            output, exit_code = (
+                                "listen to the first candidate before revising",
+                                1,
+                            )
+                        else:
+                            trace.record(
+                                TraceEventKind.SUBMISSION,
+                                text=result.prediction.model_dump_json(),
+                            )
+                            name = (
+                                "first-prediction.json"
+                                if first is None
+                                else "revised-prediction.json"
+                            )
+                            write_private_file(
+                                trace.path / name, result.prediction.model_dump_json()
+                            )
+                            output = (
+                                "prediction accepted; revise once and submit again"
+                                if first is None
+                                else "revised prediction accepted"
+                            )
+            except Exception as exc:
+                result = None
+                output, exit_code = f"tool failed ({type(exc).__name__})", 1
+            trace.record(
+                TraceEventKind.TOOL_RESULT,
+                call_id=tool_id,
+                text=output,
+                exit_code=exit_code,
+            )
+            history.append(
+                TranscriptionObservation(
+                    action=action, output=output, exit_code=exit_code
+                )
+            )
+            if result is not None:
+                if first is not None:
+                    return result
+                first = result
+        return _failure(
+            request.job,
+            ErrorCode.TIMEOUT,
+            "trial time, turn, tool or token budget exhausted",
+        )

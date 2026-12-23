@@ -2,7 +2,6 @@ import fcntl
 import io
 import json
 import socket
-import struct
 import wave
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -24,7 +23,7 @@ from evals.experiment_plan import create_experiment_plan, sha256, trial_ledger
 from evals.manifest import prepare_audio
 from evals.parsers import parse_experiment_plan
 from evals.pilot import PILOT_EXAMPLE, create_pilot_plan
-from evals.schemas import ChordScorerConfig, ModelRoute, TrialRequest, TrialResponse
+from evals.schemas import ChordScorerConfig, TrialRequest, TrialResponse
 from runner.enums import ErrorCode, ResultStatus
 from runner.schemas import (
     FailedResult,
@@ -41,85 +40,6 @@ def no_network(monkeypatch):
     monkeypatch.setattr(
         socket, "socket", MagicMock(side_effect=AssertionError("network disabled"))
     )
-
-
-@pytest.fixture
-def pilot(tmp_path):
-    dataset = tmp_path / "dataset"
-    outputs = tmp_path / "outputs"
-    dataset.mkdir()
-    outputs.mkdir()
-    cases = []
-    prompts = {}
-    for index, recording in enumerate(("0004", "0005", "1005", "1006", "2006", "2007")):
-        pcm = struct.pack("<16h", *(index * 100 + value for value in range(16)))
-        stream = io.BytesIO()
-        with wave.open(stream, "wb") as audio:
-            audio.setparams((1, 2, 16, 0, "NONE", "not compressed"))
-            audio.writeframes(pcm)
-        wav = stream.getvalue()
-        (dataset / f"{recording}.wav").write_bytes(wav)
-        reference = json.dumps(
-            {
-                "v": 1,
-                "task": "chords",
-                "events": [{"start": 0, "end": 1, "chord": "A:maj"}],
-            }
-        ).encode()
-        (dataset / f"private-{recording}.json").write_bytes(reference)
-        cases.append(
-            {
-                "id": f"{index + 1:032x}",
-                "recording_id": recording,
-                "group_id": recording,
-                "split": "development" if index < 5 else "held_out",
-                "source_path": f"{recording}.wav",
-                "source_sha256": sha256(wav),
-                "crop": {"start_frame": 0, "end_frame": 16},
-                "task": "chords",
-                "prepared_pcm_sha256": sha256(pcm),
-                "references": [
-                    {
-                        "id": f"private-label-{recording}",
-                        "path": f"private-{recording}.json",
-                        "sha256": sha256(reference),
-                    }
-                ],
-            }
-        )
-        prompts[f"a{index:02}"] = {
-            "recording": recording,
-            "wav_sha256": sha256(wav),
-            "prompts": {
-                arm: f"Transcribe the synthetic clip, condition {arm}."
-                for arm in "ATLFWSM"
-            },
-        }
-    (dataset / "manifest.json").write_text(
-        json.dumps(
-            {
-                "v": 1,
-                "dataset": "AAM",
-                "release": "synthetic",
-                "manifest_version": "test",
-                "provenance": "synthetic",
-                "usage_rights": "synthetic",
-                "preprocessing_version": 1,
-                "cases": cases,
-            }
-        )
-    )
-    (outputs / "pilot-prompts.json").write_text(json.dumps(prompts))
-    (outputs / "selection.jsonl").write_text(
-        '{"recording":"0300","split":"main"}\n{"recording":"0301","split":"confirmation"}\n'
-    )
-    plan = create_pilot_plan(
-        outputs,
-        dataset,
-        route=ModelRoute(model="mock-model", provider="mock-provider"),
-        execution=ExecutionKind.OFFLINE_MOCK,
-    )
-    return plan, outputs, dataset
 
 
 @dataclass
@@ -256,16 +176,19 @@ def test_candidate_inputs_and_muted_audio_are_isolated_from_references(pilot, tm
     for request in executor.requests:
         trial = trial_by_id[request.trial_id]
         clip = next(clip for clip in plan.clips if clip.case.id == request.job.id)
-        payload = request.model_dump_json(exclude={"audio"})
+        payload = request.model_dump_json(exclude={"audio", "sandbox_audio"})
         assert set(request.model_dump()) == {
             "trial_id",
             "job",
             "audio",
             "prompt",
             "route",
+            "mode",
+            "sandbox_audio",
         }
         assert "private-" not in payload and clip.case.recording_id not in payload
         assert str(clip.root) not in payload and "A:maj" not in payload
+        assert request.audio is not None
         with wave.open(io.BytesIO(request.audio), "rb") as audio:
             assert audio.getnframes() == 16 and audio.getsampwidth() == 2
             pcm = audio.readframes(16)
@@ -474,14 +397,18 @@ def test_split_leakage_and_selection_duplicates(pilot):
     original = selection.read_text()
     selection.write_text(original + '{"recording":"0300","split":"confirmation"}\n')
     with pytest.raises(ValueError, match="duplicate recording"):
-        create_pilot_plan(outputs, dataset, route=plan.routes[0])
+        create_pilot_plan(
+            outputs, dataset, route=plan.routes[0], execution=plan.execution
+        )
     selection.write_text(original)
     manifest = dataset / "manifest.json"
     raw = json.loads(manifest.read_text())
     raw["cases"][-1]["group_id"] = raw["cases"][0]["group_id"]
     manifest.write_text(json.dumps(raw))
     with pytest.raises(ValueError, match="cross-split group"):
-        create_pilot_plan(outputs, dataset, route=plan.routes[0])
+        create_pilot_plan(
+            outputs, dataset, route=plan.routes[0], execution=plan.execution
+        )
 
 
 def test_pilot_requires_available_audio_and_original_prompt_wav_hash(pilot):
@@ -843,6 +770,7 @@ def test_per_recording_prompt_overrides_and_generic_mute(pilot, tmp_path):
     for request in executor.requests:
         if by_id[request.trial_id].condition == "silent":
             assert request.prompt == "Shared instruction."
+            assert request.audio is not None
             with wave.open(io.BytesIO(request.audio), "rb") as audio:
                 assert audio.readframes(16) == bytes(32)
         else:

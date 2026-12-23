@@ -37,6 +37,10 @@ def create_plan(
 ) -> BatchPlan:
     if limit_per_dataset < 1:
         raise ValueError("case limit must be positive")
+    model.validate_route(
+        native_audio=input_mode == AgentInputMode.AUDIO_AND_TOOLS,
+        max_output_tokens=limits.max_output_tokens,
+    )
     datasets = []
     names = set()
     for root in roots:
@@ -67,6 +71,7 @@ def create_plan(
         input_mode=input_mode,
         environment=current_environment(),
         limits=limits,
+        capabilities=model.capabilities,
     )
 
 
@@ -329,13 +334,15 @@ def run_batch(
     if isinstance(model, OpenRouterModel) and (
         model.provider != plan.provider
         or model.reasoning_effort != plan.reasoning_effort
+        or (plan.capabilities is not None and model.capabilities != plan.capabilities)
     ):
         raise ValueError("model routing does not match batch plan")
-    if (
-        execute
-        and plan.input_mode == AgentInputMode.AUDIO_AND_TOOLS
-        and not model.supports_audio
-    ):
+    if isinstance(model, OpenRouterModel):
+        model.validate_route(
+            native_audio=plan.input_mode == AgentInputMode.AUDIO_AND_TOOLS,
+            max_output_tokens=plan.limits.max_output_tokens,
+        )
+    elif plan.input_mode == AgentInputMode.AUDIO_AND_TOOLS and not model.supports_audio:
         raise ValueError("selected model does not support native audio")
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     with os.fdopen(

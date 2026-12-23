@@ -1,0 +1,65 @@
+{
+  "v": 1,
+  "experiment_id": "guidance-followup-v1",
+  "protocol": "raga-guidance-v1",
+  "stage": "followup",
+  "execution": "offline_mock",
+  "order_seed": "raga-guidance-v1",
+  "datasets": [
+    {
+      "dataset": "AAM",
+      "root": "../../datasets/hill5-aam",
+      "split": "held_out",
+      "recording_ids": [
+        "0004",
+        "0005",
+        "1005",
+        "1006",
+        "2006",
+        "2007"
+      ],
+      "prompts": "../../runs/pilot-inputs/pilot-prompts.json"
+    }
+  ],
+  "conditions": [
+    {
+      "condition": "wrong-muted",
+      "prompt_condition": "W",
+      "mute_audio": true
+    },
+    {
+      "condition": "draft-text",
+      "prompt_condition": "F",
+      "include_audio": false
+    },
+    {
+      "condition": "python",
+      "prompt_condition": "A",
+      "include_audio": false,
+      "mode": "python"
+    },
+    {
+      "condition": "python-listen",
+      "prompt_condition": "A",
+      "include_audio": false,
+      "mode": "python_listen"
+    }
+  ],
+  "routes": [
+    {
+      "model": "google/gemini-4-carbon",
+      "provider": "Google",
+      "reasoning_effort": "low",
+      "max_output_tokens": 3000,
+      "max_turns": 8,
+      "max_tool_calls": 8,
+      "wall_time_s": 300
+    }
+  ],
+  "repeats": [
+    1
+  ],
+  "inputs": [
+    "../../runs/pilot-inputs/selection.jsonl"
+  ]
+}
