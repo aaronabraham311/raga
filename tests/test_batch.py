@@ -5,14 +5,15 @@ import json
 import struct
 import wave
 from pathlib import Path
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, create_autospec
 
 import pytest
 
 from evals.batch import create_plan, run_batch
 from evals.enums import DatasetSplit
 from runner.enums import AgentInputMode
-from runner.models import OpenRouterModel
+from runner.models import ModelAdapter, OpenRouterModel
+from runner.sandbox import Sandbox
 from runner.schemas import AgentLimits, ModelTurn, ModelUsage, Submit
 
 
@@ -95,7 +96,7 @@ def _plan(roots, *, limit=1):
 
 
 def _model(plan, *responses):
-    model = MagicMock(name="model")
+    model = create_autospec(ModelAdapter, instance=True, spec_set=True)
     model.name = plan.model
     model.supports_audio = False
     model.respond.side_effect = responses
@@ -111,7 +112,13 @@ def _response(cost=0.01, *, failed=False):
 
 
 def _sandbox(*, melody=False):
-    sandbox = MagicMock(sandbox_id="test-sandbox", image_revision="test-image")
+    sandbox = create_autospec(
+        Sandbox,
+        instance=True,
+        spec_set=True,
+        sandbox_id="test-sandbox",
+        image_revision="test-image",
+    )
     event = {"start": 0, "end": 1}
     event.update({"midi": 60} if melody else {"chord": "A"})
     sandbox.read.return_value = json.dumps(
