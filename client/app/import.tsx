@@ -129,6 +129,17 @@ export function Import({ generation }: { generation: boolean }) {
   );
 }
 
+function modelKey(model: Capabilities["models"][number]) {
+  return JSON.stringify([model.model_id, model.provider]);
+}
+
+function recommended(model: Capabilities["models"][number]) {
+  return (
+    model.model_id === "openai/gpt-6.3-astra" &&
+    model.reasoning_effort === "low"
+  );
+}
+
 export function Generation({
   detail,
   models,
@@ -138,10 +149,23 @@ export function Generation({
   detail: Detail;
   models: Capabilities["models"];
 }) {
-  const [index, select] = useState(0);
+  const recommendedIndex = models.findIndex(recommended);
+  const [index, select] = useState(Math.max(0, recommendedIndex));
   const [busy, working] = useState(false);
   const [error, fail] = useState("");
   const key = useRef("");
+  const selected = models[index];
+  const choices = models.filter(
+    (model, i) =>
+      models.findIndex((m) => modelKey(m) === modelKey(model)) === i,
+  );
+  const efforts = models
+    .map((model, i) => ({ model, index: i }))
+    .filter(({ model }) => modelKey(model) === modelKey(selected));
+  function choose(index: number) {
+    select(index);
+    key.current = "";
+  }
   return (
     <form
       onSubmit={async (e) => {
@@ -164,24 +188,71 @@ export function Generation({
       }}
     >
       <strong>{detail.title}</strong>
-      <label>
-        Model and reasoning
-        <select
-          value={index}
-          onChange={(e) => {
-            select(+e.target.value);
-            key.current = "";
-          }}
-        >
-          {models.map((m, i) => (
-            <option key={i} value={i}>
-              {[m.model_id, m.provider, m.reasoning_effort]
-                .filter(Boolean)
-                .join(" · ")}
-            </option>
-          ))}
-        </select>
-      </label>
+      <fieldset className="generation-model" disabled={busy}>
+        <legend>Model and reasoning</legend>
+        <div className="generation-choices">
+          <label>
+            Model
+            <select
+              aria-label="Model"
+              value={modelKey(selected)}
+              onChange={(e) => {
+                const matches = models
+                  .map((model, i) => ({ model, index: i }))
+                  .filter(({ model }) => modelKey(model) === e.target.value);
+                const next =
+                  matches.find(
+                    ({ model }) =>
+                      model.reasoning_effort === selected.reasoning_effort,
+                  ) ??
+                  matches.find(
+                    ({ model }) => model.reasoning_effort === "low",
+                  ) ??
+                  matches[0];
+                choose(next.index);
+              }}
+            >
+              {choices.map((model) => (
+                <option key={modelKey(model)} value={modelKey(model)}>
+                  {model.model_id === "openai/gpt-6.3-astra"
+                    ? "Astra"
+                    : model.model_id}
+                  {model.provider ? " · " + model.provider : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Reasoning
+            <select
+              aria-label="Reasoning"
+              value={index}
+              onChange={(e) => choose(+e.target.value)}
+            >
+              {efforts.map(({ model, index }) => (
+                <option key={index} value={index}>
+                  {model.reasoning_effort
+                    ? model.reasoning_effort[0].toUpperCase() +
+                      model.reasoning_effort.slice(1)
+                    : "Model default"}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+        {recommendedIndex >= 0 && (
+          <div className="generation-recommendation">
+            <span>
+              Astra · Low <small>Recommended</small>
+            </span>
+            {!recommended(selected) && (
+              <button type="button" onClick={() => choose(recommendedIndex)}>
+                Use recommended
+              </button>
+            )}
+          </div>
+        )}
+      </fieldset>
       <p>
         {offline
           ? "Offline demo with simulated responses and a local guitar render. No uploads or charges."

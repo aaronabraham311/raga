@@ -81,7 +81,7 @@ class ModelConfig(BaseModel):
 
     model_id: str = Field(min_length=1)
     provider: str | None = Field(default=None, min_length=1)
-    reasoning_effort: str = Field(default="low", min_length=1)
+    reasoning_effort: str | None = Field(default="low", min_length=1)
 
 
 class MaxPrice(BaseModel):

@@ -187,6 +187,16 @@ def test_single_model_request_and_recording(tmp_path):
     ).read_text() == "synthetic-envelope"
 
 
+def test_model_default_omits_reasoning_from_provider_request(tmp_path):
+    transport = Transport(response())
+    _, adapter = model(tmp_path, transport, reasoning_effort=None)
+    adapter("Synthetic prompt", synthetic_wav(), 16384)
+    body = next(body for path, body in transport.calls if path == "responses")
+    assert "reasoning" not in body
+    receipt = json.loads((tmp_path / "attempt/requests/job-test-00.json").read_text())
+    assert receipt["config"]["reasoning_effort"] is None
+
+
 def test_configured_effort_tokens_and_text_only_input(tmp_path):
     transport = Transport(response())
     _, adapter = model(tmp_path, transport, reasoning_effort="medium")

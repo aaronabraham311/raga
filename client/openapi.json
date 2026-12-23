@@ -595,10 +595,17 @@
             "title": "Provider"
           },
           "reasoning_effort": {
+            "anyOf": [
+              {
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
             "default": "low",
-            "minLength": 1,
-            "title": "Reasoning Effort",
-            "type": "string"
+            "title": "Reasoning Effort"
           }
         },
         "required": [

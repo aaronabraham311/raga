@@ -1,0 +1,101 @@
+import type { Capabilities, Song } from "../app/api";
+import { expect, test } from "./fixtures";
+
+test("separate dropdowns default to Astra low and submit only an available pair", async ({
+  page,
+  request,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const songs: Song[] = await (await request.get("/api/v1/songs")).json();
+  const song = songs.find((song) => song.title === "Dusk on the Ghats")!;
+  const capabilities: Capabilities = await (
+    await request.get("/api/v1/capabilities")
+  ).json();
+  await page.goto("/#song/" + song.id + "/arrange");
+  const dialog = page.getByRole("dialog", { name: "New arrangement" });
+  const model = dialog.getByLabel("Model", { exact: true });
+  const reasoning = dialog.getByLabel("Reasoning", { exact: true });
+  await expect(model.locator("option:checked")).toHaveText("Astra");
+  await expect(reasoning.locator("option:checked")).toHaveText("Low");
+  await expect(dialog.getByText("Recommended", { exact: true })).toBeVisible();
+  await expect(dialog.getByRole("textbox")).toHaveCount(0);
+  expect(await model.locator("option").count()).toBe(
+    new Set(
+      capabilities.models.map((m) => JSON.stringify([m.model_id, m.provider])),
+    ).size,
+  );
+  await reasoning.selectOption({ label: "Medium" });
+  await model.selectOption({ label: "fixture/acoustic" });
+  await expect(reasoning.locator("option")).toHaveText(["Low", "High"]);
+  await expect(reasoning.locator("option:checked")).toHaveText("Low");
+  await reasoning.selectOption({ label: "High" });
+  await model.selectOption({ label: "Astra" });
+  await expect(reasoning.locator("option:checked")).toHaveText("High");
+  await model.selectOption({ label: "fixture/default" });
+  await expect(reasoning.locator("option")).toHaveText(["Model default"]);
+  await dialog.getByRole("button", { name: "Use recommended" }).click();
+  await expect(model.locator("option:checked")).toHaveText("Astra");
+  await expect(reasoning.locator("option:checked")).toHaveText("Low");
+  await expect(
+    dialog.getByRole("button", { name: "Use recommended" }),
+  ).toHaveCount(0);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  await model.selectOption({ label: "fixture/acoustic" });
+  await reasoning.selectOption({ label: "High" });
+  await dialog.getByRole("checkbox").check();
+  const submitted = page.waitForRequest(
+    (r) => r.method() === "POST" && r.url().endsWith("/jobs"),
+  );
+  await dialog.getByRole("button", { name: "Generate new version" }).click();
+  const configuration = (await submitted).postDataJSON().model;
+  expect(configuration).toEqual({
+    model_id: "fixture/acoustic",
+    provider: null,
+    reasoning_effort: "high",
+  });
+  expect(capabilities.models).toContainEqual(configuration);
+  await expect(
+    page.getByRole("heading", { name: "Your arrangement is ready" }),
+  ).toBeVisible({ timeout: 20000 });
+});
+
+test("operator-pinned providers remain distinct choices and missing recommendation is honest", async ({
+  page,
+  request,
+}) => {
+  const songs: Song[] = await (await request.get("/api/v1/songs")).json();
+  await page.route("**/api/v1/capabilities", (route) =>
+    route.fulfill({
+      json: {
+        imports: true,
+        offline_fixture: true,
+        models: [
+          {
+            model_id: "fixture/acoustic",
+            provider: "one",
+            reasoning_effort: "low",
+          },
+          {
+            model_id: "fixture/acoustic",
+            provider: "two",
+            reasoning_effort: "high",
+          },
+        ],
+      },
+    }),
+  );
+  await page.goto("/#song/" + songs[0].id + "/arrange");
+  const dialog = page.getByRole("dialog", { name: "New arrangement" });
+  await expect(dialog.getByText("Recommended", { exact: true })).toHaveCount(0);
+  const model = dialog.getByLabel("Model", { exact: true });
+  await expect(model.locator("option")).toHaveText([
+    "fixture/acoustic · one",
+    "fixture/acoustic · two",
+  ]);
+  await model.selectOption({ index: 1 });
+  await expect(
+    dialog.getByLabel("Reasoning", { exact: true }).locator("option"),
+  ).toHaveText(["High"]);
+});
