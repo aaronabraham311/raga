@@ -245,6 +245,11 @@ def _read_trial(
             Decimal(0),
         )
         cost = None if missing else float(known_cost)
+        if plan.execution == ExecutionKind.LOCAL_BASELINE:
+            if known_cost:
+                raise ValueError("local baseline reported a provider charge")
+            missing = ()
+            cost = 0.0
         reconciliation = root / "reconciliations" / f"{path.name}.json"
         if reconciliation.exists():
             reconciled = Decimal(reconciliation.read_text())
