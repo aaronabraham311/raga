@@ -135,6 +135,7 @@ def test_real_worker_api_import_generate_reopen_and_no_duplicate_dispatch(
         job = wait_for(worker, job_id, JobStatus.COMPLETED)
         assert job.billing_status == BillingStatus.KNOWN and job.cost_usd == 0
         assert job.cleanup_confirmed is True
+        assert job.narration[-1].text == "Guitar part submitted for final checks."
         version_id = job.song_version_id
         version = client.get(f"/api/v1/song-versions/{version_id}").json()
         assert version["provenance"]["origin"] == SongVersionOrigin.GENERATED
@@ -145,7 +146,7 @@ def test_real_worker_api_import_generate_reopen_and_no_duplicate_dispatch(
             ).status_code
             == 206
         )
-        receipt_paths = list((directory / "jobs").rglob("*.response"))
+        receipt_paths = list((directory / "jobs").glob("*/attempt/requests/*.response"))
         assert len(receipt_paths) == 1
         # Different request, same recording/configuration: reuse, no dispatch.
         reused = client.post(endpoint, json=request().model_dump(mode="json")).json()
@@ -158,7 +159,9 @@ def test_real_worker_api_import_generate_reopen_and_no_duplicate_dispatch(
         newer = wait_for(worker, regenerated["id"], JobStatus.COMPLETED)
         assert newer.song_version_id != version_id
         assert client.get(f"/api/v1/songs/{song['id']}").json()["version_count"] == 2
-        assert len(list((directory / "jobs").rglob("*.response"))) == 2
+        assert (
+            len(list((directory / "jobs").glob("*/attempt/requests/*.response"))) == 2
+        )
     # Reopening read-only needs neither the worker nor credentials.
     with TestClient(
         create_app(directory), client=("127.0.0.1", 1), base_url="http://127.0.0.1:8000"
@@ -175,7 +178,9 @@ def test_real_worker_api_import_generate_reopen_and_no_duplicate_dispatch(
         ] == [saved]
         assert client.get("/api/v1/jobs/" + "0" * 32 + "/events").status_code == 404
         assert client.get(f"/api/v1/song-versions/{version_id}").json() == version
-        assert len(list((directory / "jobs").rglob("*.response"))) == 2
+        assert (
+            len(list((directory / "jobs").glob("*/attempt/requests/*.response"))) == 2
+        )
 
 
 def test_concurrent_idempotency_claims_and_conflicting_request_id(tmp_path):
@@ -222,7 +227,7 @@ def test_running_cancel_waits_for_boundary_and_suppresses_publication(tmp_path):
     library, song_id, _, _ = setup_song(tmp_path)
     entered, release = threading.Event(), threading.Event()
 
-    def executing(library, job, cancelled, progress):
+    def executing(library, job, cancelled, progress, notify):
         entered.set()
         assert release.wait(5)
         assert cancelled()
@@ -420,7 +425,7 @@ def test_restart_reuses_identical_bundle_left_before_database_commit(
 def test_accepted_part_remains_playable_after_cleanup_failure(tmp_path):
     library, song_id, _, _ = setup_song(tmp_path)
 
-    def cleanup_failure(library, job, cancelled, progress):
+    def cleanup_failure(library, job, cancelled, progress, notify):
         fixture_job(library, job, cancelled)
         path = library.root / "jobs" / job.id / "attempt/session.json"
         metadata = json.loads(path.read_text())
@@ -467,7 +472,7 @@ def test_job_events_replay_only_recent_public_activity_and_stop_on_failure(
     library.close()
     ready, release = threading.Event(), threading.Event()
 
-    def execute(library, job, cancelled, progress):
+    def execute(library, job, cancelled, progress, notify):
         for turn in range(1, 7):
             progress(ArrangementStep(stage=ArrangementStage.ARRANGING, turn=turn))
         ready.set()

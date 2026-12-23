@@ -243,6 +243,16 @@
           "model": {
             "$ref": "#/components/schemas/ModelConfig"
           },
+          "narration": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/NarrationConfig"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "runtime_revision": {
             "pattern": "^[0-9a-f]{40}$",
             "title": "Runtime Revision",
@@ -361,6 +371,14 @@
               }
             ],
             "title": "Message"
+          },
+          "narration": {
+            "items": {
+              "$ref": "#/components/schemas/ProgressMessage"
+            },
+            "maxItems": 64,
+            "title": "Narration",
+            "type": "array"
           },
           "song_id": {
             "pattern": "^[0-9a-f]{32}$",
@@ -495,6 +513,14 @@
             ],
             "title": "Message"
           },
+          "narration": {
+            "items": {
+              "$ref": "#/components/schemas/ProgressMessage"
+            },
+            "maxItems": 64,
+            "title": "Narration",
+            "type": "array"
+          },
           "song_id": {
             "pattern": "^[0-9a-f]{32}$",
             "title": "Song Id",
@@ -561,6 +587,26 @@
           "model_id"
         ],
         "title": "ModelConfig",
+        "type": "object"
+      },
+      "NarrationConfig": {
+        "additionalProperties": false,
+        "properties": {
+          "budget_usd": {
+            "default": 0.05,
+            "exclusiveMinimum": 0.0,
+            "maximum": 0.05,
+            "title": "Budget Usd",
+            "type": "number"
+          },
+          "model_id": {
+            "default": "openai/gpt-6-luna",
+            "minLength": 1,
+            "title": "Model Id",
+            "type": "string"
+          }
+        },
+        "title": "NarrationConfig",
         "type": "object"
       },
       "PerformanceChord": {
@@ -753,6 +799,39 @@
           "name"
         ],
         "title": "PerformanceSection",
+        "type": "object"
+      },
+      "ProgressMessage": {
+        "additionalProperties": false,
+        "properties": {
+          "created_at": {
+            "format": "date-time",
+            "title": "Created At",
+            "type": "string"
+          },
+          "error": {
+            "default": false,
+            "title": "Error",
+            "type": "boolean"
+          },
+          "text": {
+            "maxLength": 300,
+            "minLength": 1,
+            "pattern": "\\S",
+            "title": "Text",
+            "type": "string"
+          },
+          "turn": {
+            "minimum": 1.0,
+            "title": "Turn",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "turn",
+          "text"
+        ],
+        "title": "ProgressMessage",
         "type": "object"
       },
       "RenderMetrics": {

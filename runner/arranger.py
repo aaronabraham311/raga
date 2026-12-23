@@ -13,7 +13,12 @@ from runner.arrangement.audio import prepared_metadata
 from runner.arrangement.parsers import python_program
 from runner.arrangement.performance import publish_result
 from runner.arrangement.prompts import clean, prompt
-from runner.arrangement.schemas import ArrangementConfig, ArrangementStep
+from runner.arrangement.schemas import (
+    ActionObservation,
+    ActionPlayback,
+    ArrangementConfig,
+    ArrangementStep,
+)
 from runner.arrangement.studio_tools import (
     MAX_SCORE_BYTES,
     _with_controls,
@@ -184,6 +189,7 @@ def run_arrangement(
     resume_from=None,
     cancelled=None,
     progress: Callable[[ArrangementStep], None] | None = None,
+    observe: Callable[[ActionObservation], None] | None = None,
 ):
     config = config or ArrangementConfig()
     _check_cancelled(cancelled)
@@ -368,6 +374,24 @@ def run_arrangement(
                 finally:
                     history.append(record)
                     save(folder / "history.json", history)
+                    if observe is not None and not record.get("interrupted"):
+                        play = record.get("play")
+                        observe(
+                            ActionObservation(
+                                turn=turn + 1,
+                                code=code,
+                                output=str(record.get("output", "")),
+                                error=str(record.get("error", "")),
+                                playback=ActionPlayback(
+                                    source_recording=play[0] == "song.wav",
+                                    start_seconds=float(play[1]),
+                                    duration_seconds=float(play[2]),
+                                )
+                                if isinstance(play, list) and len(play) == 3
+                                else None,
+                                submitted=bool(record.get("submitted")),
+                            )
+                        )
                 if accepted is not None:
                     _report(progress, ArrangementStage.SAVING)
                     status.update(status="complete", result_dir="result")

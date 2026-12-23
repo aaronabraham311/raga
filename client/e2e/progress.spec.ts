@@ -81,4 +81,58 @@ test("progress keeps controls stable and respects reduced motion", async ({
   expect(
     await page.evaluate(() => document.documentElement.scrollWidth),
   ).toBeLessThanOrEqual(390);
+  job.narration = [
+    {
+      turn: 1,
+      error: false,
+      text: "Mapping bass movement for chord choices.",
+      created_at: "2026-12-23T00:00:01Z",
+    },
+  ];
+  job.activity!.push({
+    stage: "arranging",
+    turn: 5,
+    started_at: "2026-12-23T00:00:05Z",
+  });
+  await page.reload();
+  await expect(heading).toHaveText("Planning the guitar part");
+  await expect(history).toContainText(
+    "Mapping bass movement for chord choices.",
+  );
+});
+
+test("saved narration arrives over SSE, survives reload and remains after cancel", async ({
+  page,
+  request,
+  baseURL,
+}) => {
+  const songs: Song[] = await (await request.get("/api/v1/songs")).json();
+  const created = await request.post(`/api/v1/songs/${songs[0].id}/jobs`, {
+    headers: { Origin: baseURL!, "X-Raga-Studio": "1" },
+    data: {
+      request_id: crypto.randomUUID(),
+      model: {
+        model_id: "fixture/acoustic",
+        provider: null,
+        reasoning_effort: "low",
+      },
+      budget_usd: 1,
+      regenerate: true,
+    },
+  });
+  expect(created.ok()).toBeTruthy();
+  const job: Job = await created.json();
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/#job/" + job.id);
+  const heading = page.getByRole("heading", { level: 2 });
+  const text = "Preparing an opening excerpt for the arranger to review.";
+  await expect(heading).toHaveText(text, { timeout: 15000 });
+  await page.reload();
+  await expect(heading).toHaveText(text);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth),
+  ).toBeLessThanOrEqual(390);
+  await page.getByRole("button", { name: "Cancel job" }).click();
+  await expect(heading).toHaveText("Arrangement cancelled", { timeout: 10000 });
+  await expect(page.getByLabel("Recent activity")).toContainText(text);
 });
