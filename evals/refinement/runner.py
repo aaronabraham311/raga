@@ -8,6 +8,7 @@ from evals.experiment_plan import sha256
 from evals.manifest import prepare_audio
 from evals.persistence import save_private
 from evals.refinement.enums import Arm
+from evals.refinement.oracle import locate
 from evals.refinement.parsers import Clip, load_clips, parse_plan, parse_review
 from evals.refinement.runtime import Live, Offline, Runtime
 from evals.refinement.schemas import (
@@ -47,21 +48,40 @@ def ask(runtime: Runtime, folder: Path, number: int, call: Call) -> str:
     return response.text or ""
 
 
-def run_pair(clip: Clip, folder: Path, runtime: Runtime) -> Report:
+def run_pair(
+    clip: Clip, folder: Path, runtime: Runtime, *, oracle: bool = False
+) -> Report | None:
     folder.mkdir(mode=0o700)
     save(folder / "pair.json", clip.pair)
     save_private(folder / "reference.sha256", clip.reference_sha256)
+    packet = clip.packet
+    target = locate(clip) if oracle else None
+    if oracle and target is None:
+        save_private(
+            folder / "oracle-skip.json", json.dumps({"reason": "no primary error"})
+        )
+        return None
+    if target:
+        save(folder / "oracle-target.json", target)
+        packet = packet.model_copy(update={"required_window": target.window})
     planning = Call(
-        packet=clip.packet,
+        packet=packet,
         max_output_tokens=2000,
         instructions=(
-            "Check one uncertain passage of at most two seconds. Describe competing musical interpretations and a discriminating measurement. "
+            (
+                "Use exactly the required_window start and end. "
+                if target
+                else "Check one uncertain passage of at most two seconds. "
+            )
+            + "Describe competing musical interpretations and a discriminating measurement. "
             "Use clip-relative start and end seconds. Write self-contained Python using NumPy, SciPy or SoundFile. "
             "Only the chosen excerpt is at /tmp/raga/clip.wav starting at local zero. Print concise evidence, never samples or encoded audio. "
             "Return only JSON matching " + json.dumps(Plan.model_json_schema())
         ),
     )
     plan = parse_plan(ask(runtime, folder, 1, planning), clip.job.duration_s)
+    if target and (plan.start, plan.end) != (target.window.start, target.window.end):
+        raise ValueError("planner changed the required oracle window")
     save(folder / "plan.json", plan)
     with wave.open(io.BytesIO(clip.audio), "rb") as stream:
         rate = stream.getframerate()
@@ -115,15 +135,24 @@ def run_pair(clip: Clip, folder: Path, runtime: Runtime) -> Report:
                 + (float(charge.amount_usd) if arm == Arm.REFOCUS else 0.0)
             )
     report = compare(clip, reviews, measurement, costs)
-    save(folder / "scores.json", report)
+    if target:
+        report = report.model_copy(update={"oracle_diagnostic": target})
+    save(folder / ("oracle-scores.json" if target else "scores.json"), report)
     return report
 
 
-def run_offline(pairs: Path, datasets: list[Path], output: Path) -> list[Report]:
+def run_offline(
+    pairs: Path, datasets: list[Path], output: Path, *, oracle: bool = False
+) -> list[Report]:
     clips = load_clips(pairs, datasets)
     output.mkdir(mode=0o700)
     save_private(output / "offline.json", '{"substitutes":["model","sandbox"]}')
-    return [run_pair(c, output / c.job.id, Offline()) for c in clips]
+    reports = []
+    for c in clips:
+        report = run_pair(c, output / c.job.id, Offline(), oracle=oracle)
+        if report:
+            reports.append(report)
+    return reports
 
 
 def run_live(
@@ -134,6 +163,7 @@ def run_live(
     route: ModelRoute,
     policy: SpendingPolicy,
     authority: BudgetAuthority,
+    oracle: bool = False,
 ) -> list[Report]:
     clips = load_clips(pairs, datasets)
     if route.max_output_tokens < 4000 or route.wall_time_s < 1:
@@ -153,16 +183,27 @@ def run_live(
     with ExperimentRegistry() as registry:
         output.mkdir(mode=0o700)
         save(output / "route.json", route)
-        snapshot = json.dumps([c.pair.model_dump(mode="json") for c in clips])
-        save_private(output / "pairs.json", snapshot)
+        records = [c.pair.model_dump(mode="json") for c in clips]
+        snapshot = json.dumps({"oracle_diagnostic": records} if oracle else records)
+        save_private(
+            output / ("oracle-pairs.json" if oracle else "pairs.json"), snapshot
+        )
         guard = QueueSpendingGuard(
-            output, sha256(snapshot.encode()), policy, authority, registry=registry
+            output,
+            sha256(snapshot.encode()),
+            policy,
+            authority,
+            registry=registry,
         )
         reports = []
         with guard.activate(allowance.experiment_id):
             for c in clips:
                 path = output / c.job.id
-                reports.append(run_pair(c, path, Live(path, c, route)))
+                report = run_pair(
+                    c, path, Live(path, c, route, oracle=oracle), oracle=oracle
+                )
+                if report:
+                    reports.append(report)
                 if guard.stop_reason() is not None:
                     raise RuntimeError(
                         "unresolved charge or route change, inspect spending ledger"

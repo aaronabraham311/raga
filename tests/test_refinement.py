@@ -1,6 +1,7 @@
 import io
 import json
 import wave
+from dataclasses import replace
 from pathlib import Path
 from unittest.mock import MagicMock
 
@@ -10,10 +11,11 @@ from test_transcription import FixtureSandbox, RecordingTransport, _reply, _rout
 
 from evals.experiment_plan import sha256
 from evals.refinement import runtime
-from evals.refinement.enums import Arm, Decision
+from evals.refinement.enums import Arm, Decision, TargetKind
+from evals.refinement.oracle import locate, window_at
 from evals.refinement.parsers import load_clips, parse_plan, parse_review
 from evals.refinement.runner import run_live, run_offline
-from evals.refinement.schemas import ChordChanges, NoteChanges, Plan
+from evals.refinement.schemas import ChordChanges, NoteChanges, Plan, Window
 from evals.spending.guard import SpendingBlocked
 from runner.sandbox import CLIP_PATH
 
@@ -93,7 +95,9 @@ class MeasurementSandbox(FixtureSandbox):
 
 
 @pytest.mark.parametrize("failed", [False, True])
-def test_guarded_pair(inputs, pilot, monkeypatch, failed):
+@pytest.mark.parametrize("oracle", [False, True])
+def test_guarded_pair(inputs, pilot, monkeypatch, failed, oracle):
+    plan = CHECK.model_copy(update={"start": 0.0, "end": 1.0}) if oracle else CHECK
     sandbox = MeasurementSandbox()
     if failed:
         monkeypatch.setattr(sandbox, "run_cell", MagicMock(side_effect=TimeoutError))
@@ -102,20 +106,35 @@ def test_guarded_pair(inputs, pilot, monkeypatch, failed):
     transport = RecordingTransport(
         [
             _reply(text=s)
-            for s in [CHECK.model_dump_json(), json.dumps(prediction("A")), "bad"]
+            for s in [plan.model_dump_json(), json.dumps(prediction("A")), "bad"]
         ]
     )
     monkeypatch.setattr(
         runtime, "send_request", lambda body, timeout, archive: transport(body, timeout)
     )
     monkeypatch.chdir(inputs[2].parent)
-    (report,) = run_live(inputs[0], inputs[1], Path("out"), **live_options(pilot))
+    (report,) = run_live(
+        inputs[0], inputs[1], Path("out"), oracle=oracle, **live_options(pilot)
+    )
     assert sandbox.terminated and factory.call_count == 1
     with wave.open(io.BytesIO(sandbox.files[CLIP_PATH])) as f:
-        assert f.getnframes() == 8
+        assert f.getnframes() == (16 if oracle else 8)
     assert len(transport.bodies) == 3
     assert [b["max_output_tokens"] for b in transport.bodies] == [2000, 4000, 4000]
-    _, c, b = transport.bodies
+    planner, c, b = transport.bodies
+    packet = json.loads(planner["input"][0]["content"][1]["text"])
+    (clip,) = load_clips(*inputs[:2])
+    if oracle:
+        assert packet.pop("required_window") == {"start": 0, "end": 1}
+        assert report.oracle_diagnostic is not None
+        assert report.oracle_diagnostic.kind == TargetKind.TRIAD_DISAGREEMENT
+        assert (inputs[2] / report.id / "oracle-scores.json").exists()
+        assert not (inputs[2] / report.id / "scores.json").exists()
+        assert "triad_disagreement" not in str(transport.bodies)
+    else:
+        assert report.oracle_diagnostic is None
+        assert "required_window" not in packet
+    assert packet == clip.packet.model_dump(mode="json")
     assert c["instructions"] == b["instructions"]
     assert c["input"][0]["content"][0] == b["input"][0]["content"][0]
     left, right = [
@@ -181,13 +200,14 @@ def test_bad_pair_before_output(inputs, key, value):
     assert not output.exists()
 
 
-def test_holdout(inputs):
+@pytest.mark.parametrize("oracle", [False, True])
+def test_holdout(inputs, oracle):
     path = inputs[1][0] / "manifest.json"
     doc = json.loads(path.read_bytes())
     doc["cases"][0]["split"] = "held_out"
     path.write_text(json.dumps(doc))
     with pytest.raises(ValueError, match="development"):
-        run_offline(*inputs)
+        run_offline(*inputs, oracle=oracle)
 
 
 @pytest.mark.parametrize("start,end", [(0, 2.01), (0.5, 0.5), (2, 3.1)])
@@ -205,7 +225,8 @@ def test_invalid_coverage(inputs):
     assert parse_review(clip, CHECK, json.dumps(data)).decision == Decision.INVALID
 
 
-def test_note_repair_and_outside_guard(inputs, monkeypatch):
+@pytest.fixture
+def note_inputs(inputs):
     path, datasets, out = inputs
     (pair,) = json.loads(path.read_bytes())
     program_file = path.parent / "program/program.json"
@@ -241,6 +262,50 @@ def test_note_repair_and_outside_guard(inputs, monkeypatch):
     pair["draft_sha256"] = sha256(data)
     pair["review_order"] = ["B", "C"]
     path.write_text(json.dumps([pair]))
+    return inputs, draft, first, second
+
+
+def test_note_oracle_ignores_censored_and_explained_events(note_inputs):
+    (path, datasets, _), _, _, _ = note_inputs
+    (clip,) = load_clips(path, datasets)
+    first, second = clip.reference.events
+    censored = tuple(
+        e.model_copy(
+            update={
+                "start": 0.0,
+                "source_start": 0.5,
+                "source_end": 1 + e.end,
+                "onset_censored": True,
+            }
+        )
+        for e in (first, second)
+    )
+    explained = clip.reference.model_copy(
+        update={"crop_start_s": 1.0, "events": censored}
+    )
+    assert locate(replace(clip, reference=explained)) is None
+    extra = explained.model_copy(update={"events": censored[1:]})
+    target = locate(replace(clip, reference=extra))
+    assert target is not None and target.kind == TargetKind.EXTRA_ONSET
+
+
+def test_note_oracle_packet(note_inputs):
+    (path, datasets, out), draft, _, _ = note_inputs
+    (clip,) = load_clips(path, datasets)
+    target = locate(clip)
+    assert target is not None and target.kind == TargetKind.MISSED_ONSET
+    (diagnostic,) = run_offline(path, datasets, out.parent / "oracle", oracle=True)
+    assert diagnostic.oracle_diagnostic == target
+    request = json.loads(
+        (out.parent / "oracle" / clip.job.id / "input-1.json").read_bytes()
+    )
+    assert request["packet"]["draft"] == draft
+    assert request["packet"].pop("required_window") == {"start": 0, "end": 1}
+    assert request["packet"] == clip.packet.model_dump(mode="json")
+
+
+def test_note_repair_and_outside_guard(note_inputs, monkeypatch):
+    (path, datasets, out), draft, first, second = note_inputs
     replies = RecordingTransport(
         [
             _reply(text=t)
@@ -285,3 +350,45 @@ def test_route_drift_before_dispatch(inputs, pilot):
     with pytest.raises(ValueError, match="route differs"):
         run_live(*inputs, **opts)
     assert not inputs[2].exists()
+
+
+@pytest.mark.parametrize(
+    "time,duration,start,end",
+    [(0.02, 10, 0, 2), (3.455, 10, 2, 4), (9.9, 10, 8, 10), (0.1, 0.5, 0, 0.5)],
+)
+def test_coarse_oracle_window(time, duration, start, end):
+    assert window_at(time, duration) == Window(start=start, end=end)
+
+
+def test_oracle_refuses_changed_passage(inputs, pilot, monkeypatch):
+    factory = MagicMock()
+    monkeypatch.setattr(runtime.ModalSandbox, "create", factory)
+    transport = RecordingTransport([_reply(text=CHECK.model_dump_json())])
+    monkeypatch.setattr(
+        runtime, "send_request", lambda body, timeout, archive: transport(body, timeout)
+    )
+    with pytest.raises(ValueError, match="required oracle window"):
+        run_live(*inputs, oracle=True, **live_options(pilot))
+    factory.assert_not_called()
+    assert len(transport.bodies) == 1
+    assert not list(inputs[2].glob("*/input-2.json"))
+
+
+def test_oracle_skips_clean_draft_without_dispatch(inputs, pilot, monkeypatch):
+    path, datasets, out = inputs
+    manifest = datasets[0] / "manifest.json"
+    data = json.loads(manifest.read_bytes())
+    ref = data["cases"][0]["references"][0]
+    file = datasets[0] / ref["path"]
+    file.write_bytes(file.read_bytes().replace(b"A:maj", b"B:maj"))
+    ref["sha256"] = sha256(file.read_bytes())
+    manifest.write_text(json.dumps(data))
+    transport = MagicMock()
+    factory = MagicMock()
+    monkeypatch.setattr(runtime, "send_request", transport)
+    monkeypatch.setattr(runtime.ModalSandbox, "create", factory)
+    assert run_live(path, datasets, out, oracle=True, **live_options(pilot)) == []
+    transport.assert_not_called()
+    factory.assert_not_called()
+    assert len(list(out.glob("*/oracle-skip.json"))) == 1
+    assert not list(out.glob("*/input-1.json"))

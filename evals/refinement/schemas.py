@@ -2,7 +2,7 @@ from typing import Literal
 
 from pydantic import Field
 
-from evals.refinement.enums import Arm, Decision
+from evals.refinement.enums import Arm, Decision, TargetKind
 from evals.schemas import SHA256, NonEmptyString
 from runner.enums import TranscriptionTask
 from runner.schemas import ChordPrediction, ModelUsage, NotesPrediction, SchemaModel
@@ -18,9 +18,17 @@ class Pair(SchemaModel):
     review_order: tuple[Arm, Arm]
 
 
-class Plan(SchemaModel):
+class Window(SchemaModel):
     start: float = Field(ge=0)
     end: float = Field(gt=0)
+
+
+class Target(SchemaModel):
+    kind: TargetKind
+    window: Window
+
+
+class Plan(Window):
     alternatives: NonEmptyString
     test: NonEmptyString
     code: str = Field(min_length=1, max_length=16000)
@@ -30,6 +38,7 @@ class Packet(SchemaModel):
     duration_s: float
     draft: ChordPrediction | NotesPrediction
     observations: tuple[str, ...]
+    required_window: Window | None = Field(default=None, exclude_if=lambda v: v is None)
     plan: Plan | None = None
     measurement: str | None = None
 
@@ -79,6 +88,9 @@ class Comparison(SchemaModel):
 
 
 class Report(SchemaModel):
+    oracle_diagnostic: Target | None = Field(
+        default=None, exclude_if=lambda v: v is None
+    )
     id: str
     task: TranscriptionTask
     draft: dict[str, float]

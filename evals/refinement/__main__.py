@@ -16,8 +16,17 @@ def main() -> None:
         type=Path,
         help="Development directories containing manifest.json",
     )
+    parser.add_argument(
+        "--oracle",
+        action="store_true",
+        help="Development diagnostic only. Fix the passage using draft scoring and skip clips without primary errors.",
+    )
     args = parser.parse_args()
-    reports = run_offline(args.pairs, args.datasets, args.output)
+    reports = run_offline(args.pairs, args.datasets, args.output, oracle=args.oracle)
+    if args.oracle:
+        print(
+            f"Oracle diagnostic only, {len(list(args.output.glob('*/oracle-skip.json')))} skipped"
+        )
     print(
         f"Offline rehearsal: {len(reports)} pairs, {2 * len(reports)} reviews, no provider or sandbox calls"
     )

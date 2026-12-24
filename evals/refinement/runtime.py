@@ -24,10 +24,11 @@ class Runtime(Protocol):
 
 class Offline:
     def respond(self, call: Call, number: int) -> TranscriptionTurn:
+        window = call.packet.required_window
         text = (
             Plan(
-                start=0,
-                end=min(1.0, call.packet.duration_s),
+                start=window.start if window else 0,
+                end=window.end if window else min(1.0, call.packet.duration_s),
                 alternatives="original or revised",
                 test="offline placeholder",
                 code="print(0)",
@@ -46,6 +47,7 @@ class Live:
     attempt: Path
     clip: Clip
     route: ModelRoute
+    oracle: bool = False
 
     def request(
         self, prompt: str, audio: bytes | None, sandbox_audio: bytes | None = None
@@ -54,8 +56,11 @@ class Live:
             raise ValueError(
                 "refinement requires spending guard and sandbox permission"
             )
+        identity = self.clip.pair.model_dump_json()
+        if self.oracle:
+            identity = "oracle:" + identity
         return TrialRequest(
-            trial_id=sha256(self.clip.pair.model_dump_json().encode()),
+            trial_id=sha256(identity.encode()),
             job=self.clip.job,
             audio=audio,
             sandbox_audio=sandbox_audio,
