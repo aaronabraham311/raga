@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from scipy.io import wavfile
 
+from runner.arrangement.errors import IncompleteModelResponse
 from runner.arrangement.model import Budget, OpenRouterPythonModel, RequestNotDispatched
 from runner.arrangement.narration import Narrator
 from runner.arrangement.schemas import (
@@ -87,6 +88,37 @@ def test_provider_failure_stops_requests_but_keeps_error_updates():
         assert len(calls) == 1
         assert [message.turn for message in messages] == [1, 2]
         assert all(message.error for message in messages)
+    finally:
+        narrator.close()
+
+
+def test_incomplete_narration_does_not_stop_later_updates():
+    complete = threading.Event()
+    messages = []
+    replies = iter(
+        [
+            IncompleteModelResponse("first", "incomplete", "max_output_tokens"),
+            "Checking timing.",
+        ]
+    )
+
+    def request(*args):
+        reply = next(replies)
+        if isinstance(reply, BaseException):
+            raise reply
+        return reply, "receipt"
+
+    def publish(message):
+        messages.append(message)
+        complete.set()
+
+    narrator = Narrator(request, publish, lambda: False)
+    try:
+        narrator.submit(ActionObservation(turn=1, code="pass", output=""))
+        narrator.submit(ActionObservation(turn=2, code="pass", output=""))
+        assert complete.wait(5)
+        assert [message.turn for message in messages] == [2]
+        assert not narrator.stopped.is_set()
     finally:
         narrator.close()
 

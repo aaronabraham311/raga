@@ -8,6 +8,7 @@ import pytest
 from pydantic import ValidationError
 
 from runner import arranger
+from runner.arrangement.errors import IncompleteModelResponse
 from runner.arrangement.model import Budget, OpenRouterPythonModel
 from runner.arrangement.schemas import (
     ArrangementConfig,
@@ -230,15 +231,29 @@ def test_verified_routes_are_applied_to_actual_provider_request(tmp_path):
     assert body["provider"]["ignore"] == ["provider/region/short"]
 
 
-def test_incomplete_is_charged_but_not_executable(tmp_path):
-    transport = Transport(response(status="incomplete"))
+@pytest.mark.parametrize("reason", ["max_output_tokens", "content_filter", None])
+def test_incomplete_is_charged_but_not_executable(tmp_path, reason):
+    payload = response(status="incomplete")
+    if reason is not None:
+        payload["incomplete_details"] = dict(reason=reason, provider_detail="retained")
+    transport = Transport(payload)
     budget, adapter = model(tmp_path, transport)
-    assert adapter("Synthetic", None, 16384) == ("", "job-test-00")
+    with pytest.raises(IncompleteModelResponse) as error:
+        adapter("Synthetic", None, 16384)
+    assert error.value.receipt_id == "job-test-00"
+    assert "No Python code from this response was executed" in str(error.value)
+    if reason == "max_output_tokens":
+        assert "output-token limit" in str(error.value)
+    else:
+        assert "output-token limit" not in str(error.value)
     assert budget.total() == 0.02
     record = json.loads((tmp_path / "attempt/requests/job-test-00.json").read_text())
+    assert record["state"] == "completed"
     assert record["response_status"] == "incomplete" and record["reply"].startswith(
         "```python"
     )
+    if reason is not None:
+        assert record["incomplete_details"] == payload["incomplete_details"]
 
 
 def test_missing_cost_uses_generation_receipt(tmp_path):
@@ -336,6 +351,98 @@ def test_application_job_composes_adapter_and_engine(tmp_path, monkeypatch, cap)
     assert status["status"] == "complete" and status["actions"] == 1
     assert sandbox.terminated and budget.total() == 0.02
     assert (tmp_path / "attempt/result/guitar.wav").read_bytes().startswith(b"RIFF")
+
+
+def test_application_recovers_truncation_with_same_audio_without_executing_partial_code(
+    tmp_path, monkeypatch
+):
+    payloads = []
+    for code, status in [
+        ("listen('song.wav', 0, 1)", "completed"),
+        ("raise RuntimeError('unfinished')", "incomplete"),
+        ("submit('unfinished.json')", "incomplete"),
+        ("submit('part.json')", "completed"),
+    ]:
+        payload = response(status=status)
+        payload["output"][0]["content"][0]["text"] = f"```python\n{code}\n```"
+        if status == "incomplete":
+            payload["incomplete_details"] = dict(reason="max_output_tokens")
+        payloads.append(payload)
+
+    class SequenceTransport(Transport):
+        def __call__(self, path, body=None, **kwargs):
+            if path == "responses":
+                self.response_value = payloads.pop(0)
+            return super().__call__(path, body, **kwargs)
+
+    class Sandbox:
+        sandbox_id = "synthetic"
+        image_revision = "synthetic-image"
+        terminated = False
+
+        def upload(self, *args):
+            pass
+
+        def terminate(self):
+            self.terminated = True
+
+    sandbox = Sandbox()
+    executed = []
+    packet = synthetic_wav()
+
+    class Studio:
+        def __init__(self, remote):
+            assert remote is sandbox
+
+        def prepare(self):
+            pass
+
+        def execute(self, code):
+            executed.append(code)
+            if code.startswith("listen("):
+                return 0, "source inspected", {"listen": ["song.wav", 0, 1]}
+            assert code == "submit('part.json')"
+            return 0, "", {"submit": "part.json"}
+
+        def artifact(self, path, *, playback=None):
+            if playback is not None:
+                return packet
+            return json.dumps(
+                dict(
+                    capo=0,
+                    guide="Synthetic",
+                    measures=[dict(start=0, end=1, numerator=4, denominator=4)],
+                    events=[[0, 1, 0, 0.2, 0.5]],
+                )
+            ).encode()
+
+    transport = SequenceTransport(None)
+    budget, adapter = model(tmp_path, transport)
+    monkeypatch.setattr(arranger, "ModalStudio", Studio)
+    result = arranger.run_arrangement(
+        synthetic_wav(),
+        "test/selected",
+        tmp_path / "attempt",
+        adapter,
+        config=ArrangementConfig(max_actions=4),
+        create_sandbox=lambda: sandbox,
+    )
+    bodies = [body for path, body in transport.calls if path == "responses"]
+    assert len(bodies) == result["actions"] == 4
+    assert executed == ["listen('song.wav', 0, 1)", "submit('part.json')"]
+    assert budget.total() == pytest.approx(0.08) and sandbox.terminated
+    assert all(body["max_output_tokens"] == 16384 for body in bodies)
+    assert all(
+        bodies[1]["input"][0]["content"][0] == body["input"][0]["content"][0]
+        for body in bodies[2:]
+    )
+    for body in bodies[2:]:
+        text = body["input"][0]["content"][-1]["text"]
+        assert "output-token limit" in text and "Empty response" not in text
+        assert "Existing Python variables and files are unchanged" in text
+    history = json.loads((tmp_path / "attempt/history.json").read_text())
+    assert all(row["response_incomplete"] and row["code"] == "" for row in history[1:3])
+    assert history[-1]["submitted"] == "part.json"
 
 
 def test_request_prefix_cannot_escape_trusted_attempt(tmp_path):
