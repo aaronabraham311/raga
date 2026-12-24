@@ -6,6 +6,7 @@ from modal.stream_type import StreamType
 
 from runner.sandbox import MAX_READ_BYTES
 
+SANDBOX_APP = "raga-sandboxes"
 CPU_LIMIT = 2.0
 MEMORY_LIMIT_MIB = 2048
 LIFETIME_SECONDS = 300
@@ -46,8 +47,9 @@ class ModalSandbox:
         include_soundfile: bool = False,
         lifetime_seconds: int = LIFETIME_SECONDS,
         cpu_limit: float = CPU_LIMIT,
+        tags: dict[str, str] | None = None,
     ) -> ModalSandbox:
-        app = modal.App.lookup("raga-sandboxes", create_if_missing=True)
+        app = modal.App.lookup(SANDBOX_APP, create_if_missing=True)
         packages = ["numpy==2.5.5", "scipy==1.18.1"]
         if include_soundfile:
             packages.append("soundfile==0.14.0")
@@ -82,6 +84,7 @@ class ModalSandbox:
         sandbox = modal.Sandbox.create(
             *entrypoint,
             app=app,
+            tags=tags,
             image=image,
             cpu=(cpu_limit, cpu_limit),
             memory=(memory_limit_mib, memory_limit_mib),

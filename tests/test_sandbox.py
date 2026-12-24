@@ -113,6 +113,7 @@ def test_modal_sandbox_uses_hard_limits_and_isolation(include_soundfile):
             "sleep",
             "infinity",
             app=lookup.return_value,
+            tags=None,
             image=built_image,
             cpu=(2.0, 2.0),
             memory=(2048, 2048),

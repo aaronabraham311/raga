@@ -15,6 +15,7 @@ from evals.registry import ExperimentRegistry
 from evals.schemas import TrialRequest
 from evals.spending.authority import BudgetAuthority
 from evals.spending.enums import ExpenseKind, ReservationStatus, SpendingStop
+from evals.spending.modal_costs import experiment_tag
 from evals.spending.parsers import (
     parse_spending_policy,
     parse_spending_state,
@@ -726,8 +727,19 @@ class QueueSpendingGuard:
 
 @dataclass
 class SandboxAllowance:
+    trial_id: str
+    experiment_id: str | None
     guard: QueueSpendingGuard | None = None
     identity: str | None = None
+
+    @property
+    def tags(self) -> dict[str, str]:
+        tags = {"trial_id": self.trial_id}
+        if self.experiment_id:
+            tags["experiment_id"] = experiment_tag(self.experiment_id)
+        if self.identity:
+            tags["reservation_id"] = self.identity
+        return tags
 
     def created(self, sandbox_id: str) -> None:
         if self.guard is not None and self.identity is not None:
@@ -739,7 +751,10 @@ def sandbox_allowance(
     request: TrialRequest, attempt: Path
 ) -> Generator[SandboxAllowance]:
     active = ACTIVE_SPENDING.get()
-    allowance = SandboxAllowance()
+    allowance = SandboxAllowance(
+        trial_id=request.trial_id,
+        experiment_id=active.experiment_id if active else request.experiment_id,
+    )
     if active is not None:
         allowance.guard = active.guard
         allowance.identity = active.guard.start_sandbox(

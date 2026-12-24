@@ -399,7 +399,6 @@ class TranscriptionExecutor:
             raise ValueError("native and sandbox audio must match")
         if request.sandbox_audio is None:
             raise ValueError("agent condition requires audio")
-        factory = self.create_sandbox or self._sandbox_factory(request)
         program_path = trace.path / "program"
         program = start_program(program_path, request) if autonomous else None
         started = time.monotonic() if autonomous else None
@@ -407,7 +406,12 @@ class TranscriptionExecutor:
         try:
             with (
                 sandbox_allowance(request, trace.path) as allowance,
-                open_clip(factory, request.sandbox_audio, trace=trace) as sandbox,
+                open_clip(
+                    self.create_sandbox
+                    or self._sandbox_factory(request, allowance.tags),
+                    request.sandbox_audio,
+                    trace=trace,
+                ) as sandbox,
             ):
                 allowance.created(sandbox.sandbox_id)
                 result = self._loop(
@@ -430,7 +434,9 @@ class TranscriptionExecutor:
         return result
 
     @staticmethod
-    def _sandbox_factory(request: TrialRequest) -> Callable[[], Sandbox]:
+    def _sandbox_factory(
+        request: TrialRequest, tags: dict[str, str]
+    ) -> Callable[[], Sandbox]:
         options = (
             {"persistent_python": True, "include_soundfile": True}
             if request.mode == TranscriptionMode.AUTONOMOUS
@@ -438,6 +444,7 @@ class TranscriptionExecutor:
         )
         return partial(
             ModalSandbox.create,
+            tags=tags,
             lifetime_seconds=max(1, int(request.route.wall_time_s)),
             command_timeout_seconds=min(60, max(1, int(request.route.wall_time_s))),
             **options,

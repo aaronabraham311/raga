@@ -17,6 +17,7 @@ from evals.experiment import run_experiment
 from evals.experiment_plan import create_experiment_plan, trial_ledger
 from evals.parsers import parse_direct_revision
 from evals.schemas import ModelRoute, SharedTrialTrace
+from evals.spending.guard import sandbox_allowance
 from evals.transcription import (
     CANDIDATE_PATH,
     EXCERPT_PATH,
@@ -1197,15 +1198,20 @@ def test_prediction_example(transcription_plan, mode, task):
         parse_prediction(job, json.dumps(missing_task))
 
 
-def test_autonomous_default_factory_uses_clean_persistent_modal(transcription_plan):
+def test_autonomous_default_factory_uses_clean_persistent_modal(
+    transcription_plan, tmp_path
+):
     from evals.experiment import _request
     from evals.experiment_plan import trial_ledger
 
     plan = _single(transcription_plan, mode=TranscriptionMode.AUTONOMOUS)
     request = _request(trial_ledger(plan)[0], plan.clips[0], plan)
-    factory = TranscriptionExecutor._sandbox_factory(request)
+    assert "experiment_id" not in request.model_dump()
+    with sandbox_allowance(request, tmp_path) as allowance:
+        factory = TranscriptionExecutor._sandbox_factory(request, allowance.tags)
     assert isinstance(factory, partial)
     assert factory.keywords == {
+        "tags": {"trial_id": request.trial_id, "experiment_id": plan.experiment_id},
         "persistent_python": True,
         "include_soundfile": True,
         "lifetime_seconds": 300,

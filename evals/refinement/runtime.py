@@ -86,16 +86,16 @@ class Live:
 
     def measure(self, wav: bytes, code: str) -> Measurement:
         request = self.request(code, None, wav)
-        create = partial(
-            ModalSandbox.create,
-            persistent_python=True,
-            include_soundfile=True,
-            lifetime_seconds=int(self.route.wall_time_s),
-        )
         with (
             sandbox_allowance(request, self.attempt) as allowance,
             open_clip(
-                create,
+                partial(
+                    ModalSandbox.create,
+                    persistent_python=True,
+                    include_soundfile=True,
+                    lifetime_seconds=int(self.route.wall_time_s),
+                    tags=allowance.tags,
+                ),
                 wav,
                 on_created=lambda sandbox: allowance.created(sandbox.sandbox_id),
             ) as sandbox,
