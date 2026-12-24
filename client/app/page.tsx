@@ -333,12 +333,10 @@ export default function Studio() {
                 <span className="jobs-count">{activeJobs}</span>
               )}
             </a>
-            {!match && (
-              <button className="primary" onClick={() => modal(true)}>
-                <Plus />
-                Import song
-              </button>
-            )}
+            <button className="primary" onClick={() => modal(true)}>
+              <Plus />
+              Import song
+            </button>
           </nav>
         </div>
       </header>
