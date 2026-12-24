@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { ArrowRight, AudioLines, Check, CircleAlert } from "lucide-react";
 import { time, type Job, type JobSummary, type useJobs } from "./api";
 import { Loading } from "./components";
 import { description, guidance } from "./job";
@@ -13,6 +14,63 @@ const filters: { label: string; statuses: Job["status"][] }[] = [
   { label: "Interrupted", statuses: ["interrupted"] },
   { label: "Cancelled", statuses: ["cancelled"] },
 ];
+
+export function SongJob({
+  job,
+  hasArrangement,
+}: {
+  job: JobSummary;
+  hasArrangement: boolean;
+}) {
+  const active = isActive(job);
+  const step = job.activity?.at(-1);
+  const ready = job.status === "completed" && !!job.song_version_id;
+  const Icon = active ? AudioLines : ready ? Check : CircleAlert;
+  return (
+    <section className="song-job" aria-label="Arrangement job">
+      <Icon aria-hidden="true" />
+      <div className="song-job-copy">
+        <div className="song-job-heading">
+          <h2>
+            {active
+              ? hasArrangement
+                ? "Creating a new arrangement"
+                : "Creating your first arrangement"
+              : ready
+                ? "Your new arrangement is ready"
+                : guidance[job.status]}
+          </h2>
+          <span className="job-badge" data-status={job.status}>
+            {job.status}
+          </span>
+        </div>
+        <p role="status">
+          {active && job.cancel_requested
+            ? "Stopping at the next safe point"
+            : active
+              ? step
+                ? description(step)
+                : guidance[job.status]
+              : ready
+                ? "Open it when you’re ready to switch."
+                : "View the job for details."}
+        </p>
+        {hasArrangement && <p>You can keep using this arrangement.</p>}
+      </div>
+      <a
+        className={hasArrangement ? "outline-btn" : "primary"}
+        href={
+          ready
+            ? "#song/" + job.song_id + "/" + job.song_version_id
+            : "#job/" + job.id
+        }
+      >
+        {ready ? "Open arrangement" : "View job"}
+        <ArrowRight />
+      </a>
+    </section>
+  );
+}
 
 export function JobsTable({
   jobs,
