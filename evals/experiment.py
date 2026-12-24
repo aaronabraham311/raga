@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Protocol
 from uuid import uuid4
 
+from evals.analysis.index import index_run
 from evals.enums import ExecutionKind, ExperimentMode, ExperimentStop, TrialStatus
 from evals.experiment_plan import sha256, trial_ledger, validate_experiment
 from evals.manifest import prepare_job
@@ -369,6 +370,7 @@ def _save_report(
         trials=tuple(reports),
     )
     _atomic_private(root / "report.json", report.model_dump_json(indent=2))
+    index_run(root)
     return report
 
 
