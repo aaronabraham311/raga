@@ -12,6 +12,7 @@ from pathlib import Path
 from statistics import mean
 from uuid import uuid4
 
+from evals.analysis.index import index_run
 from evals.enums import DatasetSplit
 from evals.manifest import prepare_job, validate_manifest
 from evals.parsers import parse_batch_plan, parse_manifest
@@ -285,6 +286,7 @@ def _save_report(root: Path, report: dict) -> None:
             temporary, json.dumps(report, indent=2, sort_keys=True) + "\n"
         )
         os.replace(temporary, root / "report.json")
+        index_run(root)
     finally:
         temporary.unlink(missing_ok=True)
 

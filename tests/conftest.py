@@ -14,6 +14,7 @@ from evals.schemas import ModelRoute
 @pytest.fixture(autouse=True)
 def experiment_registry(tmp_path, monkeypatch):
     monkeypatch.setenv("RAGA_EXPERIMENT_REGISTRY", str(tmp_path / "registry"))
+    monkeypatch.setenv("RAGA_ANALYSIS_DATABASE", str(tmp_path / "analysis.sqlite3"))
 
 
 @pytest.fixture
