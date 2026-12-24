@@ -81,6 +81,7 @@ def _request(
     route = next(item for item in plan.routes if item.model == trial.model)
     evidence_audio = _mute(wav) if prompt.mute_audio else wav
     return TrialRequest(
+        experiment_id=trial.experiment_id,
         trial_id=trial.id,
         job=job,
         audio=evidence_audio if prompt.include_audio else None,

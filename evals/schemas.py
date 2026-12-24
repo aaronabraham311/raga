@@ -360,6 +360,7 @@ class ExperimentTrial(SchemaModel):
 
 
 class TrialRequest(SchemaModel):
+    experiment_id: NonEmptyString | None = Field(default=None, exclude=True)
     trial_id: SHA256
     job: TranscriptionJob
     audio: bytes | None
