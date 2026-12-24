@@ -5,7 +5,7 @@ import subprocess
 import sys
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, call
 
 import pytest
 from spending_helpers import SyntheticAuthority, policy_for
@@ -235,6 +235,64 @@ def test_every_model_turn_reserves_separately(transcription_plan, tmp_path):
     assert len(transport.bodies) == 1
     assert report.stop_reason == ExperimentStop.BUDGET_LIMIT
     assert sum(r.known_model_cost_usd for r in report.experiments) == 0.004
+
+
+def test_tagged_sandboxes_share_app_across_queue_resume(
+    transcription_plan, tmp_path, monkeypatch
+):
+    config, plans = queue_fixture(
+        tmp_path, transcription_plan, mode=TranscriptionMode.AUTONOMOUS
+    )
+    root = tmp_path / "queue"
+    lookup = MagicMock()
+    image = MagicMock()
+    image.return_value.uv_pip_install.return_value.object_id = "im-tagged"
+    sandboxes = [MagicMock(object_id=f"sb-{n}") for n in range(2)]
+    for sandbox in sandboxes:
+        sandbox.exec.return_value.stdout = [_json_prediction().encode()]
+        sandbox.exec.return_value.wait.return_value = 0
+    create = MagicMock(side_effect=sandboxes)
+    monkeypatch.setattr("runner.modal_sandbox.modal.App.lookup", lookup)
+    monkeypatch.setattr("runner.modal_sandbox.modal.Image.debian_slim", image)
+    monkeypatch.setattr("runner.modal_sandbox.modal.Sandbox.create", create)
+    transport = RecordingTransport([_reply(action={"name": "submit"}) for _ in plans])
+    policy = policy_for(plans, total="1", sandbox="1")
+    execute(config, root, plans, policy=policy, transport=transport, max_trials=1)
+    report = execute(config, root, plans, policy=policy, transport=transport)
+    assert all(x.complete == 1 for x in report.experiments)
+    assert len(transport.bodies) == create.call_count == 2
+    assert lookup.call_args_list == [call("raga-sandboxes", create_if_missing=True)] * 2
+    reservations = {
+        r.sandbox_id: r
+        for r in state(root).reservations
+        if r.kind == ExpenseKind.SANDBOX
+    }
+    assert set(reservations) == {"sb-0", "sb-1"}
+    for plan, remote, created in zip(
+        plans, sandboxes, create.call_args_list, strict=True
+    ):
+        entry = reservations[remote.object_id]
+        assert entry.status == ReservationStatus.SETTLED
+        assert created.kwargs["app"] is lookup.return_value
+        assert created.kwargs["block_network"] is True
+        assert created.kwargs["tags"] == {
+            "experiment_id": plan.experiment_id,
+            "trial_id": trial_ledger(plan)[0].id,
+            "reservation_id": entry.id,
+        }
+        assert entry.id not in str(transport.bodies)
+        remote.terminate.assert_called_once_with(wait=True)
+
+
+def test_direct_queue_never_looks_up_app(transcription_plan, tmp_path, monkeypatch):
+    config, plans = queue_fixture(tmp_path, transcription_plan)
+    lookup = MagicMock()
+    monkeypatch.setattr("runner.modal_sandbox.modal.App.lookup", lookup)
+    report = execute(
+        config, tmp_path / "queue", plans, policy=policy_for(plans, total="1")
+    )
+    assert all(x.complete == 1 for x in report.experiments)
+    lookup.assert_not_called()
 
 
 def test_sandbox_needs_separate_allowance_before_creation(transcription_plan, tmp_path):
