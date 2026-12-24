@@ -4,6 +4,7 @@ import wave
 from pathlib import Path
 from time import monotonic
 
+from evals.analysis.index import index_run
 from evals.experiment_plan import sha256
 from evals.manifest import prepare_audio
 from evals.persistence import save_private
@@ -138,6 +139,7 @@ def run_pair(
     if target:
         report = report.model_copy(update={"oracle_diagnostic": target})
     save(folder / ("oracle-scores.json" if target else "scores.json"), report)
+    index_run(folder.parent)
     return report
 
 
