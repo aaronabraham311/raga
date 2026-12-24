@@ -152,6 +152,12 @@ class RequestUsage(UsageFields):
     is_byok: bool | None = None
 
 
+class IncompleteResponseDetails(BaseModel):
+    model_config = ConfigDict(strict=True, extra="allow", frozen=True)
+
+    reason: str | None = None
+
+
 class RequestReceipt(BaseModel):
     model_config = ConfigDict(
         strict=True, extra="forbid", validate_assignment=True, allow_inf_nan=False
@@ -168,6 +174,7 @@ class RequestReceipt(BaseModel):
     cost: float | None = Field(default=None, ge=0)
     generation: str | None = None
     response_status: str | None = None
+    incomplete_details: IncompleteResponseDetails | None = None
     actual_model: str | None = None
     usage: RequestUsage | None = None
     reply: str | None = None

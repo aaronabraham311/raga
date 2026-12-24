@@ -10,6 +10,7 @@ from dataclasses import asdict
 from pathlib import Path
 
 from runner.arrangement.audio import prepared_metadata
+from runner.arrangement.errors import IncompleteModelResponse
 from runner.arrangement.parsers import python_program
 from runner.arrangement.performance import publish_result
 from runner.arrangement.prompts import clean, prompt
@@ -307,7 +308,14 @@ def run_arrangement(
                     turn + 1,
                     packet,
                 )
-                raw, receipt = request(instructions, packet, config.max_output_tokens)
+                incomplete = None
+                try:
+                    raw, receipt = request(
+                        instructions, packet, config.max_output_tokens
+                    )
+                except IncompleteModelResponse as exc:
+                    incomplete = exc
+                    raw, receipt = "", exc.receipt_id
                 _check_cancelled(cancelled)
                 code = python_program(raw)
                 record = dict(
@@ -320,6 +328,9 @@ def run_arrangement(
                 )
                 accepted = None
                 try:
+                    if incomplete is not None:
+                        record["response_incomplete"] = True
+                        raise incomplete
                     if not code.strip():
                         raise ValueError(
                             "Empty response. Return one complete Python block"
