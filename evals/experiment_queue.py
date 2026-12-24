@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import nullcontext
 from decimal import Decimal
 from pathlib import Path
@@ -10,7 +11,7 @@ from evals.persistence import replace_private, save_private
 from evals.registry import ExperimentRegistry
 from evals.schemas import ExperimentQueue, QueueReport, QueueSnapshot
 from evals.spending.authority import BudgetAuthority
-from evals.spending.guard import QueueSpendingGuard
+from evals.spending.guard import MAX_OUTSTANDING_RECEIPTS, QueueSpendingGuard
 from evals.spending.schemas import SpendingPolicy
 from evals.transcription import TranscriptionExecutor
 
@@ -27,6 +28,7 @@ def run_queue(
     retry_failed: bool = False,
     spending_policy: SpendingPolicy | None = None,
     spending_authority: BudgetAuthority | None = None,
+    overlap_sandbox_billing: bool = False,
 ) -> QueueReport:
     if max_trials is not None and max_trials < 1:
         raise ValueError("max_trials must be positive")
@@ -67,7 +69,12 @@ def run_queue(
             raise ValueError("executor does not match frozen execution kind")
     snapshot = QueueSnapshot(v=1, config_sha256=sha256(raw), plans=plans)
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
-    with ExperimentRegistry() as registry:
+    with (
+        ExperimentRegistry() as registry,
+        ThreadPoolExecutor(max_workers=MAX_OUTSTANDING_RECEIPTS)
+        if overlap_sandbox_billing
+        else nullcontext() as receipt_pool,
+    ):
         frozen = root / "queue.json"
         try:
             save_private(frozen, snapshot.model_dump_json(indent=2))
@@ -83,6 +90,7 @@ def run_queue(
                 spending_policy,
                 spending_authority,
                 registry=registry,
+                receipt_pool=receipt_pool,
             )
             if mode == ExperimentMode.RUN
             and spending_policy is not None
@@ -168,6 +176,7 @@ def run_queue(
                 dispatched += reports[index].dispatched
                 reason = reports[index].stop_reason
                 if guard is not None:
+                    guard.collect_receipts()
                     reason = guard.stop_reason() or reason
                 report = QueueReport(
                     v=1, stop_reason=reason, experiments=tuple(reports)
@@ -177,6 +186,9 @@ def run_queue(
                 )
                 if reason != ExperimentStop.FINISHED:
                     break
+        if guard is not None:
+            guard.collect_receipts(drain=True)
+            reason = guard.stop_reason() or reason
         report = QueueReport(v=1, stop_reason=reason, experiments=tuple(reports))
         replace_private(root / "queue-report.json", report.model_dump_json(indent=2))
         return report

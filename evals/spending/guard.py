@@ -1,5 +1,6 @@
 import hashlib
 from collections.abc import Generator
+from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from contextvars import ContextVar
 from dataclasses import dataclass
@@ -28,7 +29,11 @@ from evals.spending.schemas import (
     SpendingTotals,
     VerifiedCharge,
 )
+from runner.enums import TraceEventKind
+from runner.parsers import parse_trace_events
 from runner.schemas import ModelUsage, TranscriptionTurn
+
+MAX_OUTSTANDING_RECEIPTS = 4
 
 
 class SpendingBlocked(Exception):
@@ -86,6 +91,7 @@ class QueueSpendingGuard:
         authority: BudgetAuthority,
         *,
         registry: ExperimentRegistry,
+        receipt_pool: ThreadPoolExecutor | None = None,
     ) -> None:
         if registry.lock is None:
             raise ValueError("spending requires the shared experiment registry lock")
@@ -94,6 +100,8 @@ class QueueSpendingGuard:
         self.policy = parse_spending_policy(policy.model_dump_json())
         self.authority = authority
         self.live_sandboxes: set[str] = set()
+        self.receipt_pool = receipt_pool
+        self.pending: dict[str, Future[VerifiedCharge | None]] = {}
         self.path = self.root / "spending-state.json"
         policy_path = self.root / "spending-policy.json"
         existing_policy = policy_path.exists()
@@ -218,10 +226,15 @@ class QueueSpendingGuard:
         return ExperimentStop.RECONCILIATION_REQUIRED
 
     def _ensure_resolved(self) -> None:
+        self.collect_receipts()
         if self.state.stop in (SpendingStop.ROUTE_CHANGED, SpendingStop.QUOTE_EXCEEDED):
             self._block(self.state.stop, self.state.message or "spending incident")
         if any(
-            e.status == ReservationStatus.DISPATCHED and e.id not in self.live_sandboxes
+            e.status == ReservationStatus.DISPATCHED
+            and not (
+                e.kind == ExpenseKind.SANDBOX
+                and (e.id in self.live_sandboxes or e.id in self.pending)
+            )
             for e in self.state.reservations
         ):
             self._block(
@@ -359,6 +372,8 @@ class QueueSpendingGuard:
             )
 
     def preflight(self, request: TrialRequest, experiment_id: str) -> None:
+        if len(self.pending) >= MAX_OUTSTANDING_RECEIPTS:
+            wait(self.pending.values(), return_when=FIRST_COMPLETED)
         self._ensure_resolved()
         quote = self._quote(ExpenseKind.MODEL, request)
         self._check(ExpenseKind.MODEL, experiment_id, quote)
@@ -504,6 +519,8 @@ class QueueSpendingGuard:
         self, request: TrialRequest, attempt: Path, experiment_id: str
     ) -> str:
         self._ensure_resolved()
+        if len(self.pending) + len(self.live_sandboxes) >= MAX_OUTSTANDING_RECEIPTS:
+            self._block(SpendingStop.LIMIT, "sandbox receipt window is full")
         quote = self._quote(ExpenseKind.SANDBOX, request)
         self._check(ExpenseKind.SANDBOX, experiment_id, quote)
         identity = self._identity(ExpenseKind.SANDBOX, attempt, None)
@@ -526,11 +543,51 @@ class QueueSpendingGuard:
         self._update(entry.model_copy(update={"sandbox_id": sandbox_id}))
 
     def finish_sandbox(self, identity: str) -> None:
+        live = identity in self.live_sandboxes
         self.live_sandboxes.discard(identity)
+        if self.receipt_pool is not None:
+            entry = next(e for e in self.state.reservations if e.id == identity)
+            if not self._confirmed_termination(entry):
+                self._stop(SpendingStop.UNKNOWN, "sandbox termination unconfirmed")
+                return
+            if live:
+                self.pending[identity] = self.receipt_pool.submit(
+                    self.authority.sandbox_receipt, identity
+                )
+                return
         try:
             receipt = self.authority.sandbox_receipt(identity)
         except Exception:
             receipt = None
+        self._settle_sandbox(identity, receipt)
+
+    def _confirmed_termination(self, entry: SpendingReservation) -> bool:
+        path = self.root / entry.attempt / "events.jsonl"
+        try:
+            events = parse_trace_events(path.read_text())
+        except OSError, ValueError:
+            return False
+        created = [e for e in events if e.kind == TraceEventKind.SANDBOX_CREATED]
+        closed = [e for e in events if e.kind == TraceEventKind.SANDBOX_TERMINATED]
+        return (
+            bool(entry.sandbox_id)
+            and len(created) == len(closed) == 1
+            and (created[0].text or "").startswith(f"sandbox={entry.sandbox_id} ")
+            and closed[0].text == "confirmed"
+        )
+
+    def collect_receipts(self, *, drain: bool = False) -> None:
+        for identity, future in tuple(self.pending.items()):
+            if not drain and not future.done():
+                continue
+            try:
+                receipt = future.result()
+            except Exception:
+                receipt = None
+            del self.pending[identity]
+            self._settle_sandbox(identity, receipt)
+
+    def _settle_sandbox(self, identity: str, receipt: VerifiedCharge | None) -> None:
         if receipt is None:
             self._stop(
                 SpendingStop.UNKNOWN,
