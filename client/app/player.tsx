@@ -20,10 +20,12 @@ export function Player({
   detail,
   version,
   action,
+  notice,
 }: {
   detail: Detail;
   version: Version;
   action: React.ReactNode;
+  notice?: React.ReactNode;
 }) {
   const [modal, show] = useState<"export" | "loop">();
   const audio = useAudio(version);
@@ -87,6 +89,7 @@ export function Player({
           </button>
         </div>
       </div>
+      {notice}
       <Stage
         key={version.id}
         version={version}

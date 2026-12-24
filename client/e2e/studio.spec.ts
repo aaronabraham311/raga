@@ -233,9 +233,17 @@ test("import a WAV, reject invalid audio and cancel a queued or running fixture 
   await active.getByRole("link", { name: /Studio Sketch/ }).click();
   await expect(page).toHaveURL(jobURL);
   await page.getByRole("link", { name: "Return to song" }).click();
-  await expect(
-    page.getByRole("region", { name: "Arrangement jobs" }),
-  ).toHaveCount(0);
+  const songJob = page.getByRole("region", {
+    name: "Arrangement job",
+    exact: true,
+  });
+  await expect(songJob).toContainText("Creating your first arrangement");
+  await expect(songJob.getByRole("link", { name: "View job" })).toHaveAttribute(
+    "href",
+    "#job/" + jobURL.split("#job/")[1],
+  );
+  await expect(page.getByText("Create your first arrangement.")).toHaveCount(0);
+  await expect(button(page, "New arrangement")).toHaveCount(0);
   await expect(
     page.getByRole("table", { name: "Jobs", exact: true }),
   ).toHaveCount(0);
@@ -249,6 +257,9 @@ test("import a WAV, reject invalid audio and cancel a queued or running fixture 
   expect((await fallback).ok()).toBeTruthy();
   await button(page, "Cancel job").click();
   await expect(page.getByText("cancelled", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: "Return to song" }).click();
+  await expect(songJob).toContainText("Arrangement cancelled");
+  await expect(button(page, "New arrangement")).toBeVisible();
   await page.getByRole("link", { name: /^Jobs/ }).click();
   await expect(
     page.getByRole("table", { name: "Jobs", exact: true }),
@@ -278,6 +289,9 @@ test("narrow player opens a completed fixture job and retains prior versions", a
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await openSong(page);
+  const previousVersion = await page
+    .getByLabel("Arrangement version")
+    .inputValue();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
   );
@@ -299,18 +313,28 @@ test("narrow player opens a completed fixture job and retains prior versions", a
     "text/event-stream",
   );
   await page.reload();
-  await page.getByRole("link", { name: /^Jobs/ }).click();
+  await page.getByRole("link", { name: "Return to song" }).click();
+  const songJob = page.getByRole("region", {
+    name: "Arrangement job",
+    exact: true,
+  });
+  await expect(songJob).toContainText("Creating a new arrangement");
+  await expect(songJob).toContainText("You can keep using this arrangement.");
+  await expect(button(page, "Play")).toBeEnabled();
+  await expect(page.getByLabel("Arrangement version")).toHaveValue(
+    previousVersion,
+  );
   await expect(
-    page.getByRole("table", { name: "Jobs", exact: true }),
-  ).toContainText("completed", { timeout: 15000 });
+    songJob.getByRole("link", { name: "Open arrangement" }),
+  ).toBeVisible({ timeout: 15000 });
+  await expect(
+    page.getByLabel("Arrangement version").locator("option"),
+  ).toHaveCount(2);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
   );
-  await page
-    .getByRole("table", { name: "Jobs", exact: true })
-    .getByRole("link", { name: /Dusk on the Ghats/ })
-    .click();
-  await page.getByText("Open arrangement").click();
+  await songJob.getByRole("link", { name: "Open arrangement" }).click();
+  await expect(songJob).toHaveCount(0);
   await expect(
     page.getByRole("table", { name: "Jobs", exact: true }),
   ).toHaveCount(0);

@@ -28,7 +28,7 @@ import { Cover } from "./cover";
 import { DeleteSong } from "./deletion";
 import { Generation, Import } from "./import";
 import { JobView } from "./job";
-import { isActive, JobsView } from "./jobs";
+import { isActive, JobsError, JobsView, SongJob } from "./jobs";
 import { Player } from "./player";
 
 function Library({
@@ -177,13 +177,15 @@ function SongView({
   const [deleting, showDeletion] = useState(false);
   const detail = request.data;
   const current = selected ?? detail?.versions.at(-1)?.id;
+  const latestJob = jobs.data?.find((job) => job.song_id === id);
+  const active = latestJob && isActive(latestJob);
   useEffect(() => {
     if (current && !selected)
       history.replaceState(history.state, "", "#song/" + id + "/" + current);
   }, [current, id, selected]);
   if (!detail) return <Loading {...request} />;
   const newArrangement =
-    config.models.length > 0 ? (
+    config.models.length > 0 && !active ? (
       <button className="outline-btn" onClick={() => generate(true)}>
         <Plus />
         New arrangement
@@ -203,14 +205,27 @@ function SongView({
       )}
     </>
   );
+  const hasArrangement =
+    !!current && detail.versions.some((v) => v.id === current);
+  const notice = (
+    <>
+      {jobs.error && <JobsError retry={jobs.retry} />}
+      {latestJob &&
+        (latestJob.status !== "completed" ||
+          latestJob.song_version_id !== current) && (
+          <SongJob job={latestJob} hasArrangement={hasArrangement} />
+        )}
+    </>
+  );
   return (
     <>
-      {current && detail.versions.some((v) => v.id === current) ? (
+      {hasArrangement ? (
         <Arrangement
           key={current}
-          id={current}
+          id={current!}
           detail={detail}
           action={action}
+          notice={<div className="wrap">{notice}</div>}
         />
       ) : (
         <div className="empty wrap">
@@ -221,13 +236,20 @@ function SongView({
               Open the latest version <ChevronRight />
             </a>
           ) : (
-            <p>
-              Source saved.{" "}
-              {newArrangement
-                ? "Create your first arrangement."
-                : "Arrangement generation is disabled on this server. Enable a generation model to turn this recording into a guitar part."}
-            </p>
+            !latestJob && (
+              <p>
+                Source saved.{" "}
+                {jobs.error
+                  ? "Job status is unavailable."
+                  : !jobs.data
+                    ? "Checking arrangement jobs…"
+                    : newArrangement
+                      ? "Create your first arrangement."
+                      : "Arrangement generation is disabled on this server. Enable a generation model to turn this recording into a guitar part."}
+              </p>
+            )
           )}
+          {notice}
           <div className="song-tools">{action}</div>
         </div>
       )}
@@ -264,16 +286,23 @@ function Arrangement({
   id,
   detail,
   action,
+  notice,
 }: {
   id: string;
   detail: Detail;
   action: React.ReactNode;
+  notice: React.ReactNode;
 }) {
   const request = useLoad(
     useCallback((signal: AbortSignal) => version(id, signal), [id]),
   );
   return request.data ? (
-    <Player detail={detail} version={request.data} action={action} />
+    <Player
+      detail={detail}
+      version={request.data}
+      action={action}
+      notice={notice}
+    />
   ) : (
     <Loading {...request} />
   );
