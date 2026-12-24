@@ -50,7 +50,19 @@ def test_captured_prompts_preserve_history_with_required_measures(case, tmp_path
     )
     assert "ordered, non-overlapping and within the recording" in measure_brief
     assert "do not substitute an arbitrary constant-tempo grid" in measure_brief
-    assert before + "\nRecording " + after == expected.replace(removed_offer, "", 1)
+    original = expected.replace(removed_offer, "", 1)
+    current = before + "\nRecording " + after
+    if case["history"]:
+        assert current.startswith(original.split("Session notes:\n", 1)[0])
+        assert current.endswith(
+            "Session continues at turn "
+            + original.rsplit("Session continues at turn ", 1)[1]
+        )
+        for row in case["history"]:
+            assert arranger.clean(row.get("code", "")) in current
+            assert arranger.clean(row.get("output", "")) in current
+    else:
+        assert current == original
     assert (hashlib.sha256(packet).hexdigest() if packet else None) == case[
         "attached_sha256"
     ]
@@ -81,18 +93,18 @@ def test_bounded_history_and_changed_playback(tmp_path):
     history: list[dict[str, Any]] = [
         dict(
             turn=i,
-            code="c" * 20000,
-            output="o" * 30000,
+            code="code line\n" * 2500,
+            output="result line\n" * 3000,
             action="run_python",
             note="note",
         )
         for i in range(10)
     ]
     text, packet = prompt(10, history, tmp_path)
-    assert packet is None and "[earlier material abbreviated]" in text
+    assert packet is None and "History shortened" in text
     assert len(text.encode()) < 48000
-    assert "Turn 6 code:" in text and "Turn 5 code:" not in text
-    assert "0 run_python note" in text
+    assert "Turn 9 code:" in text and "Turn 8 code:" not in text
+    assert "Middle of this turn omitted" in text
     history[-1].update(packet="changed", play=["song.wav", 0, 1])
     (tmp_path / "9.wav").write_bytes(b"changed")
     with pytest.raises(ValueError, match="Listening packet changed"):

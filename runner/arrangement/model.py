@@ -10,7 +10,9 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from runner.arrangement.errors import IncompleteModelResponse
 from runner.arrangement.schemas import (
+    IncompleteResponseDetails,
     MaxPrice,
     ModelConfig,
     ProviderRule,
@@ -283,6 +285,12 @@ class OpenRouterPythonModel:
                 receipt.cost = cost
                 receipt.generation = response.get("id") or receipt.generation
                 receipt.response_status = response.get("status")
+                if response.get("incomplete_details") is not None:
+                    receipt.incomplete_details = (
+                        IncompleteResponseDetails.model_validate(
+                            response["incomplete_details"]
+                        )
+                    )
                 receipt.usage = RequestUsage.model_validate(usage)
                 receipt.actual_model = response.get("model")
                 reply = "".join(
@@ -327,7 +335,17 @@ class OpenRouterPythonModel:
                     )
                 # Incomplete responses are retained and charged, but never executed.
                 receipt.state = RequestState.COMPLETED
-                return (reply if response.get("status") == "completed" else ""), key
+                if receipt.response_status != "completed":
+                    raise IncompleteModelResponse(
+                        key,
+                        receipt.response_status,
+                        receipt.incomplete_details.reason
+                        if receipt.incomplete_details is not None
+                        else None,
+                    )
+                return reply, key
+        except IncompleteModelResponse:
+            raise
         except KeyboardInterrupt:
             receipt.state = RequestState.CANCELLED
             receipt.error = "Cancelled by user"

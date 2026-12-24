@@ -5,6 +5,7 @@ import pytest
 
 from runner import arranger
 from runner.arrangement.model import Budget, api
+from runner.arrangement.prompts import MAX_HISTORY_BYTES, _history_text
 from runner.modal_sandbox import ModalSandbox
 from runner.sandbox import CLIP_PATH
 from scripts.sandbox_smoke import synthetic_wav
@@ -62,6 +63,70 @@ def test_only_requested_audio_is_attached(tmp_path):
     assert packet == audio
     history.append(dict(turn=1, action="run_python", output="", code=""))
     assert arranger.prompt(291, history, tmp_path)[1] is None
+
+
+def test_history_keeps_complete_findings_beyond_four_turns(tmp_path):
+    history = [
+        dict(turn=i, code=f"print('analysis {i}')", output=f"finding {i}\n" * 200)
+        for i in range(7)
+    ]
+    text, _ = arranger.prompt(291, history, tmp_path)
+    assert text.count("finding 0\n") == 200
+    assert text.index("analysis 0") < text.index("analysis 6")
+    assert "abbreviated" not in text and "History shortened" not in text
+
+
+def test_history_drops_old_complete_turns_only_at_byte_limit(tmp_path):
+    history = [
+        dict(turn=i, code=f"print('analysis {i}')", output=f"finding {i}\n" * 1600)
+        for i in range(5)
+    ]
+    text = _history_text(history)
+    assert len(text.encode()) <= MAX_HISTORY_BYTES
+    assert "History shortened" in text
+    assert "Turn 0 code:" not in text and "Turn 4 code:" in text
+    assert text.count("finding 4\n") == 1600
+    assert text.count("finding 3\n") == 1600
+
+
+def test_oversized_latest_turn_preserves_unicode_and_reports_omission():
+    text = _history_text([dict(turn=0, code="pass", output="界" * 30000 + "ENDING")])
+    assert len(text.encode()) <= MAX_HISTORY_BYTES
+    assert "Middle of this turn omitted" in text
+    assert text.endswith("ENDING") and "\ufffd" not in text
+
+
+def test_incomplete_response_preserves_only_pending_verified_playback(tmp_path):
+    audio = synthetic_wav()
+    (tmp_path / "0.wav").write_bytes(audio)
+    history = [dict(turn=0, packet=arranger.digest(audio), play=["song.wav", 0, 1])]
+    history.extend(dict(turn=i, response_incomplete=True) for i in (1, 2))
+    text, packet = arranger.prompt(291, history, tmp_path)
+    assert packet == audio and "['song.wav', 0, 1]" in text
+    (tmp_path / "0.wav").write_bytes(b"changed")
+    with pytest.raises(ValueError, match="Playback changed|Listening packet changed"):
+        arranger.prompt(291, history, tmp_path)
+    (tmp_path / "0.wav").write_bytes(audio)
+    history.append(
+        dict(turn=3, code="raise ValueError()", exit=1, error="Python error")
+    )
+    assert arranger.prompt(291, history, tmp_path)[1] is None
+
+
+def test_new_playback_replaces_pending_audio_and_incomplete_does_not_invent_audio(
+    tmp_path,
+):
+    history = [dict(turn=0, response_incomplete=True)]
+    assert arranger.prompt(291, history, tmp_path)[1] is None
+    audio = synthetic_wav()
+    (tmp_path / "1.wav").write_bytes(audio)
+    history.append(
+        dict(turn=1, packet=arranger.digest(audio), play=["preview.wav", 2, 1])
+    )
+    history.append(dict(turn=2, response_incomplete=True))
+    text, packet = arranger.prompt(291, history, tmp_path)
+    assert packet == audio
+    assert "Attached audio is your requested playback ['preview.wav', 2, 1]" in text
 
 
 class Sandbox:

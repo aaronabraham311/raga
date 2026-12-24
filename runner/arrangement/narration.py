@@ -6,6 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 from queue import Empty, Full, Queue
 
+from runner.arrangement.errors import IncompleteModelResponse
 from runner.arrangement.schemas import ActionObservation, ProgressMessage
 from runner.tracing import redact
 
@@ -126,6 +127,8 @@ class Narrator:
                 )
                 self.messages.append(text)
                 del self.messages[:-8]
+            except IncompleteModelResponse:
+                continue
             except Exception as exc:
                 LOGGER.warning("Progress narration stopped: %s", type(exc).__name__)
                 self.stopped.set()
