@@ -941,7 +941,7 @@ class TrustedKernelSandbox:
                 "-u",
                 "-c",
                 (source / "python_kernel.py").read_text(),
-                str(path / "cell.sock"),
+                "cell.sock",
                 str(path),
             ],
             cwd=path,
@@ -966,7 +966,7 @@ class TrustedKernelSandbox:
                 "-I",
                 "-c",
                 self.client,
-                str(self.path / "cell.sock"),
+                "cell.sock",
                 trusted_code,
                 str(self.path / Path(output).name),
                 str(limit),
@@ -1016,9 +1016,11 @@ def test_autonomous_cells_replay_and_cross_clip_isolation(transcription_plan, tm
     ]
     transport = RecordingTransport(replies=[_reply(action=a) for a in actions * 2])
     sandboxes = []
+    kernel_root = tmp_path / ("workspace-" * 12)
+    kernel_root.mkdir()
 
     def factory():
-        sandbox = TrustedKernelSandbox(tmp_path / f"kernel-{len(sandboxes)}")
+        sandbox = TrustedKernelSandbox(kernel_root / f"kernel-{len(sandboxes)}")
         sandboxes.append(sandbox)
         return sandbox
 
