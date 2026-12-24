@@ -159,6 +159,12 @@ def test_guarded_pair(inputs, pilot, monkeypatch, failed, oracle):
     entries = json.loads((inputs[2] / "spending-state.json").read_bytes())[
         "reservations"
     ]
+    (reservation,) = [e for e in entries if e["kind"] == "sandbox"]
+    assert factory.call_args.kwargs["tags"] == {
+        "experiment_id": reservation["experiment_id"],
+        "trial_id": reservation["trial_id"],
+        "reservation_id": reservation["id"],
+    }
     assert len(entries) == 4 and all(x["status"] == "settled" for x in entries)
 
 

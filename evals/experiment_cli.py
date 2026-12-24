@@ -2,6 +2,8 @@ import argparse
 import json
 from pathlib import Path
 
+from modal.exception import Error as ModalError
+
 from evals.enums import ExecutionKind, ExperimentMode
 from evals.experiment import run_experiment
 from evals.experiment_plan import create_experiment_plan, trial_ledger
@@ -10,6 +12,7 @@ from evals.parsers import parse_experiment_plan
 from evals.pilot import create_pilot_plan
 from evals.schemas import ModelRoute, TrialRequest, TrialResponse
 from evals.spending.authority import FileBudgetAuthority
+from evals.spending.modal_costs import print_sandbox_costs
 from evals.spending.parsers import parse_spending_policy
 from evals.transcription import TranscriptionExecutor
 from runner.enums import ResultStatus, TranscriptionTask
@@ -152,6 +155,17 @@ def main(argv: list[str]) -> None:
         help="Run an ordered collection of frozen experiments serially and resume it safely.",
         description='JSON: {"v": 1, "plans": ["guidance-plan.json", "repeatability-plan.json"]}. Paths resolve from the queue file. Experiments bind to one archive across all worktrees of this repository. RAGA_EXPERIMENT_REGISTRY explicitly selects a separate registry scope.',
     )
+    costs = commands.add_parser(
+        "sandbox-costs",
+        help="Read observed Modal costs grouped by trial and reservation. Does not settle charges.",
+    )
+    costs.add_argument("experiment_id")
+    costs.add_argument(
+        "--hours",
+        type=int,
+        default=24,
+        help="UTC hour buckets, including the current partial hour (1–168).",
+    )
     _execution_arguments(experiment)
     _execution_arguments(queue)
     queue.add_argument(
@@ -166,6 +180,9 @@ def main(argv: list[str]) -> None:
     )
     try:
         args = parser.parse_args(argv)
+        if args.command == "sandbox-costs":
+            print_sandbox_costs(args.experiment_id, args.hours)
+            return
         if args.command in ("plan", "pilot"):
             plan = (
                 create_experiment_plan(args.config)
@@ -256,5 +273,5 @@ def main(argv: list[str]) -> None:
             reconciliations=reconciliations,
         )
         print(report.model_dump_json(indent=2))
-    except (ValueError, OSError) as exc:
+    except (ValueError, OSError, ModalError) as exc:
         parser.error(str(exc))
