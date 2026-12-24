@@ -560,6 +560,44 @@ header {
   padding-block: clamp(16px, 3vh, 34px);
   gap: 22px;
 }
+.song-job {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 16px;
+  margin-bottom: 20px;
+  padding: 20px;
+  border: 1px solid #c8ceef;
+  border-radius: 16px;
+  background: #eef0ff;
+  text-align: left;
+}
+.song-job > svg {
+  color: var(--blue);
+}
+.song-job-copy {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.song-job-heading {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+}
+.song-job h2 {
+  font-size: 18px;
+  letter-spacing: -0.025em;
+}
+.song-job p {
+  font-size: 14px;
+  color: var(--dim);
+  margin-top: 6px;
+}
+.empty > .song-job {
+  width: min(100%, 680px);
+  margin-bottom: 0;
+}
 .title-block {
   min-width: 0;
 }
@@ -1882,6 +1920,7 @@ body:has(.stage[data-expanded="true"])
       header,
       aside,
       .song-actions,
+      .song-job,
       .title-block .picker,
       .deck,
       .cue,
