@@ -1,7 +1,7 @@
 import { defineConfig } from "@playwright/test";
 export default defineConfig({
   testDir: "./e2e",
-  workers: 1,
+  workers: process.env.CI ? 1 : 2,
   use: {
     viewport: { width: 1360, height: 860 },
     trace: "retain-on-failure",
