@@ -4,7 +4,7 @@ Before substantive work, read `README.md`, then the relevant task and PR for cur
 
 ## Priorities
 
-- Deliver a usable prototype by **January 9, 2027**. Tie learning to the next implementation or experiment; avoid an open-ended course or paper survey.
+- Deliver a usable prototype. Tie learning to the next implementation or experiment; avoid an open-ended course or paper survey.
 - Aaron reports classical ML, probability, and statistics experience. Plan around roughly one hour per day; extra winter-break capacity is unconfirmed.
 - Distinguish explicit user requirements, earlier assistant suggestions, new proposals, and measured results. Do not turn a suggestion into an agreed decision.
 - Begin with short audio and a reproducible baseline. Evaluate harmony, timing, and playability separately. Full tablature and training are not MVP dependencies.

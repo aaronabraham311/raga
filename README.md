@@ -4,7 +4,7 @@ Turn a song recording into a guitar accompaniment you can listen to, follow, and
 
 Studio is a local browser app with a personal song library. Import a recording, choose an arrangement model, and generate one guitar part. Play the original and guitar together, follow the timed frets or tablature, loop a passage, and return to saved versions.
 
-**Experimental prototype.** Arrangements can get the harmony, timing, or fingering wrong. Raga aims to make a useful accompaniment; it does not guarantee an exact transcription of the original guitar performance. The current prototype target is January 9, 2027.
+**Experimental prototype.** Arrangements can get the harmony, timing, or fingering wrong. Raga aims to make a useful accompaniment; it does not guarantee an exact transcription of the original guitar performance.
 
 **Local-first storage, cloud generation.** Your library and player run on your computer. Real generation sends audio to Modal and model providers through OpenRouter and can incur model and compute charges. You can try the isolated demo without accounts or generation charges.
 
