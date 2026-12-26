@@ -70,5 +70,5 @@ Day two is complete. Aaron need not annotate more today. Recommended day-three
 work: inspect primary documentation, license, local requirements and weights for
 one pretrained chord recognizer; run it on these same two excerpts if feasible;
 compare all nine timing constraints and the two provisional accompaniment
-references separately. Protect the January 9 prototype goal. No pretrained model
+references separately. Protect the usable prototype goal. No pretrained model
 has been selected, researched or run yet; no paid compute or audio uploads authorized.
