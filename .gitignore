@@ -86,3 +86,4 @@ checkpoints/
 /client/test-results/
 /client/playwright-report/
 /client/public/notation/
+/client/public/licenses/

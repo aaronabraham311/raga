@@ -118,6 +118,8 @@ On Linux, Playwright may also need [system browser dependencies](https://playwri
 
 For bug reports, include the commit, OS, Python/Node versions, command or action, expected behavior, and observed result. Remove keys, private recordings, and sensitive job output before sharing. [Issues](https://github.com/aaronabraham311/raga/issues) and small, focused pull requests are useful ways to help. Agent workflows and project conventions are in [`AGENTS.md`](AGENTS.md) and [`skills/`](skills/).
 
+See [Contributing](CONTRIBUTING.md) for the contribution workflow and the [security policy](SECURITY.md) for reporting suspected vulnerabilities privately.
+
 ## Repository map
 
 | Directory                                                         | Purpose                                                                    |
@@ -135,6 +137,6 @@ Local recordings, model weights, private traces, and generated media are exclude
 
 Raga's original source code is licensed under the [MIT License](LICENSE).
 
-Third-party code, fonts, and other assets retain their respective licenses. Raga's source-code license does not grant rights to third-party recordings, compositions, arrangements, datasets, or model weights. External service terms apply separately.
+Third-party code, fonts, and other assets retain their respective licenses; see [third-party notices](THIRD_PARTY_NOTICES.md). The browser build includes the applicable license texts under `licenses/` and `notation/`. Raga's source-code license does not grant rights to third-party recordings, compositions, arrangements, datasets, or model weights. External service terms apply separately.
 
 Publication review of tracked musical material and third-party notices is still pending.
