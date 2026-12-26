@@ -1,6 +1,6 @@
 # Audio-to-guitar experiments
 
-Turn song audio into **accurate, timestamped, playable guitar accompaniment**, especially for Malayalam songs whose arrangements are hard to find. Learn modern ML through building, with a tangible prototype by **January 9, 2027**.
+Turn song audio into **accurate, timestamped, playable guitar accompaniment**, especially for Malayalam songs whose arrangements are hard to find. Learn modern ML through building a tangible prototype.
 
 ## [Open the guitar repertoire](index.html)
 
