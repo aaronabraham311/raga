@@ -4,6 +4,7 @@ import type { Detail, JobSummary, Song } from "../app/api";
 test("jobs table combines status filters and follows refreshed job outcomes", async ({
   page,
 }) => {
+  await page.clock.install();
   const statuses: JobSummary["status"][] = [
     "queued",
     "running",
@@ -120,12 +121,14 @@ test("jobs table combines status filters and follows refreshed job outcomes", as
         }
       : job,
   );
+  await page.clock.runFor(3000);
   await expect(table).toContainText("No jobs match these statuses.");
   await expect(filter("In progress")).toBeChecked();
   await filter("Completed").check();
   await expect(rows).toHaveCount(3);
   await expect(metrics("running study")).toHaveText(["$0.0456", "1:02"]);
   jobs = [];
+  await page.clock.runFor(3000);
   await page.getByRole("button", { name: "All statuses", exact: true }).click();
   await expect(table).toContainText("No jobs yet.");
   expect(submissions).toEqual([]);
@@ -135,6 +138,7 @@ test("song notices isolate jobs and preserve the player through errors and termi
   page,
   request,
 }) => {
+  await page.clock.install();
   test.setTimeout(60000);
   const songs: Song[] = await (await request.get("/api/v1/songs")).json();
   const target = songs.find((song) => song.title === "Dusk on the Ghats")!;
@@ -169,7 +173,9 @@ test("song notices isolate jobs and preserve the player through errors and termi
       ? route.fulfill({ status: 503 })
       : route.fulfill({ json: visible ? [unrelated, job] : [unrelated] }),
   );
+  const initialJobs = page.waitForResponse("**/api/v1/jobs?*");
   await page.goto("/#song/" + target.id + "/" + current);
+  await (await initialJobs).finished();
   const notice = page.getByRole("region", {
     name: "Arrangement job",
     exact: true,
@@ -180,6 +186,7 @@ test("song notices isolate jobs and preserve the player through errors and termi
   ).toBeEnabled();
   await expect(notice).toHaveCount(0);
   visible = true;
+  await page.clock.runFor(3000);
   await expect(notice).toContainText("Waiting for the worker");
   await expect(notice.getByRole("link", { name: "View job" })).toHaveAttribute(
     "href",
@@ -189,10 +196,13 @@ test("song notices isolate jobs and preserve the player through errors and termi
   job.activity = [
     { stage: "listening", clip_seconds: 6, started_at: job.created_at },
   ];
+  await page.clock.runFor(3000);
   await expect(notice).toContainText("Reviewing 6 seconds of audio");
   job.cancel_requested = true;
+  await page.clock.runFor(3000);
   await expect(notice).toContainText("Stopping at the next safe point");
   unavailable = true;
+  await page.clock.runFor(3000);
   await expect(page.getByRole("main").getByRole("alert")).toContainText(
     "Job updates paused",
   );
@@ -208,6 +218,7 @@ test("song notices isolate jobs and preserve the player through errors and termi
   ] as const) {
     job.status = status;
     job.cancel_requested = false;
+    await page.clock.runFor(3000);
     await expect(notice).toContainText(text);
     await expect(
       page.getByRole("button", { name: "New arrangement", exact: true }),
@@ -216,6 +227,7 @@ test("song notices isolate jobs and preserve the player through errors and termi
   }
   job.status = "completed";
   job.song_version_id = detail.versions[0].id;
+  await page.clock.runFor(3000);
   await expect(notice).toHaveCount(0);
   await expect(versions).toHaveValue(current);
   await page.goto("/#song/" + target.id);
@@ -225,6 +237,7 @@ test("song notices isolate jobs and preserve the player through errors and termi
   await expect(versions).toHaveValue(job.song_version_id);
   await expect(notice).toHaveCount(0);
   job.song_version_id = current;
+  await page.clock.runFor(3000);
   await expect(
     notice.getByRole("link", { name: "Open arrangement" }),
   ).toBeVisible();
