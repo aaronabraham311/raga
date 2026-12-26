@@ -216,12 +216,27 @@ test("song notices isolate jobs and preserve the player through errors and termi
   }
   job.status = "completed";
   job.song_version_id = detail.versions[0].id;
+  await expect(notice).toHaveCount(0);
+  await expect(versions).toHaveValue(current);
+  await page.goto("/#song/" + target.id);
+  await expect(versions).toHaveValue(current);
+  await expect(notice).toHaveCount(0);
+  await versions.selectOption(detail.versions[0].id);
+  await expect(versions).toHaveValue(job.song_version_id);
+  await expect(notice).toHaveCount(0);
+  job.song_version_id = current;
   await expect(
     notice.getByRole("link", { name: "Open arrangement" }),
   ).toBeVisible();
-  await expect(versions).toHaveValue(current);
+  await expect(versions).toHaveValue(detail.versions[0].id);
   await notice.getByRole("link", { name: "Open arrangement" }).click();
   await expect(versions).toHaveValue(job.song_version_id);
+  await expect(notice).toHaveCount(0);
+  job.song_version_id = "a".repeat(32);
+  await page.reload();
+  await expect(
+    page.getByRole("button", { name: "Play", exact: true }),
+  ).toBeEnabled();
   await expect(notice).toHaveCount(0);
   expect(writes).toEqual([]);
 });
