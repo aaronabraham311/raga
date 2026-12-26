@@ -1,113 +1,140 @@
-# Project Raga
+# Raga
 
-Turn song audio into accurate, timestamped, playable guitar accompaniment, especially for Malayalam songs whose arrangements are hard to find. Target: a usable prototype by **January 9, 2027**.
+Turn a song recording into a guitar accompaniment you can listen to, follow, and practice. Raga started with Malayalam songs whose guitar arrangements are hard to find.
 
-## Repository layout
+Studio is a local browser app with a personal song library. Import a recording, choose an arrangement model, and generate one guitar part. Play the original and guitar together, follow the timed frets or tablature, loop a passage, and return to saved versions.
 
-- [`experiments/audio-guitar/`](experiments/audio-guitar/README.md): the existing baseline, smoothing and bass experiments, song arrangements, local repertoire, tests, and results.
-- [`skills/`](skills/): project workflows; [`AGENTS.md`](AGENTS.md) explains session routing.
+**Experimental prototype.** Arrangements can get the harmony, timing, or fingering wrong. Raga aims to make a useful accompaniment; it does not guarantee an exact transcription of the original guitar performance. The current prototype target is January 9, 2027.
 
-Future application code can be added alongside `experiments/` when its scope is established. The experimental code remains usable and is not yet a general audio-to-arrangement application.
+**Local-first storage, cloud generation.** Your library and player run on your computer. Real generation sends audio to Modal and model providers through OpenRouter and can incur model and compute charges. You can try the isolated demo without accounts or generation charges.
 
-## Python setup
+![Studio's practice player showing a synthetic demo song, chord shapes, saved versions, and source/guitar playback controls](docs/assets/studio-demo.jpg)
 
-Install [uv](https://docs.astral.sh/uv/getting-started/installation/) **0.14.0 or newer** (check with `uv --version`; use `uv self update` for a standalone installation). From a fresh checkout at the repository root:
+The isolated demo uses synthetic music and simulated generation.
+
+## Try Studio
+
+Run from a source checkout on macOS or Linux. Windows is not currently supported. The project uses Unix-specific worker and filesystem operations; CI runs on Ubuntu.
+
+Install these prerequisites:
+
+- [uv](https://docs.astral.sh/uv/getting-started/installation/) **0.14.0 or newer**. uv installs the Python **3.15.3** interpreter pinned in `.python-version` when needed.
+- [Node.js and npm](https://nodejs.org/en/download). Use an active LTS release; the pinned Next.js package requires Node **20.9.0 or newer**.
+- [FFmpeg](https://ffmpeg.org/download.html) on `PATH` for MP3 imports and WAV conversion. The bundled demo recordings do not need it.
 
 ```sh
+git clone https://github.com/aaronabraham311/raga.git
+cd raga
 uv sync --locked
+npm ci --prefix client
+npm --prefix client run build
+uv run --locked python -m studio demo
+```
+
+Open **[http://127.0.0.1:8135](http://127.0.0.1:8135)**. Confirm the **Demo environment** banner, open a sample song, and press Play. Try the Source and Guitar levels, looping, playback speed, and the Chords, Tab, and Live views. Chord labels appear when the saved part includes them.
+
+The demo uses synthetic recordings and simulated model responses with the local worker, renderer, library, and player. Generating another version demonstrates the workflow, not a model's musical ability. It uses a temporary library, removed when you stop the server with **Ctrl+C**.
+
+If the build reports a Turbopack worker/process error in a restricted environment, try `npm --prefix client run build -- --webpack`, then run the demo command again. A “Build Studio first” error means `client/out` is missing; build the client from this checkout.
+
+Dependency installation needs network access. After setup, the demo needs no model credentials or remote generation services. uv creates `.venv`; move an existing environment outside the checkout before syncing if you need to preserve it.
+
+## Use your own library
+
+Stop the demo, then run:
+
+```sh
+uv run --locked python -m studio
+```
+
+Open **[http://127.0.0.1:8000](http://127.0.0.1:8000)**. Import a WAV or MP3 recording to create a song. Imports accept up to **15 minutes** and **256 MiB**; start with a short clip while assessing arrangement quality. Importing a recording alone does not generate a part.
+
+Your personal library persists in `~/.raga`, including recordings, saved versions, and job records. Set `RAGA_DATA_DIR` to choose a directory outside any Git checkout. The demo uses a separate library and does not populate your personal one.
+
+Saved arrangements offer synchronized source/guitar playback, passage loops, slower playback, and version selection. Export the guitar audio, source audio, performance JSON, or a Guitar Pro file. Guitar Pro rhythm notation is approximate; performance JSON preserves the timed events. Downloaded exports remain separate from library deletions.
+
+Without model credentials, you can import recordings and use existing saved arrangements. If `OPENROUTER_API_KEY` is already set, startup also fetches the model catalog and enables compatible generation choices. An arrangement starts only when you submit a job.
+
+## Generate an arrangement
+
+Real generation needs an [OpenRouter](https://openrouter.ai/) API key and a [Modal](https://modal.com/docs/guide/getting-started) account with credentials. Use recordings you are entitled to process with those services.
+
+Configure Modal using its [token setup](https://modal.com/docs/cli/latest/token#modal-token-new), or export `MODAL_TOKEN_ID` and `MODAL_TOKEN_SECRET` in your shell. Export `OPENROUTER_API_KEY` as well. [`.env.example`](.env.example) lists configuration names; Raga does not automatically load a `.env` file. Keep credentials outside versioned files.
+
+Stop Studio with **Ctrl+C**, then restart it with one arrangement model enabled. Replace `MODEL_ID` with a compatible OpenRouter model ID:
+
+```sh
+uv run --locked python -m studio start --model MODEL_ID
+```
+
+Open your song, choose **New arrangement**, review the model and remote-processing notice, and submit. Studio checks the selected model's current audio-input, text-output, routing, and price compatibility before generation. An arbitrary OpenRouter model may not support the required workflow.
+
+The processing boundary is:
+
+| Operation                                                                        | Where it happens                                                |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------------- |
+| Import, audio preparation, library storage, playback, and final guitar rendering | Your computer                                                   |
+| Run model-written Python against the prepared recording                          | A Modal sandbox; the prepared recording is uploaded             |
+| Interpret requested audio clips and produce arrangement steps                    | OpenRouter and the selected model provider                      |
+| Summarize progress, when enabled                                                 | A separate lightweight model receives text from completed steps |
+
+The browser generation flow has **no preset spending cap**. Model, progress-summary, and sandbox charges depend on usage. Recorded model cost is not an all-inclusive compute bill, and cancelling a job does not undo charges for in-flight work. Review usage with both services.
+
+You can cancel jobs, inspect their status, and keep using saved versions while a new one runs. An interrupted job is not automatically rerun; check any unknown billing or unconfirmed sandbox cleanup before explicitly starting another attempt.
+
+## Current limits
+
+- Musical quality varies by recording and model. Harmony, timing, and physical playability need separate review; a successful render does not establish any of them.
+- The application handles one song, one selected arrangement model, and one guitar part per job. Full ensemble transcription and experiment/model comparison batches are outside the Studio workflow.
+- Tablature and optional chord labels describe the generated part. They do not establish note-for-note fidelity to the source.
+- Studio binds to `127.0.0.1` for personal use. It is not a hosted, multi-user service.
+- The synthetic demo demonstrates application behavior. It is not an accuracy benchmark or evidence of live provider reliability.
+
+## Development
+
+Run the repository checks from the root:
+
+```sh
 uv lock --check
-uv run --locked python --version
+uv run --locked ruff check .
+uv run --locked ruff format --check .
+uv run --locked ty check
+uv run --locked python scripts/check_python_conventions.py
+uv run --locked pytest -q
 ```
 
-[Python 3.15.3](https://www.python.org/downloads/release/python-3153/) is the latest stable release verified on December 21, 2026. `.python-version` pins that patch release; `pyproject.toml` supports the 3.15 series. uv downloads the interpreter when needed and creates `.venv/`. The default development group includes NumPy and SciPy so the arrangement tests run without skips. `uv.lock` records exact dependency versions and hashes; commit it with dependency changes. Raga is currently an uninstalled project: the experiment runs from its existing directory.
+FFmpeg is required for the audio-conversion checks. The Python suite covers the application, engine, storage, and experiments; offline tests substitute external services. Type checking excludes historical experiments and specialist baseline workers, as configured in `pyproject.toml`.
 
-For an existing checkout, move any environment you want to preserve outside the checkout before syncing: uv may recreate `.venv/` when its Python version differs. The earlier Python 3.12 experiment environment is not the locked development environment.
-
-Use `uv add --dev <package>` to add development dependencies. After an intentional dependency update, run `uv lock`, `uv sync --locked`, and the tests below. See [uv's project guide](https://docs.astral.sh/uv/guides/projects/).
-
-## Linting
-
-Run from the repository root:
+For the browser checks, install the Playwright browser once, then run the suite:
 
 ```sh
-uv run ruff check .
-uv run python scripts/check_python_conventions.py
+cd client
+npx playwright install chromium
+npm run check
+npm run test:e2e
 ```
 
-Ruff is in the locked development group. Rules live in `pyproject.toml`: `E4`, `E7`, `E9` and `F` catch common errors and undefined names; `I` checks imports, `B` enables bugbear checks, and `UP` checks syntax upgrades. Ruff infers the Python target from `requires-python`. Unlike ty, Ruff includes the experiment sources, examples and tests.
+On Linux, Playwright may also need [system browser dependencies](https://playwright.dev/docs/browsers#install-system-dependencies). The browser suite builds the app and uses isolated copies of the demo library. It does not submit paid generation jobs. In a restricted build environment, build with `npm run build -- --webpack` and run `npx playwright test` instead.
 
-The second command checks the same Python files for the conventions in [AGENTS.md](AGENTS.md). It requires empty package initializers, prohibits module-level docstrings, and requires string enum class definitions to use `StrEnum` in `enums.py`. In `schemas.py`, it flags raw strings in `Literal` types, `parse` and `parse_*` functions, and calls to JSON parsing APIs. CI runs both commands.
+For bug reports, include the commit, OS, Python/Node versions, command or action, expected behavior, and observed result. Remove keys, private recordings, and sensitive job output before sharing. [Issues](https://github.com/aaronabraham311/raga/issues) and small, focused pull requests are useful ways to help. Agent workflows and project conventions are in [`AGENTS.md`](AGENTS.md) and [`skills/`](skills/).
 
-To try an additional rule, inspect it and preview its fixes without editing files (replace `SIM101` with the desired rule code):
+## Repository map
 
-```sh
-uv run ruff rule SIM101
-uv run ruff check . --extend-select SIM101
-uv run ruff check . --extend-select SIM101 --diff
-```
+| Directory                                                         | Purpose                                                                    |
+| ----------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| [`studio/`](studio/)                                              | Local API, persistent library, migrations, and generation worker           |
+| [`client/`](client/)                                              | Browser library, job views, and practice player                            |
+| [`runner/`](runner/)                                              | Arrangement engine, provider requests, sandbox tools, and guitar rendering |
+| [`evals/`](evals/)                                                | Research, datasets, scoring, and experiment workflows                      |
+| [`tests/`](tests/)                                                | Python regressions and fixtures; browser tests live in `client/e2e/`       |
+| [`experiments/audio-guitar/`](experiments/audio-guitar/README.md) | Historical chord baseline and song-arrangement experiments                 |
 
-Add the agreed rule to `[tool.ruff.lint].select` to keep it enabled. `uv run ruff check . --fix` applies safe fixes for the configured rules; `--diff --unsafe-fixes` also previews fixes Ruff marks unsafe. Review those by hand and rerun the tests before accepting them. Use `itertools.pairwise` for adjacent-item comparisons and `zip(..., strict=True)` for sequences that must align; choose `strict=False` explicitly only when truncation is intended. Keep bulk formatting separate from lint fixes.
+Local recordings, model weights, private traces, and generated media are excluded by [`.gitignore`](.gitignore). Ignoring a path does not remove previously tracked content or Git history; inspect the staged diff before contributing.
 
-See [Ruff configuration](https://docs.astral.sh/ruff/configuration/) and the [rule reference](https://docs.astral.sh/ruff/rules/).
+## License
 
-## Formatting
+Raga's original source code is licensed under the [MIT License](LICENSE).
 
-Run from the repository root:
+Third-party code, fonts, and other assets retain their respective licenses. Raga's source-code license does not grant rights to third-party recordings, compositions, arrangements, datasets, or model weights. External service terms apply separately.
 
-```sh
-uv run ruff format --check .  # Check without writing files.
-uv run ruff format .          # Apply formatting.
-```
-
-The [Ruff formatter](https://docs.astral.sh/ruff/formatter/) covers all Python sources, including experiments, with an 88-character target line length configured in `pyproject.toml`. Some strings and comments can remain longer. The default style uses double quotes and four spaces. Formatting does not sort imports: run the lint check as well, and rerun the tests after changes. Keep mechanical format passes in a separate commit from behavior changes.
-
-## Type checking
-
-Run from the repository root:
-
-```sh
-uv run ty check
-```
-
-The default development environment includes `ty`, with its exact version recorded in `uv.lock`. The [ty configuration](https://docs.astral.sh/ty/reference/configuration/#exclude) excludes `experiments/`: exploratory code, examples, and experiment tests do not need to pass type checking. New Python code elsewhere in the repository is discovered automatically, including future application code and its tests.
-
-Currently all Python source lives under `experiments/`, so the command succeeds with no files to check. This verifies the tooling setup, not the type correctness of the experiments. Keep running the experiment test suite below to check runtime behavior.
-
-## Tests
-
-Run the full suite from the repository root:
-
-```sh
-uv run pytest -q
-```
-
-The default development environment includes pytest. It discovers the existing `unittest` cases and new tests throughout the repository using [pytest's standard discovery rules](https://docs.pytest.org/en/stable/explanation/goodpractices.html#conventions-for-python-test-discovery). The root configuration makes experiment modules importable; saved chart and score fixtures resolve relative to the test files, independent of the working directory. All 19 existing tests use versioned fixtures or synthetic audio and require no account, network, recording, or local player once dependencies are installed.
-
-The original unittest command also works from `experiments/audio-guitar/`:
-
-```sh
-uv run --locked python -m unittest discover -s tests -v
-```
-
-## Run the existing experiment
-
-From the repository root:
-
-```sh
-cd experiments/audio-guitar
-uv run --locked python -m raga path/to/audio.wav --start 0 --duration 30 --output artifacts/chords.json
-```
-
-uv finds the root project from the experiment directory. The chord baseline uses standard Python. Song rendering has additional optional dependencies; see the [experiment README](experiments/audio-guitar/README.md) and [arrangement setup](experiments/audio-guitar/docs/SAKHI.md). From the experiment folder, `../../.venv/bin/python` also uses the root environment after syncing.
-
-Open [the local repertoire](experiments/audio-guitar/index.html) in Chrome. Recordings and players that embed them stay local, so a fresh GitHub checkout requires rebuilding the players from matching local audio. Commands inside the experiment and its notes run from `experiments/audio-guitar/`.
-
-## What goes to GitHub
-
-[`.gitignore`](.gitignore) keeps environments, dependencies, caches, local secrets, recordings, model weights, embedded-audio players, scratch files, and generated PDF exports local. Source, tests, documentation, small JSON results/annotations, alphaTex, and Guitar Pro scores are retained. The HTML player template is source and remains versioned.
-
-Ignoring a file does not remove it from Git if it was already tracked. Before committing, inspect `git status --short` and `git diff --cached --stat`. Keep new large or private data outside versioned source; extend the artifact rules when adding experiments.
-
-## Resume work
-
-Read `AGENTS.md`, then the relevant task and PR for current progress. Plan around roughly one hour per day. Evaluate harmony, timing, and playability separately; training and full tablature are not MVP dependencies.
+Publication review of tracked musical material and third-party notices is still pending.
