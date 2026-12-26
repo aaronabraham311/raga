@@ -170,18 +170,26 @@ function SongView({
   arrange?: boolean;
   jobs: ReturnType<typeof useJobs>;
 }) {
+  const latestJob = jobs.data?.find((job) => job.song_id === id);
+  const completedVersion =
+    latestJob?.status === "completed" ? latestJob.song_version_id : undefined;
   const request = useLoad(
-    useCallback((signal: AbortSignal) => song(id, signal), [id]),
+    useCallback(
+      (signal: AbortSignal) => song(id, signal),
+      [id, completedVersion],
+    ),
   );
   const [generating, generate] = useState(arrange && config.models.length > 0);
   const [deleting, showDeletion] = useState(false);
+  const [initialVersion, setInitialVersion] = useState<string>();
   const detail = request.data;
-  const current = selected ?? detail?.versions.at(-1)?.id;
-  const latestJob = jobs.data?.find((job) => job.song_id === id);
+  const current = selected ?? initialVersion ?? detail?.versions.at(-1)?.id;
   const active = latestJob && isActive(latestJob);
   useEffect(() => {
-    if (current && !selected)
+    if (current && !selected) {
+      setInitialVersion(current);
       history.replaceState(history.state, "", "#song/" + id + "/" + current);
+    }
   }, [current, id, selected]);
   if (!detail) return <Loading {...request} />;
   const newArrangement =
@@ -205,14 +213,16 @@ function SongView({
       )}
     </>
   );
-  const hasArrangement =
-    !!current && detail.versions.some((v) => v.id === current);
+  const currentIndex = detail.versions.findIndex((v) => v.id === current);
+  const completedIndex = detail.versions.findIndex(
+    (v) => v.id === completedVersion,
+  );
+  const hasArrangement = currentIndex >= 0;
   const notice = (
     <>
       {jobs.error && <JobsError retry={jobs.retry} />}
       {latestJob &&
-        (latestJob.status !== "completed" ||
-          latestJob.song_version_id !== current) && (
+        (latestJob.status !== "completed" || completedIndex > currentIndex) && (
           <SongJob job={latestJob} hasArrangement={hasArrangement} />
         )}
     </>

@@ -329,7 +329,10 @@ test("narrow player opens a completed fixture job and retains prior versions", a
   ).toBeVisible({ timeout: 15000 });
   await expect(
     page.getByLabel("Arrangement version").locator("option"),
-  ).toHaveCount(2);
+  ).toHaveCount(3);
+  await expect(page.getByLabel("Arrangement version")).toHaveValue(
+    previousVersion,
+  );
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     390,
   );
