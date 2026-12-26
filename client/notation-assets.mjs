@@ -1,4 +1,4 @@
-import { copyFileSync, mkdirSync, readdirSync } from "node:fs";
+import { copyFileSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { dirname, resolve, basename } from "node:path";
 import { createRequire } from "node:module";
 
@@ -15,6 +15,10 @@ for (const name of [
   copyFileSync(resolve(dist, name), "public/notation/" + basename(name));
 }
 
+rmSync(new URL("./public/licenses", import.meta.url), {
+  recursive: true,
+  force: true,
+});
 mkdirSync("public/licenses", { recursive: true });
 copyFileSync("../LICENSE", "public/licenses/Raga-MIT.txt");
 copyFileSync(
