@@ -6,8 +6,6 @@ import wave
 import pytest
 
 from evals.enums import ExecutionKind
-from evals.experiment_plan import sha256
-from evals.pilot import create_pilot_plan
 from evals.schemas import ModelRoute
 
 
@@ -19,6 +17,9 @@ def experiment_registry(tmp_path, monkeypatch):
 
 @pytest.fixture
 def pilot(tmp_path):
+    from evals.experiment_plan import sha256
+    from evals.pilot import create_pilot_plan
+
     dataset = tmp_path / "dataset"
     outputs = tmp_path / "outputs"
     dataset.mkdir()
