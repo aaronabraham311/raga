@@ -12,6 +12,32 @@ https://github.com/user-attachments/assets/3b215bdf-43dd-46ea-8445-dbf2e96270f3
 
 Live arrangement of [“Georgia” by HoliznaCC0](https://freemusicarchive.org/music/holiznacc0/music-from-the-vault/georgia/) ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)) with Astra Low. This 59-second walkthrough condenses the generation wait. The isolated demo below uses synthetic music and simulated generation.
 
+## Transcription results
+
+**With Python, a general-purpose model came within 3.85 F1 points of a guitar transcription specialist.** On 145 held-out electric guitar clips, Astra scored **81.71** for note transcription, compared with **85.56** for [Riley GAPS](https://arxiv.org/abs/2408.08653). Given the same audio and turn limit without Python, Astra scored **6.44**.
+
+We ran 1,128 Astra trials across 188 ten-second clips, testing both modes at three budgets. The chart shows the highest budget and compares each method on the same recordings.
+
+![Held-out scores. On notes, Astra with Python trailed Riley GAPS and Riley FL and outscored Basic Pitch. On 30 core chord clips it scored 76.07 for labels and 65.62 for changes within 100 ms.](docs/assets/transcription-comparison.svg)
+
+Chord results are exploratory. Astra with Python averaged 8.23 points above BTC on chord labels, but the 95% confidence interval ranged from −2.24 to +18.69 points. These tests measure short-clip transcription. Full-song arrangement quality and playability still need separate evaluation.
+
+[Full-size comparison](docs/assets/transcription-comparison.svg) · [Budget effects](docs/assets/transcription-budget.svg) · [All test scores by method and budget (CSV)](docs/assets/transcription-scores.csv)
+
+<details>
+<summary>How often did Astra finish, and how did we score the trials?</summary>
+
+Astra with Python completed 129 of 145 note clips at the lowest budget and 142 at the highest. Mean note F1 rose 7.71 points overall. On the 128 clips it completed at both budgets, the gain was only 0.82 points.
+
+![Note F1 at 4, 8 and 16 turns was 74.00, 81.27 and 81.71. On clips completed at both extremes, the 95% confidence interval for the gain was −0.25 to +1.88 points.](docs/assets/transcription-budget.svg)
+
+- **Test set.** We used one ten-second clip per recording family. EGDB supplied 145 electric guitar clips from one performer. IDMT-SMT-GUITAR supplied 30 core acoustic guitar clips and 13 additional clips with uncertain labels masked. The CSV reports the latter separately. Training overlap is unknown.
+- **Methods.** Both modes used `openai/gpt-6.3-astra` with audio input and low reasoning effort. Only one could execute Python. The three budgets allowed 4, 8 or 16 turns, 4,000, 8,000 or 16,000 output tokens, and 75, 150 or 300 seconds. Each task used the same audio and references across methods. We also ran [specialist models](evals/baselines/setup/manifest.json) and a fixed signal processing program on the same clips.
+- **Scoring.** [Note F1](evals/scorers/notes.py) matches pitch within 50 cents and onset within 50 ms, ignoring end time. [Chord accuracy](evals/scorers/chords.py) measures major/minor agreement over eligible time, including no-chord regions. Change F1 scores timing separately. Each clip has equal weight. Confidence intervals use paired differences across recording families.
+- **Accounting.** Of 1,128 original Astra attempts, 1,104 completed and 24 failed. Failures scored zero. All 709 local comparisons completed. We excluded retries. The CSV omits undefined timing scores from the corresponding means and reports each denominator.
+
+</details>
+
 ## How it works
 
 Raga keeps the [arranging loop](runner/arranger.py) small: give an audio-capable model a Python studio, let it hear its own work, and let it revise the guitar part.

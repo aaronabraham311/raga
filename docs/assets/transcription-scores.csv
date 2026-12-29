@@ -1,0 +1,113 @@
+test_panel,method,turn_limit,scheduled,completed,metric,clips_scored,mean_0_to_100
+EGDB,Astra + Python,4,145,129,note_f1,145,74.002102
+EGDB,Astra + Python,4,145,129,note_precision,145,74.722414
+EGDB,Astra + Python,4,145,129,note_recall,145,74.572319
+EGDB,Astra + Python,4,145,129,note_with_offset_f1,145,51.600392
+EGDB,Astra direct,4,145,145,note_f1,145,5.855176
+EGDB,Astra direct,4,145,145,note_precision,145,6.446496
+EGDB,Astra direct,4,145,145,note_recall,145,5.509635
+EGDB,Astra direct,4,145,145,note_with_offset_f1,145,3.046465
+EGDB,Astra + Python,8,145,141,note_f1,145,81.267193
+EGDB,Astra + Python,8,145,141,note_precision,145,82.165151
+EGDB,Astra + Python,8,145,141,note_recall,145,81.684782
+EGDB,Astra + Python,8,145,141,note_with_offset_f1,145,56.487861
+EGDB,Astra direct,8,145,145,note_f1,145,5.525925
+EGDB,Astra direct,8,145,145,note_precision,145,6.070023
+EGDB,Astra direct,8,145,145,note_recall,145,5.243562
+EGDB,Astra direct,8,145,145,note_with_offset_f1,145,2.528306
+EGDB,Astra + Python,16,145,142,note_f1,145,81.712648
+EGDB,Astra + Python,16,145,142,note_precision,145,83.114972
+EGDB,Astra + Python,16,145,142,note_recall,145,81.761610
+EGDB,Astra + Python,16,145,142,note_with_offset_f1,145,56.267725
+EGDB,Astra direct,16,145,145,note_f1,145,6.442938
+EGDB,Astra direct,16,145,145,note_precision,145,7.077484
+EGDB,Astra direct,16,145,145,note_recall,145,6.094895
+EGDB,Astra direct,16,145,145,note_with_offset_f1,145,3.270386
+EGDB,Riley GAPS,,145,145,note_f1,145,85.558369
+EGDB,Riley GAPS,,145,145,note_precision,145,83.527971
+EGDB,Riley GAPS,,145,145,note_recall,145,88.724350
+EGDB,Riley GAPS,,145,145,note_with_offset_f1,145,60.946333
+EGDB,Riley FL,,145,145,note_f1,145,84.279101
+EGDB,Riley FL,,145,145,note_precision,145,81.678729
+EGDB,Riley FL,,145,145,note_recall,145,88.197858
+EGDB,Riley FL,,145,145,note_with_offset_f1,145,59.784552
+EGDB,Basic Pitch,,145,145,note_f1,145,71.596469
+EGDB,Basic Pitch,,145,145,note_precision,145,65.600691
+EGDB,Basic Pitch,,145,145,note_recall,145,83.031702
+EGDB,Basic Pitch,,145,145,note_with_offset_f1,145,47.278871
+EGDB,Fixed program,,145,145,note_f1,145,43.951932
+EGDB,Fixed program,,145,145,note_precision,145,38.233539
+EGDB,Fixed program,,145,145,note_recall,145,57.893397
+EGDB,Fixed program,,145,145,note_with_offset_f1,145,22.397946
+IDMT,Astra + Python,4,30,30,major_minor_accuracy,30,76.859766
+IDMT,Astra + Python,4,30,30,chord_only_major_minor_accuracy,30,84.613953
+IDMT,Astra + Python,4,30,30,boundary_100ms_f1,30,69.816859
+IDMT,Astra + Python,4,30,30,boundary_250ms_f1,30,79.652717
+IDMT,Astra direct,4,30,30,major_minor_accuracy,30,16.389417
+IDMT,Astra direct,4,30,30,chord_only_major_minor_accuracy,30,15.876548
+IDMT,Astra direct,4,30,30,boundary_100ms_f1,30,29.386402
+IDMT,Astra direct,4,30,30,boundary_250ms_f1,30,54.146853
+IDMT,Astra + Python,8,30,29,major_minor_accuracy,30,73.958242
+IDMT,Astra + Python,8,30,29,chord_only_major_minor_accuracy,30,81.713751
+IDMT,Astra + Python,8,30,29,boundary_100ms_f1,30,67.232865
+IDMT,Astra + Python,8,30,29,boundary_250ms_f1,30,74.442461
+IDMT,Astra direct,8,30,30,major_minor_accuracy,30,18.340665
+IDMT,Astra direct,8,30,30,chord_only_major_minor_accuracy,30,17.894325
+IDMT,Astra direct,8,30,30,boundary_100ms_f1,30,30.142502
+IDMT,Astra direct,8,30,30,boundary_250ms_f1,30,55.290185
+IDMT,Astra + Python,16,30,30,major_minor_accuracy,30,76.070380
+IDMT,Astra + Python,16,30,30,chord_only_major_minor_accuracy,30,83.850267
+IDMT,Astra + Python,16,30,30,boundary_100ms_f1,30,65.621212
+IDMT,Astra + Python,16,30,30,boundary_250ms_f1,30,75.130303
+IDMT,Astra direct,16,30,30,major_minor_accuracy,30,12.341875
+IDMT,Astra direct,16,30,30,chord_only_major_minor_accuracy,30,11.834162
+IDMT,Astra direct,16,30,30,boundary_100ms_f1,30,29.624698
+IDMT,Astra direct,16,30,30,boundary_250ms_f1,30,54.305291
+IDMT,BTC,,30,30,major_minor_accuracy,30,67.843193
+IDMT,BTC,,30,30,chord_only_major_minor_accuracy,30,76.889505
+IDMT,BTC,,30,30,boundary_100ms_f1,30,31.004334
+IDMT,BTC,,30,30,boundary_250ms_f1,30,55.062744
+IDMT,ChordFormer (diagnostic),,30,30,major_minor_accuracy,30,74.299322
+IDMT,ChordFormer (diagnostic),,30,30,chord_only_major_minor_accuracy,30,82.947147
+IDMT,ChordFormer (diagnostic),,30,30,boundary_100ms_f1,30,43.313061
+IDMT,ChordFormer (diagnostic),,30,30,boundary_250ms_f1,30,54.328415
+IDMT,Fixed program,,30,30,major_minor_accuracy,30,72.043787
+IDMT,Fixed program,,30,30,chord_only_major_minor_accuracy,30,76.974051
+IDMT,Fixed program,,30,30,boundary_100ms_f1,30,43.635879
+IDMT,Fixed program,,30,30,boundary_250ms_f1,30,76.394950
+IDMT-masked,Astra + Python,4,13,13,major_minor_accuracy,13,86.839148
+IDMT-masked,Astra + Python,4,13,13,chord_only_major_minor_accuracy,13,97.102073
+IDMT-masked,Astra + Python,4,13,13,boundary_100ms_f1,12,53.402389
+IDMT-masked,Astra + Python,4,13,13,boundary_250ms_f1,12,57.569055
+IDMT-masked,Astra direct,4,13,13,major_minor_accuracy,13,7.976921
+IDMT-masked,Astra direct,4,13,13,chord_only_major_minor_accuracy,13,5.805947
+IDMT-masked,Astra direct,4,13,13,boundary_100ms_f1,13,35.134310
+IDMT-masked,Astra direct,4,13,13,boundary_250ms_f1,13,45.879121
+IDMT-masked,Astra + Python,8,13,13,major_minor_accuracy,13,86.498574
+IDMT-masked,Astra + Python,8,13,13,chord_only_major_minor_accuracy,13,96.188152
+IDMT-masked,Astra + Python,8,13,13,boundary_100ms_f1,12,54.751595
+IDMT-masked,Astra + Python,8,13,13,boundary_250ms_f1,12,58.918262
+IDMT-masked,Astra direct,8,13,13,major_minor_accuracy,13,6.676628
+IDMT-masked,Astra direct,8,13,13,chord_only_major_minor_accuracy,13,4.495158
+IDMT-masked,Astra direct,8,13,13,boundary_100ms_f1,12,13.080993
+IDMT-masked,Astra direct,8,13,13,boundary_250ms_f1,12,39.372202
+IDMT-masked,Astra + Python,16,13,13,major_minor_accuracy,13,86.946033
+IDMT-masked,Astra + Python,16,13,13,chord_only_major_minor_accuracy,13,94.644822
+IDMT-masked,Astra + Python,16,13,13,boundary_100ms_f1,12,60.181633
+IDMT-masked,Astra + Python,16,13,13,boundary_250ms_f1,12,64.348300
+IDMT-masked,Astra direct,16,13,13,major_minor_accuracy,13,6.826527
+IDMT-masked,Astra direct,16,13,13,chord_only_major_minor_accuracy,13,5.212527
+IDMT-masked,Astra direct,16,13,13,boundary_100ms_f1,13,19.595488
+IDMT-masked,Astra direct,16,13,13,boundary_250ms_f1,13,38.453580
+IDMT-masked,BTC,,13,13,major_minor_accuracy,13,76.874112
+IDMT-masked,BTC,,13,13,chord_only_major_minor_accuracy,13,86.143221
+IDMT-masked,BTC,,13,13,boundary_100ms_f1,11,20.511841
+IDMT-masked,BTC,,13,13,boundary_250ms_f1,11,49.753455
+IDMT-masked,ChordFormer (diagnostic),,13,13,major_minor_accuracy,13,82.405725
+IDMT-masked,ChordFormer (diagnostic),,13,13,chord_only_major_minor_accuracy,13,91.778847
+IDMT-masked,ChordFormer (diagnostic),,13,13,boundary_100ms_f1,13,36.165895
+IDMT-masked,ChordFormer (diagnostic),,13,13,boundary_250ms_f1,13,48.403231
+IDMT-masked,Fixed program,,13,13,major_minor_accuracy,13,58.898659
+IDMT-masked,Fixed program,,13,13,chord_only_major_minor_accuracy,13,59.108308
+IDMT-masked,Fixed program,,13,13,boundary_100ms_f1,12,10.770847
+IDMT-masked,Fixed program,,13,13,boundary_250ms_f1,12,40.630013
