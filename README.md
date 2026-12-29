@@ -12,6 +12,31 @@ Studio is a local browser app with a personal song library. Import a recording, 
 
 The isolated demo uses synthetic music and simulated generation.
 
+## How it works
+
+Raga keeps the [arranging loop](runner/arranger.py) small: give an audio-capable model a Python studio, let it hear its own work, and let it revise the guitar part.
+
+```mermaid
+flowchart LR
+    subgraph Local["Your computer"]
+        Song["Import a recording"] --> Loop["Small arranging loop"]
+        Loop -->|Submitted events| Render["Validate, render and save"]
+        Render --> Player["Practice player"]
+    end
+    subgraph Cloud["Cloud generation"]
+        Model["Audio model<br/>OpenRouter"]
+        Studio["Python studio<br/>Modal"]
+    end
+    Loop -->|Task, feedback and audio clips| Model
+    Model -->|Python code| Loop
+    Loop -->|Code and prepared recording| Studio
+    Studio -->|Results and requested previews| Loop
+```
+
+- **Let the model choose the method.** It writes Python to analyze the recording, explore harmony and timing, and synthesize candidate guitar parts. The harness supplies execution, `listen(...)` and `submit(...)`; it does not prescribe a chord-recognition pipeline.
+- **Listen, revise, repeat.** Variables and files persist between turns. The next turn receives diagnostics, errors and any requested source, guitar or mixed audio excerpt. The model can revise its code and arrangement within the session before submitting a part, within action and runtime limits.
+- **Save an explicit guitar part.** The model submits timed guitar events, capo, playing instructions and bar timing. Raga checks the submission and renders the saved events into guitar audio for the player. Musical quality still needs a listening and playing review.
+
 ## Try Studio
 
 Run from a source checkout on macOS or Linux. Windows is not currently supported. The project uses Unix-specific worker and filesystem operations; CI runs on Ubuntu.
