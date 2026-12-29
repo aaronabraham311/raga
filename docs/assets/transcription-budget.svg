@@ -1,0 +1,60 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="502" viewBox="0 0 1000 502" role="img" aria-labelledby="title desc" font-family="Arial, Helvetica, sans-serif">
+<title id="title">How much did a larger budget help?</title>
+<desc id="desc">EGDB  ·  145 note clips  ·  Astra + Python. Higher limits reduced failures. For paired completions the estimated gain was smaller.</desc>
+<rect x="0" y="0" width="1000" height="502" rx="0" fill="#ffffff"/>
+<rect x="0" y="0" width="1000" height="6" rx="0" fill="#007565"/>
+<rect x="34" y="29" width="4" height="10" rx="2" fill="#007565"/>
+<rect x="41" y="25" width="4" height="18" rx="2" fill="#007565"/>
+<rect x="48" y="21" width="4" height="26" rx="2" fill="#007565"/>
+<rect x="55" y="26" width="4" height="16" rx="2" fill="#007565"/>
+<rect x="62" y="23" width="4" height="22" rx="2" fill="#007565"/>
+<rect x="69" y="28" width="4" height="12" rx="2" fill="#007565"/>
+<text x="87" y="40" text-anchor="start" font-size="16" font-weight="700" letter-spacing="1.5" fill="#007565">RAGA   /   TRANSCRIPTION STUDY</text>
+<text x="966" y="40" text-anchor="end" font-size="17" font-weight="400" letter-spacing="0" fill="#4a6063">EGDB  ·  145 note clips  ·  Astra + Python</text>
+<text x="34" y="88" text-anchor="start" font-size="34" font-weight="700" letter-spacing="-0.6" fill="#172f31">How much did a larger budget help?</text>
+<text x="34" y="121" text-anchor="start" font-size="19" font-weight="400" letter-spacing="0" fill="#4a6063">The three budgets increased turn, token and time limits together. Each used the same clips.</text>
+<rect x="0" y="146" width="1000" height="43" rx="0" fill="#edf3f2"/>
+<text x="34" y="174" text-anchor="start" font-size="20" font-weight="700" letter-spacing="0" fill="#172f31">Turn limit</text>
+<text x="212" y="174" text-anchor="start" font-size="20" font-weight="700" letter-spacing="0" fill="#172f31">Completed</text>
+<text x="431" y="174" text-anchor="start" font-size="20" font-weight="700" letter-spacing="0" fill="#172f31">Mean note F1 with failures scored as zero</text>
+<text x="34" y="225" text-anchor="start" font-size="21" font-weight="700" letter-spacing="0" fill="#172f31">4 turns</text>
+<text x="212" y="225" text-anchor="start" font-size="21" font-weight="400" letter-spacing="0" fill="#172f31">129 / 145</text>
+<rect x="431" y="211" width="454" height="14" rx="3" fill="#ecf0f2"/>
+<rect x="431" y="211" width="335.97" height="14" rx="3" fill="#435b8d"/>
+<text x="959" y="225" text-anchor="end" font-size="21" font-weight="400" letter-spacing="0" fill="#172f31">74.00</text>
+<text x="34" y="265" text-anchor="start" font-size="21" font-weight="700" letter-spacing="0" fill="#172f31">8 turns</text>
+<text x="212" y="265" text-anchor="start" font-size="21" font-weight="400" letter-spacing="0" fill="#172f31">141 / 145</text>
+<rect x="431" y="251" width="454" height="14" rx="3" fill="#ecf0f2"/>
+<rect x="431" y="251" width="368.953" height="14" rx="3" fill="#435b8d"/>
+<text x="959" y="265" text-anchor="end" font-size="21" font-weight="400" letter-spacing="0" fill="#172f31">81.27</text>
+<text x="34" y="305" text-anchor="start" font-size="21" font-weight="700" letter-spacing="0" fill="#172f31">16 turns</text>
+<text x="212" y="305" text-anchor="start" font-size="21" font-weight="400" letter-spacing="0" fill="#172f31">142 / 145</text>
+<rect x="431" y="291" width="454" height="14" rx="3" fill="#ecf0f2"/>
+<rect x="431" y="291" width="370.975" height="14" rx="3" fill="#007565"/>
+<text x="959" y="305" text-anchor="end" font-size="21" font-weight="700" letter-spacing="0" fill="#007565">81.71</text>
+<rect x="34" y="330" width="932" height="1" rx="0" fill="#dfe7e5"/>
+<text x="34" y="367" text-anchor="start" font-size="23" font-weight="700" letter-spacing="0" fill="#172f31">Change in note F1 from 4 to 16 turns</text>
+<text x="963" y="367" text-anchor="end" font-size="18" font-weight="400" letter-spacing="0" fill="#4a6063">Points  ·  95% confidence intervals</text>
+<rect x="406" y="385" width="2" height="84" rx="0" fill="#4a6063"/>
+<text x="406" y="489" text-anchor="middle" font-size="16" font-weight="400" letter-spacing="0" fill="#4a6063">0</text>
+<rect x="498" y="385" width="2" height="84" rx="0" fill="#dfe7e5"/>
+<text x="498" y="489" text-anchor="middle" font-size="16" font-weight="400" letter-spacing="0" fill="#4a6063">4</text>
+<rect x="590" y="385" width="2" height="84" rx="0" fill="#dfe7e5"/>
+<text x="590" y="489" text-anchor="middle" font-size="16" font-weight="400" letter-spacing="0" fill="#4a6063">8</text>
+<rect x="682" y="385" width="2" height="84" rx="0" fill="#dfe7e5"/>
+<text x="682" y="489" text-anchor="middle" font-size="16" font-weight="400" letter-spacing="0" fill="#4a6063">12</text>
+<text x="34" y="412" text-anchor="start" font-size="20" font-weight="400" letter-spacing="0" fill="#172f31">All 145 clips</text>
+<rect x="485.35" y="403" width="195.95999999999998" height="4" rx="0" fill="#007565"/>
+<rect x="484.35" y="397" width="2" height="16" rx="0" fill="#007565"/>
+<rect x="680.31" y="397" width="2" height="16" rx="0" fill="#007565"/>
+<circle cx="583.33" cy="405" r="8" fill="#007565"/>
+<text x="763" y="412" text-anchor="end" font-size="21" font-weight="700" letter-spacing="0" fill="#007565">+7.71</text>
+<text x="963" y="412" text-anchor="end" font-size="20" font-weight="400" letter-spacing="0" fill="#172f31">[3.45, 11.97]</text>
+<text x="34" y="454" text-anchor="start" font-size="20" font-weight="400" letter-spacing="0" fill="#172f31">128 completed at both limits</text>
+<rect x="400.25" y="445" width="48.989999999999995" height="4" rx="0" fill="#435b8d"/>
+<rect x="399.25" y="439" width="2" height="16" rx="0" fill="#435b8d"/>
+<rect x="448.24" y="439" width="2" height="16" rx="0" fill="#435b8d"/>
+<circle cx="424.86" cy="447" r="8" fill="#435b8d"/>
+<text x="763" y="454" text-anchor="end" font-size="21" font-weight="700" letter-spacing="0" fill="#435b8d">+0.82</text>
+<text x="963" y="454" text-anchor="end" font-size="20" font-weight="400" letter-spacing="0" fill="#172f31">[−0.25, 1.88]</text>
+</svg>
