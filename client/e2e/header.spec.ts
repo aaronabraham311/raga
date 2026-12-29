@@ -66,7 +66,11 @@ test("import stays available on source-only songs, job details and missing items
 
   for (const kind of ["song", "job"]) {
     await page.goto("/#" + kind + "/" + "0".repeat(32));
-    await expect(page.getByRole("alert")).toBeVisible();
+    await expect(
+      page
+        .getByRole(kind === "song" ? "status" : "main")
+        .getByText("This item is no longer in your library.", { exact: true }),
+    ).toBeVisible();
     await checkImport(page);
   }
 });
