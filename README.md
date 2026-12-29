@@ -8,9 +8,9 @@ Studio is a local browser app with a personal song library. Import a recording, 
 
 **Local-first storage, cloud generation.** Your library and player run on your computer. Real generation sends audio to Modal and model providers through OpenRouter and can incur model and compute charges. You can try the isolated demo without accounts or generation charges.
 
-![Studio's practice player showing a synthetic demo song, chord shapes, saved versions, and source/guitar playback controls](docs/assets/studio-demo.jpg)
+https://github.com/user-attachments/assets/3b215bdf-43dd-46ea-8445-dbf2e96270f3
 
-The isolated demo uses synthetic music and simulated generation.
+Live arrangement of [“Georgia” by HoliznaCC0](https://freemusicarchive.org/music/holiznacc0/music-from-the-vault/georgia/) ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)) with Astra Low. This 59-second walkthrough condenses the generation wait. The isolated demo below uses synthetic music and simulated generation.
 
 ## How it works
 
