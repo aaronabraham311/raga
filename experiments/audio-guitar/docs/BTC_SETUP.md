@@ -42,43 +42,6 @@ mapping on CPU, current torch checkpoint loading, YAML loading, and old
 NumPy/librosa APIs. These are inspection targets, not observed BTC failures.
 Preserve preprocessing/model/decoding behavior when making compatibility fixes.
 
-## Prepared input and inference
-
-Two local PCM WAV crops exist, each verified as exactly 30 seconds:
-
-- `artifacts/audio/btc-input/summer-000-030.wav`
-- `artifacts/audio/btc-input/summer-030-060.wav`
-
-They preserve the source WAV rate/channels; let BTC do its own preprocessing.
-They are ignored by Git. No audio uploads are needed.
-
-After setup, run from the BTC checkout (because config/checkpoint paths are
-relative to the working directory), substituting the environment path:
-
-```sh
-/tmp/raga-btc/venv/bin/python test.py \
-  --audio_dir /Users/aaronabraham/code/aaronabraham311/raga/experiments/audio-guitar/artifacts/audio/btc-input \
-  --save_dir /Users/aaronabraham/code/aaronabraham311/raga/experiments/audio-guitar/artifacts/btc \
-  --voca False
-```
-
-Create the output directory first. Explicit `--voca False` matters: the inspected
-script defaults to the large vocabulary despite the README's stated default.
-The major/minor branch expects `./test/btc_model.pt`, including normalization
-statistics and model state. It selects CUDA when available and CPU otherwise.
-Config uses 22,050 Hz, 144 CQT bins, 24 bins/octave, a 2,048-sample hop and
-108-frame model windows. CPU compatibility is still untested on this machine.
-
-## Acceptance checks after inference
-
-Record checkout revision, dependency versions, checkpoint hash, patches and
-per-crop runtime. Validate lab coverage, final endpoint, finite/increasing
-timestamps and label vocabulary before adapting outputs. Retain native labels
-and times; add 30 seconds to the second crop for project comparisons. Apply
-no extra smoothing. Compare the nine saved timing checks at the existing
-0.25-second tolerance and the two D/Am accompaniment references separately.
-These are development checks, not broad accuracy or playability evidence.
-
 ## Sources
 
 - https://github.com/jayg996/BTC-ISMIR19
