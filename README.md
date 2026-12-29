@@ -8,9 +8,34 @@ Studio is a local browser app with a personal song library. Import a recording, 
 
 **Local-first storage, cloud generation.** Your library and player run on your computer. Real generation sends audio to Modal and model providers through OpenRouter and can incur model and compute charges. You can try the isolated demo without accounts or generation charges.
 
-![Studio's practice player showing a synthetic demo song, chord shapes, saved versions, and source/guitar playback controls](docs/assets/studio-demo.jpg)
+https://github.com/user-attachments/assets/3b215bdf-43dd-46ea-8445-dbf2e96270f3
 
-The isolated demo uses synthetic music and simulated generation.
+Live arrangement of [“Georgia” by HoliznaCC0](https://freemusicarchive.org/music/holiznacc0/music-from-the-vault/georgia/) ([CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/)) with Astra Low. This 59-second walkthrough condenses the generation wait. The isolated demo below uses synthetic music and simulated generation.
+
+## How it works
+
+Raga keeps the [arranging loop](runner/arranger.py) small: give an audio-capable model a Python studio, let it hear its own work, and let it revise the guitar part.
+
+```mermaid
+flowchart LR
+    subgraph Local["Your computer"]
+        Song["Import a recording"] --> Loop["Small arranging loop"]
+        Loop -->|Submitted events| Render["Validate, render and save"]
+        Render --> Player["Practice player"]
+    end
+    subgraph Cloud["Cloud generation"]
+        Model["Audio model<br/>OpenRouter"]
+        Studio["Python studio<br/>Modal"]
+    end
+    Loop -->|Task, feedback and audio clips| Model
+    Model -->|Python code| Loop
+    Loop -->|Code and prepared recording| Studio
+    Studio -->|Results and requested previews| Loop
+```
+
+- **Let the model choose the method.** It writes Python to analyze the recording, explore harmony and timing, and synthesize candidate guitar parts. The harness supplies execution, `listen(...)` and `submit(...)`; it does not prescribe a chord-recognition pipeline.
+- **Listen, revise, repeat.** Variables and files persist between turns. The next turn receives diagnostics, errors and any requested source, guitar or mixed audio excerpt. The model can revise its code and arrangement within the session before submitting a part, within action and runtime limits.
+- **Save an explicit guitar part.** The model submits timed guitar events, capo, playing instructions and bar timing. Raga checks the submission and renders the saved events into guitar audio for the player. Musical quality still needs a listening and playing review.
 
 ## Try Studio
 
