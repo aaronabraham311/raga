@@ -62,12 +62,8 @@ tmp/
 models/
 checkpoints/
 
-# Generated experiment artifacts: retain small results and notation only.
-# Everything else (audio/, embedded-audio HTML, screenshots, arrays) stays local.
+# Local experiment artifacts, including results and notation
 /experiments/audio-guitar/artifacts/*
-!/experiments/audio-guitar/artifacts/*.json
-!/experiments/audio-guitar/artifacts/*.atex
-!/experiments/audio-guitar/artifacts/*.gp
 
 # Printed/generated exports
 /experiments/audio-guitar/output/

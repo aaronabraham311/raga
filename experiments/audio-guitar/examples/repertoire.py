@@ -37,19 +37,7 @@ def catalog(root):
                 **{k: v for k, v in links.items() if (root / v).is_file()},
             )
         )
-    clips = {
-        "0:00–0:30": "summer-review",
-        "0:30–1:00": "summer-day-two-review",
-        "Bass experiment": "summer-bass-review",
-    }
-    return dict(
-        songs=songs,
-        clips={
-            k: f"artifacts/{v}.html"
-            for k, v in clips.items()
-            if (root / f"artifacts/{v}.html").is_file()
-        },
-    )
+    return dict(songs=songs, clips={})
 
 
 if __name__ == "__main__":

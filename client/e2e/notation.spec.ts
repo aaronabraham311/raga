@@ -1,7 +1,5 @@
 import { test, expect } from "@playwright/test";
 import { importer, Settings } from "@coderline/alphatab";
-import { readFileSync } from "node:fs";
-import { resolve } from "node:path";
 import { chartFor, shapeName } from "../app/harmony";
 import type { Version } from "../app/api";
 import { notation } from "../app/notation";
@@ -23,11 +21,17 @@ function attacks(staff: ReturnType<typeof parse>) {
   );
 }
 
-test("Sakhi's 100 bars keep the experiment's capo-relative attacks", () => {
-  const root = resolve(__dirname, "../../experiments/audio-guitar/artifacts");
-  const original = parse(readFileSync(resolve(root, "sakhi.atex"), "utf8"));
-  const source = JSON.parse(
-    readFileSync(resolve(root, "sakhi-chart.json"), "utf8"),
+test("synthetic 100-bar score keeps capo-relative attacks and rests", () => {
+  const original = parse(
+    String.raw`\tempo 120
+\capo 1
+\tuning E4 B3 G3 D3 A2 E2
+` +
+      Array.from({ length: 100 }, (_, i) =>
+        i % 5 === 0
+          ? String.raw`\ts 7 8 r.2{d} r.8`
+          : String.raw`\ts 7 8 (0.6 2.5).8 r.8 (3.2).8 r.2`,
+      ).join(" | "),
   );
   const events: Version["performance"]["events"] = [];
   const measures = original.bars.map((bar, i) => {
@@ -45,18 +49,34 @@ test("Sakhi's 100 bars keep the experiment's capo-relative attacks", () => {
     }
     return { start, end: start + 3.5, numerator: 7, denominator: 8 };
   });
-  const score = { capo: original.capo, guide: "Sakhi", measures };
+  const score = {
+    capo: original.capo,
+    guide: "Synthetic notation fixture",
+    measures,
+  };
   const rendered = parse(
     notation({ score, events }, chartFor(score, 350)).text,
   );
   expect(rendered.capo).toBe(1);
   expect(rendered.bars).toHaveLength(100);
   expect(attacks(rendered)).toEqual(attacks(original));
-  for (const [name, [chord]] of Object.entries<[string, string]>(
-    source.shapes,
-  )) {
-    expect(shapeName(chord, 1)).toBe(name);
-  }
+  expect(attacks(rendered)[0]).toEqual([]);
+  expect(attacks(rendered)[1]).toEqual([
+    [
+      0,
+      [
+        [1, 0],
+        [2, 2],
+      ],
+    ],
+    [960, [[5, 3]]],
+  ]);
+});
+
+test("shape names account for capo and slash-chord bass", () => {
+  expect(shapeName("Fm", 1)).toBe("Em");
+  expect(shapeName("Dbadd9", 1)).toBe("Cadd9");
+  expect(shapeName("Fm/C", 1)).toBe("Em/B");
 });
 
 test("chart separates held chords, unlabelled time and no chord", () => {

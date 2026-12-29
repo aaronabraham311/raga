@@ -1,6 +1,6 @@
 # Raga
 
-Turn a song recording into a guitar accompaniment you can listen to, follow, and practice. Raga started with Malayalam songs whose guitar arrangements are hard to find.
+Turn a song recording into a guitar accompaniment you can listen to, follow, and practice.
 
 Studio is a local browser app with a personal song library. Import a recording, choose an arrangement model, and generate one guitar part. Play the original and guitar together, follow the timed frets or tablature, loop a passage, and return to saved versions.
 
@@ -139,4 +139,4 @@ Raga's original source code is licensed under the [MIT License](LICENSE).
 
 Third-party code, fonts, and other assets retain their respective licenses; see [third-party notices](THIRD_PARTY_NOTICES.md). The browser build includes the applicable license texts under `licenses/` and `notation/`. Raga's source-code license does not grant rights to third-party recordings, compositions, arrangements, datasets, or model weights. External service terms apply separately.
 
-Publication review of tracked musical material and third-party notices is still pending.
+Publication review of musical material in Git history and historical PR attachments is still pending.
